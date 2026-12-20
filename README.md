@@ -2,7 +2,7 @@
 
 A browser-only commissioning record for mobile robot (AMR) site deployments. A commissioning engineer can run the checklist, log issues, record robot settings, capture the customer's acceptance and signature, and export a signed handover pack as a PDF, using a phone, tablet or laptop.
 
-**Live app:** once GitHub Pages is enabled on `main` (see [Deploy](#deploy)), the app is served at https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/
+**Live app:** https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/ (GitHub Pages, served from `main`; see [Deploy](#deploy))
 
 No account, no server, no database and no API keys. Everything runs as static files in the browser. Projects are stored in this browser's `localStorage`, and the JSON backup is the portable copy.
 
@@ -49,12 +49,14 @@ On first use the browser needs internet access once to fetch jsPDF from cdnjs. A
 
 ### GitHub Pages (current hosting)
 
-The live site is this repository's `main` branch served from the repository root.
+The live site is this repository's `main` branch served from the repository root at https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/. GitHub Pages is enabled for `main`, folder `/ (root)`, and every push to `main` updates the site.
+
+To recreate this setup on a fork or a new repository:
 
 1. Push the files to `main` (the `.nojekyll` file at the root tells Pages to serve the files as they are).
 2. In the repository, open **Settings -> Pages**.
 3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, then save.
-4. Pages publishes at `https://<user>.github.io/robotops-handover-pack/` after a minute or two. Every push to `main` updates the site.
+4. Pages publishes at `https://<user>.github.io/robotops-handover-pack/` after a minute or two.
 
 No GitHub Actions workflow is needed. This app has no build step, so Pages serves the committed files directly.
 
