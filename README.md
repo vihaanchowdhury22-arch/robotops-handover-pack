@@ -1,0 +1,129 @@
+# RobotOps Handover Pack
+
+A browser-only commissioning record for mobile robot (AMR) site deployments. A commissioning engineer can run the checklist, log issues, record robot settings, capture the customer's acceptance and signature, and export a signed handover pack as a PDF, using a phone, tablet or laptop.
+
+**Live app:** once GitHub Pages is enabled on `main` (see [Deploy](#deploy)), the app is served at https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/
+
+No account, no server, no database and no API keys. Everything runs as static files in the browser. Projects are stored in this browser's `localStorage`, and the JSON backup is the portable copy.
+
+## What it does
+
+- **Projects** - one record per site deployment: customer, site, robot model, serial number, commissioning date and engineer.
+- **Commissioning checklist** - 40 checks in 7 groups: Site survey, Network and Wi-Fi, Map and zones, Safety, Docking and charging, Mission tests, Handover training. Each check gets Pass / Fail / N/A, a note and an optional photo from the camera or file picker.
+- **Issues log** - add an issue (title, severity, owner, status, description, resolution note, photo). Marking a check as Fail opens a linked issue with the check's note and photo. Marking that check Pass or N/A resolves the linked issue. Failing it again reopens the same issue.
+- **Settings record** - max speed, three safety field sizes, map version, firmware version, Wi-Fi SSID and channel. Every record or change stores who changed it, the date, the reason and a change history.
+- **Customer sign-off** - customer name, typed name, drawn signature on a canvas, date, a note and a list of open issues the customer accepts. Critical open issues cannot be accepted: they must be resolved first. Any later edit marks the signature out of date until it is signed again.
+- **Export** - a multi-page PDF with a cover page, checklist results, issues, settings with change history, and the signature with accepted issues. Also JSON backup export and import for the whole project.
+- **Built-in demo** - "Load demo project" fills in a realistic, signed example (Northwind Furniture, Despatch Hall B, Leeds) so the full flow can be shown in about 30 seconds.
+- **Offline** - a service worker caches the app shell and the PDF library after the first load, so the app opens without a network connection.
+
+The only external library is jsPDF 2.5.1, loaded from cdnjs.
+
+## 30-second demo
+
+1. Open the live app and tap **Load demo project**. The checklist opens at 100%: 38 pass, 1 fail, 1 N/A.
+2. Tap the red **Safety** chip to jump to the failed check (S5.3). It has a note and a photo; the issue it raised is linked from the **Issues** tab (2).
+3. Open **Issues**. The charging dock misalignment is accepted at sign-off; the resolved tape issue is kept for the record. Open the dock issue to show the fields.
+4. Open **Settings** and expand **Change history** on Max speed to show 1.0 m/s to 1.2 m/s, with who changed it and why.
+5. Open **Sign-off** to show the drawn signature, Daniel Whitmore's acceptance and the two accepted open issues. Then open **Export** and tap **Export Handover Pack PDF**. The 7-page pack downloads.
+
+To show the guard rails, edit a check or setting, then return to Sign-off: the signature is now marked out of date and PDF export is locked until it is signed again.
+
+## Run it locally
+
+There is no build step and nothing to install.
+
+**Option A - open the file.** Double-click `index.html`, or drag it into a browser window. All screens, demo data, saving, PDF export and JSON backup work from `file://`. Offline caching through the service worker is skipped on `file://` because browsers only allow service workers on `http` or `https`.
+
+**Option B - serve the folder.** From this folder run:
+
+```sh
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000 in the browser. This also enables the service worker, so after one online load the app works offline.
+
+On first use the browser needs internet access once to fetch jsPDF from cdnjs. After that it is cached by the service worker.
+
+## Deploy
+
+### GitHub Pages (current hosting)
+
+The live site is this repository's `main` branch served from the repository root.
+
+1. Push the files to `main` (the `.nojekyll` file at the root tells Pages to serve the files as they are).
+2. In the repository, open **Settings -> Pages**.
+3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, then save.
+4. Pages publishes at `https://<user>.github.io/robotops-handover-pack/` after a minute or two. Every push to `main` updates the site.
+
+No GitHub Actions workflow is needed. This app has no build step, so Pages serves the committed files directly.
+
+### Netlify (optional free fallback)
+
+Use this if GitHub Pages is blocked on a school network. Do not add a paid plan or enter payment details.
+
+1. Download or clone this repository, or make a zip of the folder that contains `index.html`.
+2. Go to https://app.netlify.com/drop and sign in with the free plan.
+3. Drag the folder (or unzip it and drag the unzipped folder) onto the drop area. Netlify uploads the static files and gives a public HTTPS address.
+4. Optionally open **Site configuration -> Change site name** to get a tidier address.
+5. Leave **Build command** empty and set **Publish directory** to `.` if you later connect the repository through **Add new site -> Import an existing project**.
+
+No environment variables are needed. There is nothing to set up on Netlify beyond the upload.
+
+### Railway (optional free fallback)
+
+Railway's static **Websites** are served from its CDN with no container and are free on the Free plan (unmetered static bandwidth and requests). Do not add a database, a dynamic service or a paid plan. Netlify Drop above is simpler if you only need a fallback.
+
+1. Sign in at https://railway.com/new and choose **Website** (or **Deploy from GitHub repo** and pick the repository). If asked for a website type, choose **Static site**; if asked for an output or publish directory, use `.` (the repository root).
+2. If you prefer the CLI, run `railway up --website` from this folder and answer the prompts. No build command is needed.
+3. In the service, open **Settings -> Networking -> Generate Domain** to get a public `*.up.railway.app` address with HTTPS.
+4. Every push to the connected branch publishes a new build at the same address.
+
+If Railway asks for payment details for anything other than a static Website, stop: the static site does not need them.
+
+## Data, backup and privacy
+
+- Projects are saved automatically in the browser under the `localStorage` key `robotops.handover.v1`.
+- The JSON backup is the real backup. Clearing browser data, using a different browser or a different device loses projects that were not exported as JSON.
+- JSON backups include checklist notes and photos, issue photos, settings history and the signature image, so they can be a few hundred kilobytes to a few megabytes.
+- Import a backup from **Export -> Import JSON backup**, or from the Projects screen when it is empty or has no projects yet. If a project with the same ID already exists, the app asks before replacing it.
+- Photos are scaled down in the browser to a maximum edge of 640 px and stored as JPEG. A photo that cannot be saved (for example because browser storage is full) is rolled back and an error is shown; the rest of the record stays as it was.
+- If the browser blocks storage, the app shows a banner and keeps working in memory for that tab. On reload, that project is lost, so export a JSON backup before closing the tab.
+- Nothing is uploaded to a server. The only network requests are for the app files and the jsPDF library from cdnjs.
+
+## Browser support
+
+Works in current Chrome, Edge, Firefox and Safari on phones, tablets, Chromebooks and desktops. JavaScript and `localStorage` must be enabled. If storage is blocked, the banner explains the reduced mode.
+
+## Limitations compared with a full product
+
+- **Single-device record.** There are no user accounts, roles, sync or multi-device merging. Two engineers editing the same project on different devices will not see each other's changes.
+- **No server or audit trail.** Stored records can be edited on the device. Names in "changed by" and the sign-off are typed by the user, not verified identities.
+- **Signature is a drawn image.** It is saved inside the project and checked against a record fingerprint to detect later edits, but it is not a cryptographic or certificate-based e-signature.
+- **No PDF/A or certificate.** The exported PDF is a normal PDF with an embedded signature image.
+- **Latin text only in the PDF.** The built-in PDF fonts cover basic Latin characters; other scripts are replaced with `?`. The on-screen app accepts them, but the PDF will not show them correctly.
+- **Browser storage limits.** `localStorage` is typically about 5 MB per site. A few photos can fill it; the app warns and rolls back failed photo saves. Keep JSON backups.
+- **Offline needs one online load.** The service worker and the cached jsPDF copy are installed during the first online visit. Clearing site data removes them.
+- **Cache updates need a version bump.** When any cached file changes, increase `VERSION` in `sw.js` so installed copies pick up the new files.
+- **Demo data is illustrative.** The demo project, its photos and its signature are made up for demonstration. Replace them with real site records before using the app on a job.
+- **Single-page app with hash routes.** Links look like `#/p/<id>/checklist`; there is no server-side routing.
+
+## Files
+
+```
+index.html              app shell
+styles.css              all styling
+js/core.js              checklist, settings definitions and helpers
+js/store.js             data model, saving, sign-off rules, demo project
+js/pdf.js               PDF layout and export
+js/app.js               screens, forms, modals and actions
+js/demo-assets.js       embedded demo photos
+sw.js                   offline cache
+manifest.webmanifest    installable app metadata
+assets/                 icons
+.nojekyll               tells GitHub Pages to serve files as they are
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
