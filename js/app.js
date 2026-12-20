@@ -1,0 +1,1719 @@
+/* RobotOps Handover Pack - browser UI. */
+(function () {
+  'use strict';
+
+  const RO = window.RobotOps;
+  const S = RO.Store;
+  const esc = RO.esc;
+  const icon = RO.icon;
+
+  const appEl = document.getElementById('app');
+  const modalRoot = document.getElementById('modal-root');
+  const toastRoot = document.getElementById('toast-root');
+  const saveStateEl = document.getElementById('save-state');
+  const saveTextEl = document.getElementById('save-text');
+  const storageBannerEl = document.getElementById('storage-banner');
+  const photoInput = document.getElementById('photo-input');
+  const importInput = document.getElementById('import-input');
+
+  const TABS = [
+    { id: 'checklist', label: 'Checklist', icon: 'clipboard' },
+    { id: 'issues', label: 'Issues', icon: 'alert' },
+    { id: 'settings', label: 'Settings', icon: 'sliders' },
+    { id: 'signoff', label: 'Sign-off', icon: 'pen' },
+    { id: 'export', label: 'Export', icon: 'download' }
+  ];
+
+  const ui = {
+    route: { view: 'projects', projectId: null, tab: null },
+    issueFilter: 'all',
+    photoTarget: null,
+    signoffDraft: null,
+    activeModal: null,
+    lastFocus: null,
+    pdfBusy: false
+  };
+
+  let saveTimer = null;
+
+  /* ================= Saving ================= */
+
+  function updateSaveIndicator(state, detail) {
+    saveStateEl.dataset.state = state;
+    if (state === 'saved') {
+      saveTextEl.textContent = detail || 'On this device';
+    } else if (state === 'saving') {
+      saveTextEl.textContent = 'Saving...';
+    } else if (state === 'error') {
+      saveTextEl.textContent = S.meta.lastError === 'quota' ? 'Storage full' : 'Not saved';
+    } else {
+      saveTextEl.textContent = 'On this device';
+    }
+  }
+
+  function updateStorageBanner() {
+    if (S.meta.lastError === 'quota') {
+      storageBannerEl.hidden = false;
+      storageBannerEl.innerHTML = '<div class="storage-banner-inner">' + icon('alert', 18) + '<span><strong>Browser storage is full.</strong> Recent changes could not be saved. Remove a photo or download a JSON backup before closing this page.</span></div>';
+    } else if (S.meta.lastError === 'unavailable') {
+      storageBannerEl.hidden = false;
+      storageBannerEl.innerHTML = '<div class="storage-banner-inner">' + icon('alert', 18) + '<span><strong>Local storage is blocked in this browser.</strong> Changes stay in memory only and are lost on reload. Export a JSON backup before closing.</span></div>';
+    } else {
+      storageBannerEl.hidden = true;
+      storageBannerEl.innerHTML = '';
+    }
+  }
+
+  function commit() {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const ok = S.save();
+    if (ok) {
+      updateSaveIndicator('saved', 'Saved ' + RO.fmtTime(S.meta.lastSavedAt));
+    } else {
+      updateSaveIndicator('error');
+    }
+    updateStorageBanner();
+    return ok;
+  }
+
+  function scheduleSave() {
+    updateSaveIndicator('saving');
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      commit();
+    }, 260);
+  }
+
+  function flushSave() {
+    if (saveTimer) commit();
+  }
+
+  /* ================= Toasts and modals ================= */
+
+  function toast(message, tone, duration) {
+    const el = document.createElement('div');
+    el.className = 'toast' + (tone ? ' toast-' + tone : '');
+    el.textContent = message;
+    while (toastRoot.children.length >= 3) toastRoot.firstChild.remove();
+    toastRoot.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('is-visible'); });
+    setTimeout(function () {
+      el.classList.remove('is-visible');
+      setTimeout(function () { el.remove(); }, 260);
+    }, duration || 3600);
+  }
+
+  function openModal(innerHtml, options) {
+    const opts = options || {};
+    if (ui.activeModal && ui.activeModal.onClose) {
+      const oldClose = ui.activeModal.onClose;
+      ui.activeModal = null;
+      oldClose(false);
+    }
+    ui.lastFocus = document.activeElement;
+    modalRoot.innerHTML = '<div class="modal-backdrop" data-modal-backdrop><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">' + innerHtml + '</div></div>';
+    document.body.classList.add('modal-open');
+    ui.activeModal = { onClose: opts.onClose || null };
+    requestAnimationFrame(function () {
+      const modal = modalRoot.querySelector('.modal');
+      if (!modal) return;
+      const focusEl = modal.querySelector('[data-autofocus]') || modal.querySelector('.modal-body input:not([type="hidden"]):not([disabled]), .modal-body select, .modal-body textarea, .modal-actions button, button');
+      (focusEl || modal).focus();
+    });
+  }
+
+  function closeModal(result) {
+    if (!modalRoot.firstChild) return;
+    modalRoot.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    const active = ui.activeModal;
+    ui.activeModal = null;
+    if (active && active.onClose) active.onClose(result === undefined ? false : result);
+    if (ui.lastFocus && document.contains(ui.lastFocus)) {
+      try { ui.lastFocus.focus({ preventScroll: true }); } catch (error) { /* focus is optional */ }
+    }
+    ui.lastFocus = null;
+  }
+
+  function confirmDialog(options) {
+    return new Promise(function (resolve) {
+      let settled = false;
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        if (ui.activeModal) ui.activeModal.onClose = null;
+        closeModal();
+        resolve(value);
+      }
+      openModal(
+        '<div class="modal-head">' +
+          '<div><p class="eyebrow">' + esc(options.kicker || 'PLEASE CONFIRM') + '</p><h2 id="modal-title">' + esc(options.title) + '</h2></div>' +
+          '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+        '</div>' +
+        '<div class="modal-body"><p class="confirm-text">' + esc(options.message) + '</p></div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">' + esc(options.cancelLabel || 'Cancel') + '</button>' +
+          '<button type="button" class="btn ' + (options.danger === false ? 'btn-primary' : 'btn-danger') + '" data-confirm-ok>' + esc(options.confirmLabel || 'Confirm') + '</button>' +
+        '</div>',
+        { onClose: function () { if (!settled) { settled = true; resolve(false); } } }
+      );
+      modalRoot.querySelector('[data-confirm-ok]').addEventListener('click', function () { finish(true); });
+    });
+  }
+
+  function messageDialog(title, message) {
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">ROBOTOPS HANDOVER PACK</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<div class="modal-body"><p class="confirm-text">' + esc(message) + '</p></div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal" data-autofocus>OK</button></div>'
+    );
+  }
+
+  function setFormError(el, message, focusEl) {
+    if (!el) { toast(message, 'error', 5000); return; }
+    el.textContent = message;
+    el.hidden = false;
+    el.scrollIntoView({ block: 'nearest' });
+    if (focusEl && typeof focusEl.focus === 'function') {
+      focusEl.setAttribute('aria-invalid', 'true');
+      focusEl.focus();
+    }
+  }
+
+  function clearFormError(el) {
+    if (!el) return;
+    el.hidden = true;
+    el.textContent = '';
+  }
+
+  /* ================= Routing ================= */
+
+  function parseRoute() {
+    const hash = location.hash || '#/projects';
+    if (hash === '#/projects' || hash === '#/' || hash === '#') return { view: 'projects', projectId: null, tab: null };
+    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|issues|settings|signoff|export))?\/?$/i);
+    if (match) {
+      const project = S.getProject(match[1]);
+      if (project) {
+        const tab = (match[2] || 'checklist').toLowerCase();
+        if (TABS.some(function (item) { return item.id === tab; })) return { view: 'workspace', projectId: project.id, tab: tab };
+      }
+    }
+    return null;
+  }
+
+  function getCurrentProject() {
+    return ui.route.projectId ? S.getProject(ui.route.projectId) : null;
+  }
+
+  function paint(route, scrollY) {
+    const previous = ui.route;
+    if (!(route.view === 'workspace' && route.tab === 'signoff' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'signoff')) {
+      ui.signoffDraft = null;
+    }
+    ui.route = route;
+    if (route.view === 'projects') {
+      document.title = 'RobotOps Handover Pack';
+      appEl.innerHTML = renderProjectsView();
+    } else {
+      const project = S.getProject(route.projectId);
+      if (!project) {
+        location.replace('#/projects');
+        return;
+      }
+      document.title = project.customer + ' | RobotOps Handover Pack';
+      appEl.innerHTML = renderWorkspace(project, route.tab);
+    }
+    afterRender();
+    window.scrollTo(0, scrollY || 0);
+  }
+
+  function handleRouteChange() {
+    if (ui.activeModal) closeModal(false);
+    let route = parseRoute();
+    if (!route) {
+      history.replaceState(null, '', '#/projects');
+      route = { view: 'projects', projectId: null, tab: null };
+    }
+    paint(route, 0);
+  }
+
+  function rerender(scrollY) {
+    const y = scrollY === undefined ? window.scrollY : scrollY;
+    paint(ui.route, y);
+  }
+
+  function afterRender() {
+    appEl.querySelectorAll('textarea[data-notes-for]').forEach(autoGrow);
+
+    const nav = appEl.querySelector('.tabs-inner');
+    const activeTab = appEl.querySelector('.tabs .tab.is-active');
+    if (nav && activeTab && nav.scrollWidth > nav.clientWidth) {
+      const navRect = nav.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
+      nav.scrollLeft += (tabRect.left - navRect.left) - (nav.clientWidth - tabRect.width) / 2;
+    }
+
+    if (document.getElementById('signoff-form')) initSignaturePad();
+  }
+
+  /* ================= Rendering: projects ================= */
+
+  function renderProjectsView() {
+    const items = S.state.projects.map(function (project) {
+      return { project: project, stats: S.getStats(project) };
+    });
+    const cards = items.map(function (entry) { return renderProjectCard(entry.project, entry.stats); }).join('');
+    return (
+      '<section class="landing">' +
+        renderHero() +
+        '<div class="projects-wrap">' +
+          '<div class="section-head">' +
+            '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (items.length ? ' <span class="count-badge">' + items.length + '</span>' : '') + '</h2></div>' +
+            (items.length
+              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' New project</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button></div>'
+              : '') +
+          '</div>' +
+          (items.length ? '<div class="project-grid">' + cards + '</div>' : renderEmptyProjects()) +
+        '</div>' +
+      '</section>'
+    );
+  }
+
+  function renderHero() {
+    const sheet = (
+      '<div class="hero-visual" aria-hidden="true">' +
+        '<div class="hero-grid"></div>' +
+        '<div class="sheet-card">' +
+          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + icon('file', 15) + '</span>RobotOps</span><span class="sheet-stamp">SIGNED</span></div>' +
+          '<p class="sheet-kicker">HANDOVER PACK</p>' +
+          '<h3>Northwind Furniture</h3>' +
+          '<p class="sheet-site">Despatch Hall B, Leeds</p>' +
+          '<div class="sheet-progress"><div class="bar"><span style="width:100%"></span></div><span class="mono">100%</span></div>' +
+          '<div class="sheet-lines">' +
+            '<div><span class="mini-pill pass">PASS</span><span>Site survey</span><span class="mono">6/6</span></div>' +
+            '<div><span class="mini-pill pass">PASS</span><span>Network and Wi-Fi</span><span class="mono">6/6</span></div>' +
+            '<div><span class="mini-pill pass">PASS</span><span>Safety</span><span class="mono">6/6</span></div>' +
+            '<div><span class="mini-pill fail">FAIL</span><span>Docking and charging</span><span class="mono">4/5</span></div>' +
+            '<div><span class="mini-pill pass">PASS</span><span>Handover training</span><span class="mono">5/5</span></div>' +
+          '</div>' +
+          '<div class="sheet-sign-row">' +
+            '<svg class="sheet-signature" viewBox="0 0 180 44" fill="none"><path d="M8 31c6-19 11-25 14-8s8 4 12-7 4 14 12 10 12-19 20-14 3 19 12 13 13-9 22 1 17-7 28-8 22 4 34-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M22 39c32-4 64 2 96-3s42-2 56-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
+            '<span>Customer sign-off</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="hero-chip hero-chip-a"><span class="chip-dot"></span>Works offline</div>' +
+        '<div class="hero-chip hero-chip-b">' + icon('file', 15) + 'PDF + JSON backup</div>' +
+      '</div>'
+    );
+    return (
+      '<div class="landing-hero">' +
+        '<div class="hero-copy">' +
+          '<p class="eyebrow"><span class="eyebrow-line"></span>AMR COMMISSIONING / FIELD RECORD</p>' +
+          '<h1>Commission it.<br>Prove it.<br><span class="hero-accent">Hand it over.</span></h1>' +
+          '<p class="lede">A field record for mobile robot site deployments. Run the checklist, log issues, record settings, capture the customer signature, and export a signed handover pack as PDF.</p>' +
+          '<div class="hero-actions">' +
+            '<button type="button" class="btn btn-primary btn-lg" data-action="new-project">' + icon('plus', 19) + ' New site project</button>' +
+            '<button type="button" class="btn btn-ghost btn-lg" data-action="load-demo">' + icon('play', 16) + ' Load demo project</button>' +
+          '</div>' +
+          '<div class="hero-import-row"><button type="button" class="link-btn" data-action="import-json">' + icon('upload', 16) + ' Import a JSON backup</button><span>Restore a project on this device</span></div>' +
+          '<ul class="hero-points">' +
+            '<li>' + icon('check', 15) + 'Works offline after first load</li>' +
+            '<li>' + icon('check', 15) + 'No account or server</li>' +
+            '<li>' + icon('check', 15) + 'Signed PDF and JSON backup</li>' +
+          '</ul>' +
+        '</div>' +
+        sheet +
+      '</div>'
+    );
+  }
+
+  function renderEmptyProjects() {
+    return (
+      '<div class="empty-projects">' +
+        '<div class="empty-icon">' + icon('clipboard', 28) + '</div>' +
+        '<h3>No site projects yet</h3>' +
+        '<p>Start a blank project for your site, or load the example to see the full handover flow.</p>' +
+        '<div class="empty-actions">' +
+          '<button type="button" class="btn btn-primary" data-action="new-project">' + icon('plus', 18) + ' New site project</button>' +
+          '<button type="button" class="btn btn-outline" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button>' +
+          '<button type="button" class="btn btn-quiet" data-action="import-json">' + icon('upload', 16) + ' Import JSON backup</button>' +
+        '</div>' +
+        '<p class="empty-note">Projects are stored in this browser. Export a JSON backup to keep a copy or move to another device.</p>' +
+      '</div>'
+    );
+  }
+
+  function renderProjectCard(project, stats) {
+    const st = stats.status;
+    return (
+      '<article class="project-card" data-project-id="' + esc(project.id) + '">' +
+        '<a class="project-link" href="#/p/' + esc(project.id) + '/checklist" aria-label="Open project for ' + esc(project.customer) + '">' +
+          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span></div>' +
+          '<h3 class="pc-title">' + esc(project.customer) + '</h3>' +
+          '<p class="pc-site">' + esc(project.site) + '</p>' +
+          '<div class="pc-robot"><span>' + esc(project.robotModel) + '</span><span class="mono">S/N ' + esc(project.serial) + '</span></div>' +
+          '<div class="pc-progress">' +
+            '<div class="pc-progress-label"><span>' + stats.percent + '% of checks complete</span><span class="mono">' + stats.answered + ' / ' + stats.total + '</span></div>' +
+            '<div class="bar"><span style="width:' + stats.percent + '%"></span></div>' +
+          '</div>' +
+          '<div class="pc-foot">' +
+            '<div class="pc-meta"><span>' + icon('pen', 14) + esc(project.engineer) + '</span><span>' + icon('file', 14) + esc(RO.fmtDate(project.date)) + '</span></div>' +
+            '<span class="pc-open">' + (stats.open ? '<span class="open-pill">' + stats.open + ' open</span>' : '<span class="clear-pill">No open issues</span>') + icon('arrow-right', 17) + '</span>' +
+          '</div>' +
+        '</a>' +
+        '<button type="button" class="icon-btn pc-delete" data-action="delete-project" data-id="' + esc(project.id) + '" aria-label="Delete project for ' + esc(project.customer) + '" title="Delete project">' + icon('trash', 17) + '</button>' +
+      '</article>'
+    );
+  }
+
+  /* ================= Rendering: workspace ================= */
+
+  function renderWorkspace(project, tab) {
+    const stats = S.getStats(project);
+    const st = stats.status;
+    const pid = esc(project.id);
+
+    const band = (
+      '<section class="project-band" aria-label="Project summary">' +
+        '<div class="band-inner">' +
+          '<div class="band-top">' +
+            '<a href="#/projects" class="back-link">' + icon('arrow-left', 16) + ' All projects</a>' +
+            '<button type="button" class="band-edit" data-action="edit-project">' + icon('pencil', 14) + ' Edit details</button>' +
+          '</div>' +
+          '<div class="band-main">' +
+            '<div class="band-title">' +
+              '<div class="band-eyebrow"><span class="status-chip on-dark" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span></div>' +
+              '<h1>' + esc(project.customer) + '</h1>' +
+              '<p class="band-site">' + esc(project.site) + '</p>' +
+            '</div>' +
+            '<dl class="band-meta">' +
+              '<div><dt>Robot</dt><dd>' + esc(project.robotModel) + '</dd></div>' +
+              '<div><dt>Serial number</dt><dd class="mono">' + esc(project.serial) + '</dd></div>' +
+              '<div><dt>Commissioning date</dt><dd>' + esc(RO.fmtDate(project.date)) + '</dd></div>' +
+              '<div><dt>Engineer</dt><dd>' + esc(project.engineer) + '</dd></div>' +
+            '</dl>' +
+          '</div>' +
+          '<div class="band-progress">' +
+            '<div class="bp-label">' +
+              '<span><strong>' + stats.percent + '%</strong> of checklist complete</span>' +
+              '<span class="bp-counts">' + stats.answered + ' of ' + stats.total + ' answered <span class="dot-sep">/</span> ' + stats.pass + ' pass <span class="dot-sep">/</span> ' + stats.fail + ' fail <span class="dot-sep">/</span> ' + stats.na + ' n/a</span>' +
+            '</div>' +
+            '<div class="progress-track" role="progressbar" aria-label="Checklist complete" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + stats.percent + '"><span style="width:' + stats.percent + '%"></span></div>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const tabs = (
+      '<nav class="tabs" aria-label="Project sections">' +
+        '<div class="tabs-inner">' +
+          TABS.map(function (item) {
+            let extra = '';
+            if (item.id === 'issues' && stats.open > 0) extra = '<span class="tab-badge">' + stats.open + '</span>';
+            if (item.id === 'signoff' && stats.signoffState === 'current') extra = '<span class="tab-dot" aria-label="Signed"></span>';
+            if (item.id === 'signoff' && stats.signoffState === 'stale') extra = '<span class="tab-dot is-warn" aria-label="Signature out of date"></span>';
+            return '<a class="tab' + (tab === item.id ? ' is-active' : '') + '" href="#/p/' + pid + '/' + item.id + '"' + (tab === item.id ? ' aria-current="page"' : '') + '>' + icon(item.icon, 17) + '<span>' + item.label + '</span>' + extra + '</a>';
+          }).join('') +
+        '</div>' +
+      '</nav>'
+    );
+
+    let panel = '';
+    if (tab === 'issues') panel = renderIssuesPanel(project, stats);
+    else if (tab === 'settings') panel = renderSettingsPanel(project, stats);
+    else if (tab === 'signoff') panel = renderSignoffPanel(project, stats);
+    else if (tab === 'export') panel = renderExportPanel(project, stats);
+    else panel = renderChecklistPanel(project, stats);
+
+    return band + tabs + '<div class="panel">' + panel + '</div>';
+  }
+
+  function panelHead(kicker, title, sub, action) {
+    return (
+      '<header class="panel-head">' +
+        '<div><p class="eyebrow">' + kicker + '</p><h2>' + title + '</h2>' + (sub ? '<p class="panel-sub">' + sub + '</p>' : '') + '</div>' +
+        (action ? '<div class="panel-action">' + action + '</div>' : '') +
+      '</header>'
+    );
+  }
+
+  /* ================= Checklist ================= */
+
+  function renderChecklistPanel(project, stats) {
+    const overview = (
+      '<div class="check-overview">' +
+        '<div class="overview-stats">' +
+          '<div class="ov-stat ov-pass"><span class="ov-num">' + stats.pass + '</span><span class="ov-label">Passed</span></div>' +
+          '<div class="ov-stat ov-fail"><span class="ov-num">' + stats.fail + '</span><span class="ov-label">Failed</span></div>' +
+          '<div class="ov-stat ov-na"><span class="ov-num">' + stats.na + '</span><span class="ov-label">N/A</span></div>' +
+          '<div class="ov-stat ov-open"><span class="ov-num">' + stats.unanswered + '</span><span class="ov-label">Not checked</span></div>' +
+        '</div>' +
+        '<div class="group-jump" role="group" aria-label="Jump to a checklist group">' +
+          RO.CHECKLIST.map(function (group) {
+            const recs = group.items.map(function (item) { return project.checklist[item.id]; });
+            const answered = recs.filter(function (r) { return r && r.result; }).length;
+            const failed = recs.some(function (r) { return r && r.result === 'fail'; });
+            const tone = failed ? 'fail' : (answered === group.items.length ? 'ok' : 'todo');
+            return '<button type="button" class="jump-chip" data-tone="' + tone + '" data-action="jump-group" data-group="' + group.id + '"><span class="jump-dot"></span><span class="jump-num mono">' + group.num + '</span><span>' + esc(group.title) + '</span><span class="jump-count mono">' + answered + '/' + group.items.length + '</span></button>';
+          }).join('') +
+        '</div>' +
+      '</div>'
+    );
+
+    const groups = RO.CHECKLIST.map(function (group) {
+      const answered = group.items.filter(function (item) {
+        const rec = project.checklist[item.id];
+        return rec && rec.result;
+      }).length;
+      const failed = group.items.some(function (item) {
+        const rec = project.checklist[item.id];
+        return rec && rec.result === 'fail';
+      });
+      const complete = answered === group.items.length;
+      const items = group.items.map(function (item) {
+        return renderCheckItem(item, project.checklist[item.id]);
+      }).join('');
+      return (
+        '<section class="check-group" id="group-' + group.id + '" aria-labelledby="group-title-' + group.id + '">' +
+          '<header class="group-head">' +
+            '<span class="group-index mono">' + group.num + '</span>' +
+            '<div class="group-title"><p class="group-code mono">' + group.code + '</p><h3 id="group-title-' + group.id + '">' + esc(group.title) + '</h3></div>' +
+            '<div class="group-progress">' +
+              '<span class="group-count">' + answered + ' / ' + group.items.length + ' answered</span>' +
+              '<div class="mini-bar" data-tone="' + (failed ? 'fail' : (complete ? 'ok' : 'todo')) + '"><span style="width:' + Math.round((answered / group.items.length) * 100) + '%"></span></div>' +
+            '</div>' +
+          '</header>' +
+          '<div class="group-items">' + items + '</div>' +
+        '</section>'
+      );
+    }).join('');
+
+    return (
+      panelHead('01 / FIELD CHECKS', 'Commissioning checklist', 'Record one result for every check. A failed check opens an issue automatically.', '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' View issues' + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
+      overview +
+      '<div class="check-groups">' + groups + '</div>'
+    );
+  }
+
+  function renderCheckItem(item, rec) {
+    const result = rec.result;
+    function seg(value, label, iconName, cls) {
+      const active = result === value;
+      return '<button type="button" class="seg-btn ' + cls + (active ? ' is-active' : '') + '" data-action="set-result" data-item="' + item.id + '" data-result="' + value + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="' + label + ' for ' + item.code + '">' + icon(iconName, 16) + '<span>' + label + '</span></button>';
+    }
+    let photoControl = '';
+    if (rec.photo) {
+      photoControl = (
+        '<div class="photo-holder">' +
+          '<button type="button" class="photo-replace" data-action="pick-photo" data-item="' + item.id + '" aria-label="Replace photo for ' + item.code + '" title="Replace photo"><img src="' + esc(rec.photo.data) + '" alt=""></button>' +
+          '<button type="button" class="photo-remove" data-action="remove-photo" data-item="' + item.id + '" aria-label="Remove photo for ' + item.code + '" title="Remove photo">' + icon('x', 13) + '</button>' +
+        '</div>'
+      );
+    } else {
+      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-photo" data-item="' + item.id + '" aria-label="Add photo for ' + item.code + '">' + icon('camera', 17) + '<span>Photo</span></button>';
+    }
+    return (
+      '<article class="check-item" data-check-id="' + item.id + '" data-result="' + (result || '') + '">' +
+        '<div class="ci-head"><span class="ci-code mono">' + item.code + '</span><h4>' + esc(item.title) + '</h4></div>' +
+        '<div class="ci-row">' +
+          '<div class="result-seg" role="group" aria-label="Result for ' + item.code + '">' +
+            seg('pass', 'Pass', 'check', 'seg-pass') +
+            seg('fail', 'Fail', 'x', 'seg-fail') +
+            seg('na', 'N/A', 'minus', 'seg-na') +
+          '</div>' +
+          '<div class="ci-photo">' + photoControl + '</div>' +
+        '</div>' +
+        '<textarea class="notes-input" data-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for ' + item.code + '">' + esc(rec.notes) + '</textarea>' +
+      '</article>'
+    );
+  }
+
+  /* ================= Issues ================= */
+
+  function issueSeverityPill(severity) {
+    const label = RO.SEVERITY_MAP[severity] ? RO.SEVERITY_MAP[severity].label : 'Major';
+    return '<span class="pill sev-pill sev-' + esc(severity) + '">' + esc(label) + '</span>';
+  }
+
+  function issueStatusPill(status) {
+    const label = RO.STATUS_MAP[status] ? RO.STATUS_MAP[status].label : 'Open';
+    return '<span class="pill status-pill status-' + esc(status) + '">' + esc(label) + '</span>';
+  }
+
+  function sortedIssues(project) {
+    const rank = { critical: 0, major: 1, minor: 2 };
+    return project.issues.slice().sort(function (a, b) {
+      const aOpen = S.isOpenIssue(a) ? 0 : 1;
+      const bOpen = S.isOpenIssue(b) ? 0 : 1;
+      if (aOpen !== bOpen) return aOpen - bOpen;
+      if (aOpen === 0 && rank[a.severity] !== rank[b.severity]) return rank[a.severity] - rank[b.severity];
+      const aTime = RO.parseDate(a.updatedAt || a.createdAt);
+      const bTime = RO.parseDate(b.updatedAt || b.createdAt);
+      return (bTime ? bTime.getTime() : 0) - (aTime ? aTime.getTime() : 0);
+    });
+  }
+
+  function renderIssuesPanel(project, stats) {
+    const filter = ['all', 'open', 'resolved'].indexOf(ui.issueFilter) !== -1 ? ui.issueFilter : 'all';
+    const sorted = sortedIssues(project);
+    const filtered = sorted.filter(function (issue) {
+      if (filter === 'open') return S.isOpenIssue(issue);
+      if (filter === 'resolved') return issue.status === 'resolved';
+      return true;
+    });
+    const filterBar = (
+      '<div class="filter-bar">' +
+        '<div class="filter-seg" role="group" aria-label="Filter issues">' +
+          '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">All <span>' + project.issues.length + '</span></button>' +
+          '<button type="button" class="filter-btn' + (filter === 'open' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="open" aria-pressed="' + (filter === 'open') + '">Open <span>' + stats.open + '</span></button>' +
+          '<button type="button" class="filter-btn' + (filter === 'resolved' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="resolved" aria-pressed="' + (filter === 'resolved') + '">Resolved <span>' + stats.resolved + '</span></button>' +
+        '</div>' +
+        '<div class="issue-tally">' +
+          '<span class="tally-dot critical"></span>' + stats.openBy.critical + ' critical' +
+          '<span class="tally-dot major"></span>' + stats.openBy.major + ' major' +
+          '<span class="tally-dot minor"></span>' + stats.openBy.minor + ' minor' +
+        '</div>' +
+      '</div>'
+    );
+
+    let body = '';
+    if (!project.issues.length) {
+      body = (
+        '<div class="empty-panel">' +
+          '<div class="empty-icon">' + icon('check-circle', 28) + '</div>' +
+          '<h3>No issues logged</h3>' +
+          '<p>If a check fails, an issue is added here automatically. You can also add an issue at any time.</p>' +
+          '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' Add issue</button>' +
+        '</div>'
+      );
+    } else if (!filtered.length) {
+      body = (
+        '<div class="empty-panel">' +
+          '<div class="empty-icon">' + icon(filter === 'open' ? 'check-circle' : 'clipboard', 28) + '</div>' +
+          '<h3>' + (filter === 'open' ? 'No open issues' : 'No resolved issues yet') + '</h3>' +
+          '<p>' + (filter === 'open' ? 'Every issue on this project is resolved.' : 'Resolved issues will appear here once they are closed out.') + '</p>' +
+        '</div>'
+      );
+    } else {
+      body = '<div class="issue-list">' + filtered.map(renderIssueCard).join('') + '</div>';
+    }
+
+    return (
+      panelHead('02 / ISSUES LOG', 'Issues log', 'Track what is open, who owns it and how it was closed. Open issues must be resolved or accepted at sign-off.', '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' Add issue</button>') +
+      filterBar + body
+    );
+  }
+
+  function renderIssueCard(issue) {
+    const isOpen = S.isOpenIssue(issue);
+    const linked = issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist];
+    return (
+      '<article class="issue-card sev-' + esc(issue.severity) + '" data-issue-id="' + esc(issue.id) + '">' +
+        '<div class="issue-tags">' +
+          '<span class="issue-ref mono">' + esc(RO.shortIssueRef(issue)) + '</span>' +
+          issueSeverityPill(issue.severity) +
+          issueStatusPill(issue.status) +
+          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.item.code + '</span>' : '') +
+        '</div>' +
+        '<h3 class="issue-title">' + esc(issue.title) + '</h3>' +
+        '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + '</p>' +
+        (issue.description || issue.resolutionNote
+          ? '<div class="issue-body' + (issue.photo ? ' has-photo' : '') + '">' +
+              '<div class="issue-copy">' +
+                (issue.description ? '<p>' + esc(issue.description) + '</p>' : '') +
+                (issue.resolutionNote ? '<p class="issue-resolution"><strong>Resolution</strong> ' + esc(issue.resolutionNote) + '</p>' : '') +
+              '</div>' +
+              (issue.photo ? '<div class="issue-photo"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></div>' : '') +
+            '</div>'
+          : (issue.photo ? '<div class="issue-photo issue-photo-alone"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></div>' : '')) +
+        '<div class="issue-actions">' +
+          (isOpen
+            ? '<button type="button" class="btn btn-outline btn-sm" data-action="resolve-issue" data-id="' + esc(issue.id) + '">' + icon('check', 16) + ' Mark resolved</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="reopen-issue" data-id="' + esc(issue.id) + '">' + icon('refresh', 15) + ' Reopen</button>') +
+          '<button type="button" class="btn btn-quiet btn-sm" data-action="edit-issue" data-id="' + esc(issue.id) + '">' + icon('pencil', 15) + ' Edit</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="delete-issue" data-id="' + esc(issue.id) + '">' + icon('trash', 15) + ' Delete</button>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  /* ================= Settings ================= */
+
+  function renderSettingsPanel(project, stats) {
+    const cards = RO.SETTINGS.map(function (def) {
+      const rec = project.settings[def.id] || { value: '', changedBy: '', changedAt: '', note: '', history: [] };
+      const hasValue = !!(rec.value && rec.value.trim());
+      const history = Array.isArray(rec.history) ? rec.history : [];
+      const historyHtml = history.length
+        ? '<details class="sc-history"><summary>Change history <span class="mono">(' + history.length + ')</span></summary><ol>' +
+            history.slice().reverse().map(function (h) {
+              return '<li><span class="hist-change mono">' + esc(h.from || '(blank)') + ' &rarr; ' + esc(h.to) + (def.unit ? ' ' + esc(def.unit) : '') + '</span><span class="hist-meta">' + esc(h.changedBy) + ' · ' + esc(RO.fmtDate(h.changedAt)) + '</span>' + (h.note ? '<span class="hist-note">' + esc(h.note) + '</span>' : '') + '</li>';
+            }).join('') +
+          '</ol></details>'
+        : '';
+      return (
+        '<article class="setting-card' + (hasValue ? '' : ' is-empty') + '" data-setting-id="' + def.id + '">' +
+          '<div class="sc-head">' +
+            '<div><p class="sc-code mono">' + def.code + '</p><h3>' + esc(def.label) + '</h3></div>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-action="edit-setting" data-id="' + def.id + '">' + icon(hasValue ? 'pencil' : 'plus', 15) + (hasValue ? ' Edit' : ' Record') + '</button>' +
+          '</div>' +
+          '<div class="sc-value' + (hasValue ? '' : ' is-empty') + '">' + (hasValue ? esc(rec.value) + (def.unit ? '<span class="sc-unit">' + esc(def.unit) + '</span>' : '') : 'Not recorded') + '</div>' +
+          '<p class="sc-meta">' + (hasValue ? 'Changed by <strong>' + esc(rec.changedBy || 'Unknown') + '</strong> on ' + esc(RO.fmtDate(rec.changedAt)) : esc(def.hint)) + '</p>' +
+          (hasValue && rec.note ? '<p class="sc-note">' + esc(rec.note) + '</p>' : '') +
+          historyHtml +
+        '</article>'
+      );
+    }).join('');
+
+    return (
+      panelHead('03 / SETTINGS RECORD', 'Settings record', 'Record the key robot settings at handover. Every change keeps the old value, who changed it and when.', '<span class="recorded-chip">' + stats.settingsRecorded + ' of ' + RO.SETTINGS.length + ' recorded</span>') +
+      '<div class="settings-grid">' + cards + '</div>'
+    );
+  }
+
+  /* ================= Sign-off ================= */
+
+  function renderSignoffPanel(project, stats) {
+    if (stats.signoffState === 'current') return renderSignedCard(project);
+    return renderSignoffForm(project, stats);
+  }
+
+  function acceptedOpenIssues(project) {
+    const signoff = project.signoff;
+    if (!signoff) return [];
+    const rank = { critical: 0, major: 1, minor: 2 };
+    return (signoff.acceptedIssueIds || []).map(function (id) {
+      return project.issues.find(function (issue) { return issue.id === id; });
+    }).filter(function (issue) { return issue && S.isOpenIssue(issue); }).sort(function (a, b) {
+      return (rank[a.severity] || 1) - (rank[b.severity] || 1);
+    });
+  }
+
+  function renderSignedCard(project) {
+    const signoff = project.signoff;
+    const accepted = acceptedOpenIssues(project);
+    const pid = esc(project.id);
+    const acceptedHtml = accepted.length
+      ? '<ul class="accepted-list">' + accepted.map(function (issue) {
+          return '<li>' + issueSeverityPill(issue.severity) + '<div><strong>' + esc(issue.title) + '</strong><span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span><span>Owner: ' + esc(issue.owner) + '</span></div></li>';
+        }).join('') + '</ul>'
+      : '<p class="muted">No open issues were accepted at sign-off.</p>';
+    return (
+      panelHead('04 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer has reviewed the record and accepted the open issues listed here.') +
+      '<div class="signed-card">' +
+        '<div class="signed-head">' +
+          '<span class="seal">' + icon('check', 24) + '</span>' +
+          '<div class="signed-head-copy"><p class="eyebrow">SIGN-OFF RECORDED</p><h3>Signed and accepted</h3><p>Signed ' + esc(RO.fmtDateTime(signoff.signedAt)) + ' by ' + esc(signoff.typedName) + ' for ' + esc(signoff.customerName) + '.</p></div>' +
+          '<span class="status-chip" data-tone="ok"><span class="status-dot"></span>Current</span>' +
+        '</div>' +
+        '<div class="signed-body">' +
+          '<div class="signature-display">' +
+            '<p class="mini-label">CUSTOMER SIGNATURE</p>' +
+            '<div class="signature-image"><img src="' + esc(signoff.signature) + '" alt="Signature of ' + esc(signoff.typedName) + '"></div>' +
+            '<div class="sig-line"></div>' +
+            '<p class="sig-caption">' + esc(signoff.typedName) + ' · ' + esc(signoff.customerName) + '</p>' +
+          '</div>' +
+          '<dl class="signed-facts">' +
+            '<div><dt>Customer name</dt><dd>' + esc(signoff.customerName) + '</dd></div>' +
+            '<div><dt>Typed name</dt><dd>' + esc(signoff.typedName) + '</dd></div>' +
+            '<div><dt>Sign-off date</dt><dd>' + esc(RO.fmtDate(signoff.date)) + '</dd></div>' +
+            '<div><dt>Recorded</dt><dd>' + esc(RO.fmtDateTime(signoff.signedAt)) + '</dd></div>' +
+          '</dl>' +
+        '</div>' +
+        '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
+        (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">CUSTOMER NOTE</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
+        '<div class="signed-actions">' +
+          '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' Build handover pack</a>' +
+          '<button type="button" class="btn btn-quiet btn-danger-quiet" data-action="clear-signoff">Clear sign-off</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderSignoffForm(project, stats) {
+    const old = project.signoff;
+    const pid = esc(project.id);
+    if (!ui.signoffDraft || ui.signoffDraft.projectId !== project.id) {
+      ui.signoffDraft = { projectId: project.id, signature: null, hasStroke: false };
+    }
+    const blockers = S.signoffBlockers(project);
+    const stale = stats.signoffState === 'stale' && old;
+    const acceptedInit = new Set(old ? old.acceptedIssueIds || [] : []);
+    const openSorted = blockers.openIssues.slice().sort(function (a, b) {
+      const rank = { critical: 0, major: 1, minor: 2 };
+      return (rank[a.severity] - rank[b.severity]) || (RO.parseDate(a.createdAt) - RO.parseDate(b.createdAt));
+    });
+
+    let notices = '';
+    if (stale) {
+      notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Signature out of date.</strong> This project changed after it was signed on ' + esc(RO.fmtDateTime(old.signedAt)) + '. Review the record and sign again to export a new pack.</div></div>';
+    }
+    if (blockers.unanswered > 0) {
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.unanswered, 'check still needs', 'checks still need') + ' a result.</strong> Finish the checklist before signing. <a href="#/p/' + pid + '/checklist">Go to checklist</a></div></div>';
+    }
+    if (blockers.criticalOpen.length > 0) {
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.criticalOpen.length, 'critical issue is', 'critical issues are') + ' still open.</strong> Critical issues must be resolved before sign-off and cannot be accepted. <a href="#/p/' + pid + '/issues">Open issues</a></div></div>';
+    }
+    if (blockers.unanswered === 0 && blockers.criticalOpen.length === 0) {
+      notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div><strong>Ready for sign-off.</strong> All ' + stats.total + ' checks are answered and no critical issues are open.</div></div>';
+    }
+    if (blockers.settingsMissing > 0) {
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the pack. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
+    }
+
+    let issuesHtml = '';
+    if (!openSorted.length) {
+      issuesHtml = '<div class="accept-empty">' + icon('check-circle', 18) + 'No open issues. Nothing to accept.</div>';
+    } else {
+      issuesHtml = '<div class="accept-list">' + openSorted.map(function (issue) {
+        const critical = issue.severity === 'critical';
+        const checked = !critical && acceptedInit.has(issue.id);
+        const copy = '<span class="accept-copy"><span class="accept-title">' + issueSeverityPill(issue.severity) + '<span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span> ' + esc(issue.title) + '</span><span class="accept-meta">Owner: ' + esc(issue.owner) + (critical ? ' · Resolve this critical issue before sign-off. It cannot be accepted.' : '') + '</span></span>';
+        if (critical) {
+          return '<div class="accept-row is-blocked">' + '<span class="accept-box">' + icon('lock', 16) + '</span>' + copy + '</div>';
+        }
+        return '<label class="accept-row"><input type="checkbox" class="accept-check" data-issue-id="' + esc(issue.id) + '"' + (checked ? ' checked' : '') + '>' + copy + '</label>';
+      }).join('') + '</div>';
+    }
+
+    const heading = stale ? 'Sign again to update the pack' : 'Sign off this handover';
+    return (
+      panelHead('04 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
+      '<form id="signoff-form" class="signoff-form" novalidate>' +
+        notices +
+        '<div class="signoff-card">' +
+          '<h3>' + heading + '</h3>' +
+          '<div class="form-grid2">' +
+            '<div class="field"><label for="signoff-customer">Customer name <span class="req">*</span></label><input id="signoff-customer" name="customerName" type="text" maxlength="160" autocomplete="organization" value="' + esc(old ? old.customerName : project.customer) + '"></div>' +
+            '<div class="field"><label for="signoff-typed">Name of person signing (typed) <span class="req">*</span></label><input id="signoff-typed" name="typedName" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Daniel Whitmore" value="' + esc(old ? old.typedName : '') + '"></div>' +
+            '<div class="field"><label for="signoff-date">Sign-off date <span class="req">*</span></label><input id="signoff-date" name="date" type="date" value="' + RO.todayISO() + '"></div>' +
+          '</div>' +
+          '<div class="accept-block">' +
+            '<div class="accept-head"><h4>Open issues to accept</h4><p>Tick each open issue the customer accepts at handover. Resolve any issue the customer does not accept, then sign.</p></div>' +
+            issuesHtml +
+          '</div>' +
+          '<div class="signature-field">' +
+            '<div class="signature-head"><div><h4>Customer signature <span class="req">*</span></h4><p>Sign with a finger, stylus or mouse.</p></div><button type="button" class="btn btn-quiet btn-sm" data-action="clear-signature">' + icon('refresh', 15) + ' Clear</button></div>' +
+            '<div class="signature-pad"><canvas id="signature-canvas" aria-label="Customer signature pad"></canvas><span class="signature-hint">Sign here</span><span class="signature-baseline"></span></div>' +
+          '</div>' +
+          '<div class="field"><label for="signoff-note">Note (optional)</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(old ? old.note : '') + '</textarea></div>' +
+          '<div id="signoff-error" class="form-error" role="alert" hidden></div>' +
+          '<div class="signoff-submit">' +
+            '<button type="submit" class="btn btn-primary btn-lg">' + icon('pen', 18) + (stale ? ' Re-sign and update acceptance' : ' Record sign-off') + '</button>' +
+            '<p class="hint">The signature is saved with this project on this device. Any later edit marks it out of date until you sign again.</p>' +
+          '</div>' +
+        '</div>' +
+      '</form>'
+    );
+  }
+
+  let signaturePadState = null;
+
+  function initSignaturePad() {
+    const canvas = document.getElementById('signature-canvas');
+    const draft = ui.signoffDraft;
+    if (!canvas || !draft) return;
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#15211e';
+
+    let drawing = false;
+    let moved = false;
+    let last = null;
+    let snapshot = null;
+
+    function pos(event) {
+      const r = canvas.getBoundingClientRect();
+      return { x: event.clientX - r.left, y: event.clientY - r.top };
+    }
+
+    canvas.addEventListener('pointerdown', function (event) {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      drawing = true;
+      moved = false;
+      last = pos(event);
+      try { snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (error) { snapshot = null; }
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* not fatal */ }
+      const pad = canvas.closest('.signature-pad');
+      if (pad) pad.classList.remove('is-error');
+      const err = document.getElementById('signoff-error');
+      if (err) clearFormError(err);
+    });
+
+    canvas.addEventListener('pointermove', function (event) {
+      if (!drawing) return;
+      event.preventDefault();
+      const point = pos(event);
+      const dx = point.x - last.x;
+      const dy = point.y - last.y;
+      if (Math.abs(dx) + Math.abs(dy) < 0.4) return;
+      moved = true;
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      last = point;
+    });
+
+    function endStroke(event) {
+      if (!drawing) return;
+      drawing = false;
+      try { if (event && event.pointerId !== undefined) canvas.releasePointerCapture(event.pointerId); } catch (error) { /* not fatal */ }
+      const pad = canvas.closest('.signature-pad');
+      if (moved) {
+        draft.signature = canvas.toDataURL('image/png');
+        draft.hasStroke = true;
+        if (pad) pad.classList.add('has-ink');
+      } else if (snapshot) {
+        ctx.putImageData(snapshot, 0, 0);
+      }
+      snapshot = null;
+    }
+
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+
+    signaturePadState = { canvas: canvas, ctx: ctx, draft: draft };
+  }
+
+  function clearSignaturePad() {
+    const state = signaturePadState;
+    if (!state) return;
+    const canvas = state.canvas;
+    const ctx = state.ctx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    const pad = canvas.closest('.signature-pad');
+    if (pad) { pad.classList.remove('has-ink'); pad.classList.remove('is-error'); }
+    if (ui.signoffDraft) { ui.signoffDraft.signature = null; ui.signoffDraft.hasStroke = false; }
+    const err = document.getElementById('signoff-error');
+    if (err) clearFormError(err);
+  }
+
+  async function handleSignoffSubmit(form) {
+    const project = getCurrentProject();
+    if (!project) return;
+    const errorEl = document.getElementById('signoff-error');
+    clearFormError(errorEl);
+    const elements = form.elements;
+    const accepted = Array.prototype.slice.call(form.querySelectorAll('.accept-check:checked')).map(function (input) { return input.dataset.issueId; });
+    try {
+      S.signProject(project, {
+        customerName: elements.customerName.value,
+        typedName: elements.typedName.value,
+        date: elements.date.value,
+        note: elements.note.value,
+        acceptedIssueIds: accepted,
+        signature: ui.signoffDraft ? ui.signoffDraft.signature : null
+      });
+    } catch (error) {
+      const pad = form.querySelector('.signature-pad');
+      if (pad && /signature/i.test(error.message)) pad.classList.add('is-error');
+      setFormError(errorEl, error.message);
+      return;
+    }
+    const saved = commit();
+    ui.signoffDraft = null;
+    rerender();
+    toast(saved ? 'Sign-off recorded. The pack is ready to export.' : 'Sign-off recorded in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+  }
+
+  /* ================= Export ================= */
+
+  function renderExportPanel(project, stats) {
+    const pid = esc(project.id);
+    const blockers = S.signoffBlockers(project);
+    const checklistOk = blockers.unanswered === 0;
+    const criticalOk = blockers.criticalOpen.length === 0;
+    const signed = stats.signoffState === 'current';
+    const stale = stats.signoffState === 'stale';
+    const settingsOk = blockers.settingsMissing === 0;
+    const openCount = blockers.openIssues.length;
+    const openDone = openCount === 0 || signed;
+
+    const rows = [];
+    rows.push({
+      state: checklistOk ? 'ok' : 'bad',
+      icon: checklistOk ? 'check-circle' : 'alert',
+      title: 'Checklist',
+      detail: checklistOk ? 'All ' + stats.total + ' checks are answered.' : RO.fmtCount(blockers.unanswered, 'check still has', 'checks still have') + ' no result.',
+      link: checklistOk ? '' : { href: '#/p/' + pid + '/checklist', label: 'Finish checklist' }
+    });
+    if (criticalOk && openDone) {
+      rows.push({
+        state: 'ok', icon: 'check-circle', title: 'Issues',
+        detail: openCount === 0 ? 'No open issues.' : RO.fmtCount(openCount, 'open issue is', 'open issues are') + ' accepted at sign-off.',
+        link: openCount ? { href: '#/p/' + pid + '/issues', label: 'View issues' } : ''
+      });
+    } else if (criticalOk) {
+      rows.push({
+        state: 'bad', icon: 'alert', title: 'Issues',
+        detail: RO.fmtCount(openCount, 'open issue', 'open issues') + ' must be resolved or accepted by the customer at sign-off.',
+        link: { href: '#/p/' + pid + '/issues', label: 'Review issues' }
+      });
+    } else {
+      rows.push({
+        state: 'bad', icon: 'alert', title: 'Issues',
+        detail: RO.fmtCount(blockers.criticalOpen.length, 'critical issue is', 'critical issues are') + ' still open. Resolve before sign-off.',
+        link: { href: '#/p/' + pid + '/issues', label: 'Resolve issues' }
+      });
+    }
+    rows.push({
+      state: settingsOk ? 'ok' : 'warn',
+      icon: settingsOk ? 'check-circle' : 'info',
+      title: 'Settings',
+      detail: settingsOk ? 'All ' + RO.SETTINGS.length + ' key settings are recorded.' : RO.fmtCount(blockers.settingsMissing, 'setting is', 'settings are') + ' blank and will show as not recorded.',
+      link: settingsOk ? '' : { href: '#/p/' + pid + '/settings', label: 'Update settings' }
+    });
+    rows.push({
+      state: signed ? 'ok' : 'bad',
+      icon: signed ? 'check-circle' : 'alert',
+      title: 'Customer sign-off',
+      detail: signed ? 'Signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date) + '.' : (stale ? 'Signature is out of date. Sign again after the latest edits.' : 'Not signed yet.'),
+      link: signed ? '' : { href: '#/p/' + pid + '/signoff', label: stale ? 'Sign again' : 'Go to sign-off' }
+    });
+
+    const canExport = checklistOk && criticalOk && signed;
+    const readyRows = rows.map(function (row) {
+      const iconName = row.icon;
+      return (
+        '<li class="ready-row" data-state="' + row.state + '">' +
+          '<span class="ready-icon">' + icon(iconName, 20) + '</span>' +
+          '<div class="ready-copy"><strong>' + row.title + '</strong><span>' + row.detail + '</span></div>' +
+          (row.link ? '<a class="ready-link" href="' + row.link.href + '">' + row.link.label + icon('arrow-right', 14) + '</a>' : '<span class="ready-ok">' + icon('check', 16) + '<span class="sr-only">Ready</span></span>') +
+        '</li>'
+      );
+    }).join('');
+
+    return (
+      panelHead('05 / EXPORT', 'Build the handover pack', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
+      '<div class="export-grid">' +
+        '<section class="export-card export-primary">' +
+          '<div class="export-card-head">' +
+            '<div class="export-icon">' + icon('file', 25) + '</div>' +
+            '<div><h3>Handover Pack PDF</h3><p>A4 document with a cover page, checklist results, issues log, settings record and change history, plus the customer signature and accepted open issues.</p></div>' +
+          '</div>' +
+          '<ul class="ready-list">' + readyRows + '</ul>' +
+          '<div class="export-cta">' +
+            '<button type="button" id="export-pdf-btn" class="btn btn-primary btn-lg" data-action="export-pdf"' + (canExport ? '' : ' disabled') + '>' + icon('download', 19) + ' Export Handover Pack PDF</button>' +
+            '<p class="hint">' + (canExport ? 'The PDF is generated on this device. Nothing is uploaded.' : 'Complete the red steps above to turn on PDF export.') + '</p>' +
+          '</div>' +
+        '</section>' +
+        '<section class="export-card">' +
+          '<div class="export-card-head">' +
+            '<div class="export-icon export-icon-alt">' + icon('download', 24) + '</div>' +
+            '<div><h3>Project backup (JSON)</h3><p>One file with everything in this project: checks, notes, photos, issues, settings and signature. Use it to move the project to another device or restore it later.</p></div>' +
+          '</div>' +
+          '<div class="backup-actions">' +
+            '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
+            '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
+          '</div>' +
+          '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  async function handleExportPdf(button) {
+    if (ui.pdfBusy) return;
+    const project = getCurrentProject();
+    if (!project) return;
+    const stats = S.getStats(project);
+    const blockers = S.signoffBlockers(project);
+    if (blockers.unanswered > 0 || blockers.criticalOpen.length > 0 || stats.signoffState !== 'current') {
+      toast('Finish the checklist and sign off before export.', 'error');
+      return;
+    }
+    ui.pdfBusy = true;
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = 'Building PDF...';
+    try {
+      const result = await RO.Pdf.exportFile(project);
+      downloadBlob(result.blob, result.filename);
+      toast('Handover Pack PDF downloaded.', 'success');
+    } catch (error) {
+      messageDialog('Could not build the PDF', error && error.message ? error.message : 'The PDF could not be created. Reload the page and try again.');
+    } finally {
+      ui.pdfBusy = false;
+      if (document.body.contains(button)) {
+        button.disabled = false;
+        button.innerHTML = original;
+      }
+    }
+  }
+
+  function handleExportJson() {
+    const project = getCurrentProject();
+    if (!project) return;
+    const payload = S.exportPayload(project);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const filename = 'RobotOps-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
+    downloadBlob(blob, filename);
+    toast('JSON backup downloaded.', 'success');
+  }
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error('That backup file is larger than 20 MB.');
+      parsed = JSON.parse(await file.text());
+    } catch (error) {
+      messageDialog('Import failed', error instanceof SyntaxError ? 'This file is not valid JSON.' : (error.message || 'The file could not be read.'));
+      return;
+    }
+    let project;
+    try {
+      project = S.normalizeImport(parsed);
+    } catch (error) {
+      messageDialog('Import failed', error.message || 'This file is not a RobotOps project backup.');
+      return;
+    }
+    const existing = S.state.projects.find(function (item) { return item.id === project.id; });
+    if (existing) {
+      const replace = await confirmDialog({
+        kicker: 'IMPORT BACKUP',
+        title: 'Replace the existing project?',
+        message: '"' + existing.customer + '" is already on this device. Importing this backup will replace it, including its photos and signature.',
+        confirmLabel: 'Replace project',
+        cancelLabel: 'Keep existing'
+      });
+      if (!replace) return;
+    }
+    S.putImportedProject(project);
+    const saved = commit();
+    ui.signoffDraft = null;
+    ui.issueFilter = 'all';
+    const target = '#/p/' + project.id + '/checklist';
+    if (location.hash === target) rerender(0);
+    else location.hash = target;
+    toast(saved ? 'Backup imported. Project restored.' : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+  }
+
+  /* ================= Project and issue forms ================= */
+
+  function openProjectModal(project) {
+    const editing = !!project;
+    const values = project || { customer: '', site: '', robotModel: '', serial: '', date: RO.todayISO(), engineer: '' };
+    const fields = RO.PROJECT_FIELDS.map(function (field) {
+      const type = field.type || 'text';
+      return (
+        '<div class="field' + (field.wide ? ' field-wide' : '') + '">' +
+          '<label for="pf-' + field.id + '">' + esc(field.label) + ' <span class="req">*</span></label>' +
+          '<input id="pf-' + field.id + '" name="' + field.id + '" type="' + type + '" maxlength="' + (type === 'date' ? '10' : '200') + '"' + (type === 'text' ? ' autocomplete="' + (field.autocomplete || 'off') + '"' : '') + ' value="' + esc(values[field.id] || '') + '" placeholder="' + esc(field.placeholder || '') + '"' + (field.mono ? ' class="mono-input"' : '') + '>' +
+        '</div>'
+      );
+    }).join('');
+    const warning = editing && project.signoff
+      ? '<div class="notice notice-warn">' + icon('alert', 18) + '<div>This project already has a signature. Changing project details marks the sign-off out of date until it is signed again.</div></div>'
+      : '';
+
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">' + (editing ? 'PROJECT DETAILS' : 'NEW SITE PROJECT') + '</p><h2 id="modal-title">' + (editing ? 'Edit project details' : 'Set up the site record') + '</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<form id="project-form" class="modal-form" novalidate>' +
+        '<div class="modal-body">' +
+          '<p class="modal-intro">' + (editing ? 'Update the site or robot details for this project.' : 'These details appear on the cover of the handover pack. You can edit them later.') + '</p>' +
+          warning +
+          '<div class="form-grid2">' + fields + '</div>' +
+          '<div id="project-error" class="form-error" role="alert" hidden></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">' + (editing ? 'Save changes' : 'Create project') + '</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    const form = modalRoot.querySelector('#project-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#project-error');
+      clearFormError(errorEl);
+      const data = {};
+      let firstInvalid = null;
+      RO.PROJECT_FIELDS.forEach(function (field) {
+        const input = form.elements[field.id];
+        input.removeAttribute('aria-invalid');
+        const value = input.value.trim();
+        data[field.id] = value;
+        if (!value && !firstInvalid) firstInvalid = input;
+        if (field.type === 'date' && value && !RO.isISODate(value) && !firstInvalid) firstInvalid = input;
+      });
+      if (firstInvalid) {
+        firstInvalid.setAttribute('aria-invalid', 'true');
+        setFormError(errorEl, 'Fill in every field. All fields are required.', firstInvalid);
+        return;
+      }
+      let savedProject;
+      if (editing) {
+        savedProject = S.updateProjectFields(project, data);
+      } else {
+        savedProject = S.createProject(data);
+      }
+      const saved = commit();
+      closeModal();
+      if (editing) {
+        rerender();
+        toast(saved ? 'Project details updated.' : 'Project updated in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+      } else {
+        location.hash = '#/p/' + savedProject.id + '/checklist';
+        toast(saved ? 'Project created.' : 'Project created in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4200);
+      }
+    });
+  }
+
+  function photoButtonMarkup(photo, actionPrefix) {
+    if (!photo) return '<button type="button" class="btn btn-outline" data-' + actionPrefix + '="add">' + icon('camera', 18) + ' Add photo</button>';
+    return (
+      '<div class="modal-photo">' +
+        '<img src="' + esc(photo.data) + '" alt="Issue photo preview">' +
+        '<div class="modal-photo-actions">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-' + actionPrefix + '="replace">Replace photo</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-' + actionPrefix + '="remove">Remove</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function openIssueModal(issue) {
+    const editing = !!issue;
+    const linked = editing && issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist];
+    let modalPhoto = editing && issue.photo ? issue.photo : null;
+    const severityOptions = RO.SEVERITIES.map(function (s) {
+      return '<option value="' + s.id + '"' + ((issue ? issue.severity : 'major') === s.id ? ' selected' : '') + '>' + s.label + '</option>';
+    }).join('');
+    const statusOptions = RO.STATUSES.map(function (s) {
+      return '<option value="' + s.id + '"' + ((issue ? issue.status : 'open') === s.id ? ' selected' : '') + '>' + s.label + '</option>';
+    }).join('');
+
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">' + (editing ? 'EDIT ISSUE' : 'NEW ISSUE') + '</p><h2 id="modal-title">' + (editing ? 'Update issue' : 'Add an issue') + '</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<form id="issue-form" class="modal-form" novalidate>' +
+        '<div class="modal-body">' +
+          (linked ? '<div class="notice notice-info">' + icon('clipboard', 18) + '<div>Raised from check <strong>' + linked.item.code + '</strong>: ' + esc(linked.item.title) + '. Setting that check to Pass or N/A resolves this issue automatically.</div></div>' : '') +
+          '<div class="field"><label for="issue-title">Issue title <span class="req">*</span></label><input id="issue-title" name="title" type="text" maxlength="160" autocomplete="off" placeholder="What is wrong, and where?" value="' + esc(editing ? issue.title : '') + '"></div>' +
+          '<div class="form-grid2">' +
+            '<div class="field"><label for="issue-severity">Severity</label><select id="issue-severity" name="severity">' + severityOptions + '</select></div>' +
+            '<div class="field"><label for="issue-status">Status</label><select id="issue-status" name="status">' + statusOptions + '</select></div>' +
+          '</div>' +
+          '<div class="form-grid2">' +
+            '<div class="field"><label for="issue-owner">Owner <span class="req">*</span></label><input id="issue-owner" name="owner" type="text" maxlength="120" autocomplete="off" placeholder="Person or team responsible" value="' + esc(editing ? issue.owner : 'Unassigned') + '"></div>' +
+            '<div class="field"><label for="issue-description">Description (optional)</label><textarea id="issue-description" name="description" rows="3" maxlength="1500" placeholder="Symptoms, measurements, effect on the site">' + esc(editing ? issue.description : '') + '</textarea></div>' +
+          '</div>' +
+          '<div class="field"><label for="issue-resolution">Resolution note (optional)</label><textarea id="issue-resolution" name="resolutionNote" rows="2" maxlength="1200" placeholder="What fixed it, or the agreed workaround">' + esc(editing ? issue.resolutionNote : '') + '</textarea></div>' +
+          '<div class="field"><label>Photo (optional)</label><div id="issue-photo-field" class="issue-photo-field"></div></div>' +
+          '<div id="issue-error" class="form-error" role="alert" hidden></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">' + (editing ? 'Save changes' : 'Add issue') + '</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    const photoField = modalRoot.querySelector('#issue-photo-field');
+    function paintPhotoField() {
+      photoField.innerHTML = photoButtonMarkup(modalPhoto, 'issue-photo') + '<input type="file" id="issue-photo-input" accept="image/*" hidden>';
+    }
+    paintPhotoField();
+    photoField.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-issue-photo]');
+      if (!button) return;
+      const action = button.dataset.issuePhoto;
+      if (action === 'remove') {
+        modalPhoto = null;
+        paintPhotoField();
+        return;
+      }
+      const input = photoField.querySelector('input[type="file"]');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    });
+    photoField.addEventListener('change', async function (event) {
+      const input = event.target.closest('input[type="file"]');
+      if (!input || !input.files || !input.files[0]) return;
+      try {
+        modalPhoto = await fileToPhoto(input.files[0]);
+        paintPhotoField();
+      } catch (error) {
+        toast(error.message || 'Could not add the photo.', 'error', 5000);
+        input.value = '';
+      }
+    });
+
+    const form = modalRoot.querySelector('#issue-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#issue-error');
+      clearFormError(errorEl);
+      form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+      const titleInput = form.elements.title;
+      const ownerInput = form.elements.owner;
+      const title = titleInput.value.trim();
+      const owner = ownerInput.value.trim();
+      if (!title) { setFormError(errorEl, 'Enter an issue title.', titleInput); return; }
+      if (!owner) { setFormError(errorEl, 'Enter an owner, or use "Unassigned".', ownerInput); return; }
+      const data = {
+        title: title,
+        severity: form.elements.severity.value,
+        status: form.elements.status.value,
+        owner: owner,
+        description: form.elements.description.value,
+        resolutionNote: form.elements.resolutionNote.value,
+        photo: modalPhoto
+      };
+      try {
+        if (editing) S.updateIssue(getCurrentProject(), issue.id, data);
+        else S.addIssue(getCurrentProject(), data);
+      } catch (error) {
+        setFormError(errorEl, error.message, titleInput);
+        return;
+      }
+      const saved = commit();
+      closeModal();
+      ui.issueFilter = 'all';
+      rerender();
+      toast(saved ? (editing ? 'Issue updated.' : 'Issue added.') : 'Issue saved in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4200);
+    });
+  }
+
+  function openSettingModal(settingId) {
+    const project = getCurrentProject();
+    if (!project) return;
+    const def = RO.SETTING_INDEX[settingId];
+    const rec = project.settings[settingId];
+    if (!def || !rec) return;
+    const existing = !!(rec.value && rec.value.trim());
+
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">' + esc(def.code) + ' / SETTINGS RECORD</p><h2 id="modal-title">' + (existing ? 'Update ' : 'Record ') + esc(def.label.toLowerCase()) + '</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<form id="setting-form" class="modal-form" novalidate>' +
+        '<div class="modal-body">' +
+          '<div class="current-value"><span>Current value</span><strong>' + (existing ? esc(rec.value) + (def.unit ? ' ' + esc(def.unit) : '') : 'Not recorded') + '</strong></div>' +
+          '<div class="field"><label for="setting-value">New value <span class="req">*</span></label>' +
+            '<div class="input-with-unit"><input id="setting-value" name="value" type="text" maxlength="120" autocomplete="off" inputmode="' + (def.unit ? 'decimal' : 'text') + '" placeholder="' + esc(def.placeholder) + '" value="' + esc(rec.value) + '">' + (def.unit ? '<span class="unit-addon">' + esc(def.unit) + '</span>' : '') + '</div>' +
+            '<p class="hint">' + esc(def.hint) + '</p>' +
+          '</div>' +
+          '<div class="form-grid2">' +
+            '<div class="field"><label for="setting-by">Changed by <span class="req">*</span></label><input id="setting-by" name="changedBy" type="text" maxlength="120" autocomplete="off" value="' + esc(project.engineer) + '" placeholder="Name or role"></div>' +
+            '<div class="field"><label for="setting-date">Date <span class="req">*</span></label><input id="setting-date" name="changedAt" type="date" value="' + RO.todayISO() + '"></div>' +
+          '</div>' +
+          '<div class="field"><label for="setting-note">Reason or source (optional)</label><textarea id="setting-note" name="note" rows="2" maxlength="400" placeholder="e.g. Raised after clear-aisle trial. Approved by site safety lead.">' + esc(existing ? '' : rec.note) + '</textarea></div>' +
+          (existing ? '<p class="hint">' + icon('info', 14) + 'This change is added to the history with the old value (' + esc(rec.value) + '), the new value, who changed it and the date.</p>' : '') +
+          '<div id="setting-error" class="form-error" role="alert" hidden></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">' + (existing ? 'Save change' : 'Record setting') + '</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    const form = modalRoot.querySelector('#setting-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#setting-error');
+      clearFormError(errorEl);
+      form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+      const valueInput = form.elements.value;
+      const byInput = form.elements.changedBy;
+      const dateInput = form.elements.changedAt;
+      if (!valueInput.value.trim()) { setFormError(errorEl, 'Enter a value for ' + def.label + '.', valueInput); return; }
+      if (!byInput.value.trim()) { setFormError(errorEl, 'Enter who changed this setting.', byInput); return; }
+      if (!RO.isISODate(dateInput.value)) { setFormError(errorEl, 'Enter a valid date.', dateInput); return; }
+      let updated;
+      try {
+        updated = S.updateSetting(project, settingId, {
+          value: valueInput.value,
+          changedBy: byInput.value,
+          changedAt: dateInput.value,
+          note: form.elements.note.value
+        });
+      } catch (error) {
+        setFormError(errorEl, error.message, valueInput);
+        return;
+      }
+      const saved = commit();
+      closeModal();
+      rerender();
+      toast(saved ? def.label + ' saved.' : def.label + ' saved in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4200);
+    });
+  }
+
+  /* ================= Photos ================= */
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('The photo could not be read.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('decode')); };
+      img.src = dataUrl;
+    });
+  }
+
+  async function fileToPhoto(file) {
+    if (!file) throw new Error('No photo selected.');
+    if (file.type && file.type.indexOf('image/') !== 0) throw new Error('Choose an image file, such as a JPEG or PNG photo.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('That photo is larger than 25 MB. Choose a smaller photo.');
+    const dataUrl = await readFileAsDataUrl(file);
+    let img;
+    try {
+      img = await loadImage(dataUrl);
+    } catch (error) {
+      throw new Error('This image could not be read. Use a JPEG or PNG photo.');
+    }
+    const sourceW = img.naturalWidth || img.width;
+    const sourceH = img.naturalHeight || img.height;
+    if (!sourceW || !sourceH) throw new Error('This image could not be read. Use a JPEG or PNG photo.');
+    const maxEdge = 640;
+    const scale = Math.min(1, maxEdge / Math.max(sourceW, sourceH));
+    const w = Math.max(1, Math.round(sourceW * scale));
+    const h = Math.max(1, Math.round(sourceH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f5f2ea';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = canvas.toDataURL('image/jpeg', 0.62);
+    if (data.length > 1800000) throw new Error('The processed photo is too large to store. Choose a smaller photo.');
+    return { data: data, w: w, h: h };
+  }
+
+  photoInput.addEventListener('change', async function (event) {
+    const file = event.target.files && event.target.files[0];
+    const target = ui.photoTarget;
+    event.target.value = '';
+    ui.photoTarget = null;
+    if (!file || !target) return;
+    const project = getCurrentProject();
+    if (!project) return;
+    const rec = project.checklist[target.itemId];
+    if (!rec) return;
+    const button = appEl.querySelector('[data-action="pick-photo"][data-item="' + target.itemId + '"]');
+    if (button) { button.disabled = true; button.classList.add('is-busy'); }
+    try {
+      const photo = await fileToPhoto(file);
+      const previous = rec.photo;
+      S.setCheckPhoto(project, target.itemId, photo);
+      if (!commit()) {
+        S.setCheckPhoto(project, target.itemId, previous);
+        commit();
+        toast('Photo not saved. Browser storage is full. Remove a photo or download a backup first.', 'error', 5200);
+        rerender();
+        return;
+      }
+      rerender();
+      toast('Photo attached to ' + RO.CHECK_INDEX[target.itemId].item.code + '.', 'success');
+    } catch (error) {
+      toast(error.message || 'Could not add the photo.', 'error', 5000);
+      if (button) { button.disabled = false; button.classList.remove('is-busy'); }
+    }
+  });
+
+  importInput.addEventListener('change', function (event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (file) handleImportFile(file);
+  });
+
+  /* ================= Textarea auto-grow ================= */
+
+  function autoGrow(textarea) {
+    textarea.style.height = 'auto';
+    const next = Math.min(Math.max(textarea.scrollHeight, 44), 190);
+    textarea.style.height = next + 'px';
+  }
+
+  /* ================= App events ================= */
+
+  const ACTIONS = {
+    'new-project': function () { openProjectModal(null); },
+    'edit-project': function () { const project = getCurrentProject(); if (project) openProjectModal(project); },
+    'load-demo': function () {
+      const project = S.loadDemo();
+      const saved = commit();
+      location.hash = '#/p/' + project.id + '/checklist';
+      toast(saved ? 'Demo project loaded. Explore the checklist, issues, settings and signed pack.' : 'Demo project loaded in this tab, but browser storage failed.', saved ? 'success' : 'error', 4600);
+    },
+    'delete-project': async function (target) {
+      const project = S.getProject(target.dataset.id);
+      if (!project) return;
+      const stats = S.getStats(project);
+      const ok = await confirmDialog({
+        kicker: 'DELETE PROJECT',
+        title: 'Delete this project?',
+        message: 'This removes "' + project.customer + '" from this browser, including its checklist, photos, issues, settings and signature. Download a JSON backup first if you need a copy.' + (stats.signed ? ' The project is signed.' : ''),
+        confirmLabel: 'Delete project',
+        cancelLabel: 'Keep project'
+      });
+      if (!ok) return;
+      S.deleteProject(project.id);
+      const saved = commit();
+      ui.signoffDraft = null;
+      rerender();
+      toast(saved ? 'Project deleted.' : 'Project removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    },
+    'set-result': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      const itemId = target.dataset.item;
+      const result = target.dataset.result;
+      const outcome = S.setCheckResult(project, itemId, result);
+      const saved = commit();
+      rerender();
+      if (outcome.event === 'created') toast('Failed check opened a new issue in the issues log.', 'warn', 4200);
+      else if (outcome.event === 'reopened') toast('Failed check reopened the linked issue.', 'warn', 4200);
+      else if (outcome.event === 'resolved') toast('Linked issue marked resolved.', 'success', 3600);
+      else if (!saved) toast('Change could not be saved. Browser storage is full.', 'error', 4600);
+    },
+    'jump-group': function (target) {
+      const section = document.getElementById('group-' + target.dataset.group);
+      if (!section) return;
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    },
+    'jump-issues': function () { location.hash = '#/p/' + ui.route.projectId + '/issues'; },
+    'pick-photo': function (target) {
+      ui.photoTarget = { itemId: target.dataset.item };
+      photoInput.value = '';
+      photoInput.click();
+    },
+    'remove-photo': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      const rec = project.checklist[target.dataset.item];
+      if (!rec) return;
+      S.setCheckPhoto(project, target.dataset.item, null);
+      if (!commit()) { toast('Could not save that change. Browser storage is full.', 'error', 4600); }
+      rerender();
+      toast('Photo removed.', 'default', 2600);
+    },
+    'add-issue': function () { openIssueModal(null); },
+    'edit-issue': function (target) {
+      const project = getCurrentProject();
+      const issue = project && project.issues.find(function (item) { return item.id === target.dataset.id; });
+      if (issue) openIssueModal(issue);
+    },
+    'resolve-issue': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      S.setIssueStatus(project, target.dataset.id, 'resolved');
+      const saved = commit();
+      rerender();
+      toast(saved ? 'Issue marked resolved.' : 'Issue marked resolved in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+    },
+    'reopen-issue': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      S.setIssueStatus(project, target.dataset.id, 'open');
+      const saved = commit();
+      rerender();
+      toast(saved ? 'Issue reopened.' : 'Issue reopened in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+    },
+    'delete-issue': async function (target) {
+      const project = getCurrentProject();
+      const issue = project && project.issues.find(function (item) { return item.id === target.dataset.id; });
+      if (!issue) return;
+      const ok = await confirmDialog({
+        kicker: 'DELETE ISSUE',
+        title: 'Delete this issue?',
+        message: 'This removes "' + issue.title + '" from the issues log. ' + (issue.fromChecklist ? 'The linked checklist result is not changed.' : 'This cannot be undone.'),
+        confirmLabel: 'Delete issue',
+        cancelLabel: 'Keep issue'
+      });
+      if (!ok) return;
+      S.deleteIssue(project, issue.id);
+      const saved = commit();
+      rerender();
+      toast(saved ? 'Issue deleted.' : 'Issue removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 3800);
+    },
+    'set-issue-filter': function (target) {
+      ui.issueFilter = target.dataset.filter;
+      rerender();
+    },
+    'edit-setting': function (target) { openSettingModal(target.dataset.id); },
+    'clear-signature': function () { clearSignaturePad(); },
+    'clear-signoff': async function () {
+      const project = getCurrentProject();
+      if (!project || !project.signoff) return;
+      const ok = await confirmDialog({
+        kicker: 'CLEAR SIGN-OFF',
+        title: 'Clear the customer sign-off?',
+        message: 'This removes the signature, the typed name and the accepted-issues list. You can sign again, but the PDF export stays off until a new signature is recorded.',
+        confirmLabel: 'Clear sign-off',
+        cancelLabel: 'Keep sign-off'
+      });
+      if (!ok) return;
+      S.clearSignoff(project);
+      const saved = commit();
+      ui.signoffDraft = null;
+      rerender();
+      toast(saved ? 'Sign-off cleared. You can sign again.' : 'Sign-off cleared in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    },
+    'export-pdf': function (target) { handleExportPdf(target); },
+    'export-json': function () { handleExportJson(); },
+    'import-json': function () { importInput.value = ''; importInput.click(); }
+  };
+
+  appEl.addEventListener('click', function (event) {
+    const target = event.target.closest('[data-action]');
+    if (!target || !appEl.contains(target) || target.disabled) return;
+    const handler = ACTIONS[target.dataset.action];
+    if (handler) {
+      event.preventDefault();
+      handler(target);
+    }
+  });
+
+  appEl.addEventListener('input', function (event) {
+    const textarea = event.target.closest ? event.target.closest('textarea[data-notes-for]') : null;
+    if (!textarea) return;
+    const project = getCurrentProject();
+    if (!project) return;
+    S.setCheckNotes(project, textarea.dataset.notesFor, textarea.value);
+    autoGrow(textarea);
+    scheduleSave();
+  });
+
+  appEl.addEventListener('focusout', function (event) {
+    if (event.target && event.target.matches && event.target.matches('textarea[data-notes-for]')) flushSave();
+  });
+
+  appEl.addEventListener('submit', function (event) {
+    if (event.target && event.target.id === 'signoff-form') {
+      event.preventDefault();
+      handleSignoffSubmit(event.target);
+    }
+  });
+
+  modalRoot.addEventListener('click', function (event) {
+    const backdrop = modalRoot.querySelector('.modal-backdrop');
+    if (!backdrop) return;
+    if (event.target === backdrop) {
+      closeModal(false);
+      return;
+    }
+    const closer = event.target.closest('[data-action="close-modal"]');
+    if (closer) closeModal(false);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (!ui.activeModal) return;
+    const modal = modalRoot.querySelector('.modal');
+    if (!modal) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeModal(false);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.prototype.slice.call(modal.querySelectorAll('button:not([disabled]), [href], input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])')).filter(function (el) { return el.offsetParent !== null; });
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  window.addEventListener('hashchange', handleRouteChange);
+  window.addEventListener('pagehide', flushSave);
+  window.addEventListener('beforeunload', flushSave);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flushSave();
+  });
+
+  /* ================= Start ================= */
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (!/^https?:$/.test(location.protocol)) return;
+    navigator.serviceWorker.register('./sw.js').catch(function () { /* the app still works online without the offline cache */ });
+  }
+
+  function init() {
+    S.init();
+    if (!S.meta.storageAvailable) {
+      updateSaveIndicator('error');
+    } else {
+      updateSaveIndicator('initial');
+    }
+    updateStorageBanner();
+
+    let route = parseRoute();
+    if (!route) {
+      history.replaceState(null, '', '#/projects');
+      route = { view: 'projects', projectId: null, tab: null };
+    }
+    paint(route, 0);
+
+    if (S.meta.warning) toast(S.meta.warning, 'warn', 6000);
+
+    window.addEventListener('load', registerServiceWorker);
+    if (document.readyState === 'complete') registerServiceWorker();
+
+    setTimeout(function () { RO.Pdf.preload(); }, 300);
+  }
+
+  init();
+})();

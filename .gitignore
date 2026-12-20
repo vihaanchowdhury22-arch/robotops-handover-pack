@@ -1,0 +1,18 @@
+# Local test scratch space and test output
+.local-tests/
+test-results/
+playwright-report/
+*.log
+
+# Dependencies (this project has none; keep local installs out of git)
+node_modules/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env
+.env.*
