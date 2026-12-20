@@ -488,7 +488,7 @@ button:disabled { cursor: not-allowed; }
 .overview-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .ov-stat { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 8px 9px 7px; border-radius: 10px; background: var(--paper); }
 .ov-num { font-size: 1.32rem; font-weight: 760; letter-spacing: -0.035em; line-height: 1.1; }
-.ov-label { margin-top: 2px; font-size: 0.62rem; font-weight: 650; letter-spacing: 0.045em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.ov-label { margin-top: 2px; font-size: 0.62rem; font-weight: 650; letter-spacing: 0.045em; text-transform: uppercase; color: var(--muted); line-height: 1.2; overflow-wrap: break-word; }
 .ov-pass { background: var(--ok-soft); }
 .ov-pass .ov-num { color: var(--ok-ink); }
 .ov-fail { background: var(--bad-soft); }
@@ -497,6 +497,9 @@ button:disabled { cursor: not-allowed; }
 .ov-na .ov-num { color: var(--ink-2); }
 .ov-open { background: var(--paper); }
 .ov-open .ov-num { color: var(--ink); }
+@media (max-width: 359px) {
+  .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .group-jump {
   display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; margin: 0 -13px; padding: 2px 13px 3px;
