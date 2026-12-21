@@ -500,6 +500,10 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 359px) {
   .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.check-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin: 0; }
+.check-filter .filter-seg { flex-wrap: wrap; max-width: 100%; }
+.check-filter .filter-btn { padding: 0 9px; }
+.check-filter-note { margin: 0; color: var(--muted); font-size: 0.76rem; line-height: 1.4; }
 
 .group-jump {
   display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; margin: 0 -13px; padding: 2px 13px 3px;
@@ -869,6 +873,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 @media (min-width: 620px) { .export-cta .btn { width: auto; min-width: 310px; } }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .backup-actions .btn { flex: 1 1 205px; }
+.backup-status { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--ok-ink); font-size: 0.79rem; font-weight: 600; line-height: 1.45; }
+.backup-status.is-due { color: var(--muted); font-weight: 500; }
+.backup-status .icon { flex: none; margin-top: 1px; }
 
 /* ================= Modal ================= */
 

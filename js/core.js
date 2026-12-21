@@ -4,7 +4,7 @@
 
   const RO = (window.RobotOps = window.RobotOps || {});
 
-  RO.VERSION = '1.0.0';
+  RO.VERSION = '1.1.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
   RO.JSPDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 

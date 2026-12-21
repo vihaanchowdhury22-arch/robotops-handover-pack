@@ -9,11 +9,12 @@ No account, no server, no database and no API keys. Everything runs as static fi
 ## What it does
 
 - **Projects** - one record per site deployment: customer, site, robot model, serial number, commissioning date and engineer.
-- **Commissioning checklist** - 40 checks in 7 groups: Site survey, Network and Wi-Fi, Map and zones, Safety, Docking and charging, Mission tests, Handover training. Each check gets Pass / Fail / N/A, a note and an optional photo from the camera or file picker.
+- **Commissioning checklist** - 40 checks in 7 groups: Site survey, Network and Wi-Fi, Map and zones, Safety, Docking and charging, Mission tests, Handover training. Each check gets Pass / Fail / N/A, a note and an optional photo from the camera or file picker. Use the **All / To do / Failed** filter in the checklist summary to show only the checks that still need a result or only the failed ones.
 - **Issues log** - add an issue (title, severity, owner, status, description, resolution note, photo). Marking a check as Fail opens a linked issue with the check's note and photo. Marking that check Pass or N/A resolves the linked issue. Failing it again reopens the same issue.
 - **Settings record** - max speed, three safety field sizes, map version, firmware version, Wi-Fi SSID and channel. Every record or change stores who changed it, the date, the reason and a change history.
 - **Customer sign-off** - customer name, typed name, drawn signature on a canvas, date, a note and a list of open issues the customer accepts. Critical open issues cannot be accepted: they must be resolved first. Any later edit marks the signature out of date until it is signed again.
-- **Export** - a multi-page PDF with a cover page, checklist results, issues, settings with change history, and the signature with accepted issues. Also JSON backup export and import for the whole project.
+- **Export** - a multi-page PDF with a cover page, checklist results, issues, settings with change history, and the signature with accepted issues. Also JSON backup export and import for the whole project. The Export tab shows the date of the last JSON backup for that project.
+- **Back up all projects** - **Back up all** on the Projects screen downloads one JSON file with every project on this device. Import that file on another device to restore all projects in one step. If a project in the file already exists on the device, the app asks before replacing it. You can still export or import one project at a time.
 - **Built-in demo** - "Load demo project" fills in a realistic, signed example (Northwind Furniture, Despatch Hall B, Leeds) so the full flow can be shown in about 30 seconds.
 - **Offline** - a service worker caches the app shell and the PDF library after the first load, so the app opens without a network connection.
 
@@ -88,6 +89,8 @@ If Railway asks for payment details for anything other than a static Website, st
 - Projects are saved automatically in the browser under the `localStorage` key `robotops.handover.v1`.
 - The JSON backup is the real backup. Clearing browser data, using a different browser or a different device loses projects that were not exported as JSON.
 - JSON backups include checklist notes and photos, issue photos, settings history and the signature image, so they can be a few hundred kilobytes to a few megabytes.
+- A single-project backup uses the format `robotops-handover-project`. **Back up all** uses `robotops-handover-backup` with a `projects` list. Import accepts both formats from any **Import JSON backup** button.
+- Each project stores the date of its last JSON backup (`lastBackupAt`), shown on the Export tab. A backup made with **Back up all** counts for every project in the file.
 - Import a backup from **Export -> Import JSON backup**, or from the Projects screen when it is empty or has no projects yet. If a project with the same ID already exists, the app asks before replacing it.
 - Photos are scaled down in the browser to a maximum edge of 640 px and stored as JPEG. A photo that cannot be saved (for example because browser storage is full) is rolled back and an error is shown; the rest of the record stays as it was.
 - If the browser blocks storage, the app shows a banner and keeps working in memory for that tab. On reload, that project is lost, so export a JSON backup before closing the tab.

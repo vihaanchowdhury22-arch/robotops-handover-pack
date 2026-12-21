@@ -27,6 +27,7 @@
   const ui = {
     route: { view: 'projects', projectId: null, tab: null },
     issueFilter: 'all',
+    checkFilter: 'all',
     photoTarget: null,
     signoffDraft: null,
     activeModal: null,
@@ -218,6 +219,9 @@
     if (!(route.view === 'workspace' && route.tab === 'signoff' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'signoff')) {
       ui.signoffDraft = null;
     }
+    if (!(route.view === 'workspace' && route.tab === 'checklist' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'checklist')) {
+      ui.checkFilter = 'all';
+    }
     ui.route = route;
     if (route.view === 'projects') {
       document.title = 'RobotOps Handover Pack';
@@ -278,7 +282,7 @@
           '<div class="section-head">' +
             '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (items.length ? ' <span class="count-badge">' + items.length + '</span>' : '') + '</h2></div>' +
             (items.length
-              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' New project</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button></div>'
+              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' New project</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' Back up all</button></div>'
               : '') +
           '</div>' +
           (items.length ? '<div class="project-grid">' + cards + '</div>' : renderEmptyProjects()) +
@@ -448,6 +452,16 @@
   /* ================= Checklist ================= */
 
   function renderChecklistPanel(project, stats) {
+    const filter = ['all', 'todo', 'failed'].indexOf(ui.checkFilter) !== -1 ? ui.checkFilter : 'all';
+    function checkMatches(item) {
+      const rec = project.checklist[item.id];
+      if (filter === 'todo') return !rec || !rec.result;
+      if (filter === 'failed') return !!rec && rec.result === 'fail';
+      return true;
+    }
+    const filterNote = filter === 'all'
+      ? 'Showing all ' + stats.total + ' checks.'
+      : (filter === 'todo' ? 'Showing checks with no result yet.' : 'Showing failed checks only.');
     const overview = (
       '<div class="check-overview">' +
         '<div class="overview-stats">' +
@@ -465,10 +479,20 @@
             return '<button type="button" class="jump-chip" data-tone="' + tone + '" data-action="jump-group" data-group="' + group.id + '"><span class="jump-dot"></span><span class="jump-num mono">' + group.num + '</span><span>' + esc(group.title) + '</span><span class="jump-count mono">' + answered + '/' + group.items.length + '</span></button>';
           }).join('') +
         '</div>' +
+        '<div class="check-filter">' +
+          '<div class="filter-seg" role="group" aria-label="Filter checklist">' +
+            '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">All <span>' + stats.total + '</span></button>' +
+            '<button type="button" class="filter-btn' + (filter === 'todo' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="todo" aria-pressed="' + (filter === 'todo') + '">To do <span>' + stats.unanswered + '</span></button>' +
+            '<button type="button" class="filter-btn' + (filter === 'failed' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="failed" aria-pressed="' + (filter === 'failed') + '">Failed <span>' + stats.fail + '</span></button>' +
+          '</div>' +
+          '<p class="check-filter-note">' + filterNote + '</p>' +
+        '</div>' +
       '</div>'
     );
 
     const groups = RO.CHECKLIST.map(function (group) {
+      const visible = group.items.filter(checkMatches);
+      if (!visible.length) return '';
       const answered = group.items.filter(function (item) {
         const rec = project.checklist[item.id];
         return rec && rec.result;
@@ -478,7 +502,7 @@
         return rec && rec.result === 'fail';
       });
       const complete = answered === group.items.length;
-      const items = group.items.map(function (item) {
+      const items = visible.map(function (item) {
         return renderCheckItem(item, project.checklist[item.id]);
       }).join('');
       return (
@@ -499,7 +523,9 @@
     return (
       panelHead('01 / FIELD CHECKS', 'Commissioning checklist', 'Record one result for every check. A failed check opens an issue automatically.', '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' View issues' + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
       overview +
-      '<div class="check-groups">' + groups + '</div>'
+      (groups
+        ? '<div class="check-groups">' + groups + '</div>'
+        : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(filter === 'failed' ? 'check-circle' : 'clipboard', 28) + '</div><h3>' + (filter === 'failed' ? 'No failed checks' : 'Nothing left to check') + '</h3><p>' + (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.') + '</p><button type="button" class="btn btn-outline" data-action="set-check-filter" data-filter="all">Show all checks</button></div>')
     );
   }
 
@@ -1028,7 +1054,8 @@
             '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
           '</div>' +
-          '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
+          '<p class="backup-status' + (project.lastBackupAt ? '' : ' is-due') + '">' + icon(project.lastBackupAt ? 'check-circle' : 'info', 15) + '<span>' + (project.lastBackupAt ? 'Last JSON backup: ' + esc(RO.fmtDateTime(project.lastBackupAt)) + '.' : 'No JSON backup downloaded yet for this project.') + '</span></p>' +
+        '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
         '</section>' +
       '</div>'
     );
@@ -1079,11 +1106,27 @@
   function handleExportJson() {
     const project = getCurrentProject();
     if (!project) return;
+    S.markBackedUp(project);
     const payload = S.exportPayload(project);
+    const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const filename = 'RobotOps-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
-    toast('JSON backup downloaded.', 'success');
+    rerender();
+    toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
+  }
+
+  function handleExportAll() {
+    if (!S.state.projects.length) return;
+    const stamp = new Date().toISOString();
+    S.state.projects.forEach(function (project) { project.lastBackupAt = stamp; });
+    const payload = S.exportAllPayload();
+    const saved = commit();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const filename = 'RobotOps-all-projects-' + RO.todayISO() + '.json';
+    downloadBlob(blob, filename);
+    rerender();
+    toast(saved ? 'Backup of ' + RO.fmtCount(payload.projects.length, 'project', 'projects') + ' downloaded.' : 'Backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
   }
 
   async function handleImportFile(file) {
@@ -1096,32 +1139,53 @@
       messageDialog('Import failed', error instanceof SyntaxError ? 'This file is not valid JSON.' : (error.message || 'The file could not be read.'));
       return;
     }
-    let project;
+    let list;
     try {
-      project = S.normalizeImport(parsed);
+      list = S.normalizeBackup(parsed);
     } catch (error) {
       messageDialog('Import failed', error.message || 'This file is not a RobotOps project backup.');
       return;
     }
-    const existing = S.state.projects.find(function (item) { return item.id === project.id; });
-    if (existing) {
+    const conflicts = list.filter(function (project) {
+      return S.state.projects.some(function (item) { return item.id === project.id; });
+    });
+    if (list.length === 1) {
+      const existing = conflicts[0] || null;
+      if (existing) {
+        const replace = await confirmDialog({
+          kicker: 'IMPORT BACKUP',
+          title: 'Replace the existing project?',
+          message: '"' + existing.customer + '" is already on this device. Importing this backup will replace it, including its photos and signature.',
+          confirmLabel: 'Replace project',
+          cancelLabel: 'Keep existing'
+        });
+        if (!replace) return;
+      }
+    } else if (conflicts.length) {
       const replace = await confirmDialog({
         kicker: 'IMPORT BACKUP',
-        title: 'Replace the existing project?',
-        message: '"' + existing.customer + '" is already on this device. Importing this backup will replace it, including its photos and signature.',
-        confirmLabel: 'Replace project',
+        title: 'Replace existing projects?',
+        message: RO.fmtCount(conflicts.length, 'project', 'projects') + ' in this backup are already on this device: ' + conflicts.map(function (project) { return '"' + project.customer + '"'; }).join(', ') + '. Importing replaces ' + (conflicts.length === 1 ? 'that project' : 'those projects') + ' with the versions in the file. Other projects on this device are kept.',
+        confirmLabel: 'Replace projects',
         cancelLabel: 'Keep existing'
       });
       if (!replace) return;
     }
-    S.putImportedProject(project);
+    list.forEach(function (project) { S.putImportedProject(project); });
     const saved = commit();
     ui.signoffDraft = null;
     ui.issueFilter = 'all';
-    const target = '#/p/' + project.id + '/checklist';
-    if (location.hash === target) rerender(0);
-    else location.hash = target;
-    toast(saved ? 'Backup imported. Project restored.' : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+    ui.checkFilter = 'all';
+    if (list.length === 1) {
+      const target = '#/p/' + list[0].id + '/checklist';
+      if (location.hash === target) rerender(0);
+      else location.hash = target;
+      toast(saved ? 'Backup imported. Project restored.' : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+    } else {
+      if (location.hash === '#/projects' || location.hash === '#/' || location.hash === '') rerender(0);
+      else location.hash = '#/projects';
+      toast(saved ? 'Backup imported. ' + RO.fmtCount(list.length, 'project', 'projects') + ' restored.' : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+    }
   }
 
   /* ================= Project and issue forms ================= */
@@ -1523,10 +1587,20 @@
       else if (!saved) toast('Change could not be saved. Browser storage is full.', 'error', 4600);
     },
     'jump-group': function (target) {
-      const section = document.getElementById('group-' + target.dataset.group);
+      let section = document.getElementById('group-' + target.dataset.group);
+      if (!section && ui.checkFilter !== 'all') {
+        ui.checkFilter = 'all';
+        rerender();
+        section = document.getElementById('group-' + target.dataset.group);
+      }
       if (!section) return;
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    },
+    'set-check-filter': function (target) {
+      const value = target.dataset.filter;
+      ui.checkFilter = ['all', 'todo', 'failed'].indexOf(value) !== -1 ? value : 'all';
+      rerender();
     },
     'jump-issues': function () { location.hash = '#/p/' + ui.route.projectId + '/issues'; },
     'pick-photo': function (target) {
@@ -1570,6 +1644,11 @@
       const project = getCurrentProject();
       const issue = project && project.issues.find(function (item) { return item.id === target.dataset.id; });
       if (!issue) return;
+      const linkedRec = issue.auto && issue.fromChecklist ? project.checklist[issue.fromChecklist] : null;
+      if (linkedRec && linkedRec.result === 'fail') {
+        messageDialog('This issue stays linked to a failed check', 'The issue comes from check ' + RO.CHECK_INDEX[issue.fromChecklist].item.code + '. Change that check to Pass or N/A first. That closes the issue, and you can delete it afterwards if you still need to.');
+        return;
+      }
       const ok = await confirmDialog({
         kicker: 'DELETE ISSUE',
         title: 'Delete this issue?',
@@ -1608,6 +1687,7 @@
     },
     'export-pdf': function (target) { handleExportPdf(target); },
     'export-json': function () { handleExportJson(); },
+    'export-all-json': function () { handleExportAll(); },
     'import-json': function () { importInput.value = ''; importInput.click(); }
   };
 

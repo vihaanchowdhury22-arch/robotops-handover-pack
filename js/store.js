@@ -137,6 +137,7 @@
       id: id,
       createdAt: createdAt,
       updatedAt: isDateish(raw.updatedAt) ? raw.updatedAt : createdAt,
+      lastBackupAt: isDateish(raw.lastBackupAt) ? raw.lastBackupAt : null,
       customer: fields.customer,
       site: fields.site,
       robotModel: fields.robotModel,
@@ -165,6 +166,7 @@
       id: RO.uid('prj'),
       createdAt: stamp,
       updatedAt: stamp,
+      lastBackupAt: null,
       customer: fields.customer,
       site: fields.site,
       robotModel: fields.robotModel,
@@ -392,6 +394,49 @@
       exportedAt: nowISO(),
       project: JSON.parse(JSON.stringify(project))
     };
+  }
+
+  function exportAllPayload() {
+    return {
+      format: 'robotops-handover-backup',
+      version: 1,
+      appVersion: RO.VERSION,
+      exportedAt: nowISO(),
+      projects: state.projects.map(function (project) { return JSON.parse(JSON.stringify(project)); })
+    };
+  }
+
+  function markBackedUp(project) {
+    if (!project) return null;
+    project.lastBackupAt = nowISO();
+    return project.lastBackupAt;
+  }
+
+  function normalizeBackup(data) {
+    if (!isPlainObject(data)) throw new Error('This file does not contain a project backup.');
+    if (data.format === 'robotops-handover-backup') {
+      if (data.version !== undefined && Number(data.version) > 1) {
+        throw new Error('This backup was made with a newer version of the app and cannot be opened here.');
+      }
+      if (!Array.isArray(data.projects) || !data.projects.length) {
+        throw new Error('This backup does not contain any projects.');
+      }
+      const seen = new Set();
+      return data.projects.map(function (raw, index) {
+        let project;
+        try {
+          project = normalizeProject(raw);
+        } catch (error) {
+          throw new Error('Project ' + (index + 1) + ' in this backup: ' + (error && error.message ? error.message : 'it could not be read.'));
+        }
+        if (seen.has(project.id)) {
+          throw new Error('Project ' + (index + 1) + ' in this backup has the same ID as another project in the file. The file cannot be imported.');
+        }
+        seen.add(project.id);
+        return project;
+      });
+    }
+    return [normalizeImport(data)];
   }
 
   function normalizeImport(data) {
@@ -814,7 +859,10 @@
     updateProjectFields: updateProjectFields,
     deleteProject: deleteProject,
     exportPayload: exportPayload,
+    exportAllPayload: exportAllPayload,
+    markBackedUp: markBackedUp,
     normalizeImport: normalizeImport,
+    normalizeBackup: normalizeBackup,
     putImportedProject: putImportedProject,
     setCheckResult: setCheckResult,
     setCheckNotes: setCheckNotes,
