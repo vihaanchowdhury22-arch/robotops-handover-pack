@@ -200,11 +200,14 @@
         '<div class="modal-body"><p class="confirm-text">' + esc(options.message) + '</p></div>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-outline" data-action="close-modal">' + esc(options.cancelLabel || 'Cancel') + '</button>' +
+          (options.altLabel ? '<button type="button" class="btn btn-outline" data-confirm-alt>' + esc(options.altLabel) + '</button>' : '') +
           '<button type="button" class="btn ' + (options.danger === false ? 'btn-primary' : 'btn-danger') + '" data-confirm-ok>' + esc(options.confirmLabel || 'Confirm') + '</button>' +
         '</div>',
         { onClose: function () { if (!settled) { settled = true; resolve(false); } } }
       );
       modalRoot.querySelector('[data-confirm-ok]').addEventListener('click', function () { finish(true); });
+      const altButton = modalRoot.querySelector('[data-confirm-alt]');
+      if (altButton) altButton.addEventListener('click', function () { finish('alt'); });
     });
   }
 
@@ -563,7 +566,19 @@
 
   /* ================= Checklist ================= */
 
+  function firstUncheckedItem(project) {
+    for (let g = 0; g < RO.CHECKLIST.length; g += 1) {
+      const items = RO.CHECKLIST[g].items;
+      for (let i = 0; i < items.length; i += 1) {
+        const rec = project.checklist[items[i].id];
+        if (!rec || !rec.result) return items[i];
+      }
+    }
+    return null;
+  }
+
   function renderChecklistPanel(project, stats) {
+    const nextItem = firstUncheckedItem(project);
     const filter = ['all', 'todo', 'failed'].indexOf(ui.checkFilter) !== -1 ? ui.checkFilter : 'all';
     const query = String(ui.checkQuery || '').trim().slice(0, 80);
     const needle = query.toLowerCase();
@@ -610,6 +625,11 @@
             '<button type="button" class="filter-btn' + (filter === 'failed' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="failed" aria-pressed="' + (filter === 'failed') + '">Failed <span>' + stats.fail + '</span></button>' +
           '</div>' +
           '<p class="check-filter-note">' + esc(filterNote) + '</p>' +
+        '</div>' +
+        '<div class="check-next-row">' +
+          (nextItem
+            ? '<button type="button" class="next-check-btn" data-action="goto-next-check"><span class="next-check-label">' + icon('arrow-right', 15) + ' Next unchecked check</span><span class="next-check-ref mono">' + nextItem.code + '</span></button>'
+            : '<span class="next-check-done">' + icon('check-circle', 16) + ' All checks have a result.</span>') +
         '</div>' +
         '<div class="check-search">' +
           '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
@@ -1402,17 +1422,23 @@
     const conflicts = list.filter(function (project) {
       return S.state.projects.some(function (item) { return item.id === project.id; });
     });
+    let importedAsCopy = false;
     if (list.length === 1) {
       const existing = conflicts[0] || null;
       if (existing) {
-        const replace = await confirmDialog({
+        const choice = await confirmDialog({
           kicker: 'IMPORT BACKUP',
           title: 'Replace the existing project?',
-          message: '"' + existing.customer + '" is already on this device. Importing this backup will replace it, including its photos and signature.',
+          message: '"' + existing.customer + '" is already on this device. Replace it with the backup, or import the backup as a separate copy and keep both. Replacing changes the existing project, including its photos and signature.',
           confirmLabel: 'Replace project',
+          altLabel: 'Import as a copy',
           cancelLabel: 'Keep existing'
         });
-        if (!replace) return;
+        if (!choice) return;
+        if (choice === 'alt') {
+          list[0].id = RO.uid('prj');
+          importedAsCopy = true;
+        }
       }
     } else if (conflicts.length) {
       const replace = await confirmDialog({
@@ -1433,7 +1459,8 @@
       const target = '#/p/' + list[0].id + '/checklist';
       if (location.hash === target) rerender(0);
       else location.hash = target;
-      toast(saved ? 'Backup imported. Project restored.' : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+      const done = importedAsCopy ? 'Backup imported as a separate copy. The existing project is unchanged.' : 'Backup imported. Project restored.';
+      toast(saved ? done : 'Backup imported in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
     } else {
       if (location.hash === '#/projects' || location.hash === '#/' || location.hash === '') rerender(0);
       else location.hash = '#/projects';
@@ -1799,6 +1826,21 @@
 
   /* ================= App events ================= */
 
+  function restoreIssueStatus(issueId, previous) {
+    const project = getCurrentProject();
+    if (!project) return;
+    const issue = project.issues.find(function (item) { return item.id === issueId; });
+    if (!issue) return;
+    const stamp = new Date().toISOString();
+    issue.status = previous.status;
+    issue.resolvedAt = previous.resolvedAt || null;
+    issue.updatedAt = stamp;
+    project.updatedAt = stamp;
+    commit();
+    rerender();
+    toast('Issue status restored.', 'default', 2600);
+  }
+
   const ACTIONS = {
     'new-project': function () { openProjectModal(null); },
     'edit-project': function () { const project = getCurrentProject(); if (project) openProjectModal(project); },
@@ -1911,6 +1953,28 @@
     'export-csv': function () { handleExportCsv(); },
     'reload-app': function () { location.reload(); },
     'jump-issues': function () { location.hash = '#/p/' + ui.route.projectId + '/issues'; },
+    'goto-next-check': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      const next = firstUncheckedItem(project);
+      if (!next) return;
+      let el = appEl.querySelector('.check-item[data-check-id="' + next.id + '"]');
+      if (!el && (ui.checkFilter !== 'all' || ui.checkQuery)) {
+        ui.checkFilter = 'all';
+        ui.checkQuery = '';
+        rerender();
+        el = appEl.querySelector('.check-item[data-check-id="' + next.id + '"]');
+      }
+      if (!el) return;
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      el.classList.add('is-next');
+      setTimeout(function () { el.classList.remove('is-next'); }, 2600);
+      const passButton = el.querySelector('[data-result="pass"]');
+      if (passButton) {
+        try { passButton.focus({ preventScroll: true }); } catch (error) { /* focus is optional */ }
+      }
+    },
     'pick-photo': function (target) {
       ui.photoTarget = { itemId: target.dataset.item };
       photoInput.value = '';
@@ -1935,18 +1999,30 @@
     'resolve-issue': function (target) {
       const project = getCurrentProject();
       if (!project) return;
-      S.setIssueStatus(project, target.dataset.id, 'resolved');
+      const issue = project.issues.find(function (item) { return item.id === target.dataset.id; });
+      if (!issue) return;
+      const previous = { status: issue.status, resolvedAt: issue.resolvedAt };
+      S.setIssueStatus(project, issue.id, 'resolved');
       const saved = commit();
       rerender();
-      toast(saved ? 'Issue marked resolved.' : 'Issue marked resolved in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+      toast(saved ? 'Issue marked resolved.' : 'Issue marked resolved in this tab, but browser storage failed.', saved ? 'success' : 'error', 6500, {
+        label: 'Undo',
+        onClick: function () { restoreIssueStatus(issue.id, previous); }
+      });
     },
     'reopen-issue': function (target) {
       const project = getCurrentProject();
       if (!project) return;
-      S.setIssueStatus(project, target.dataset.id, 'open');
+      const issue = project.issues.find(function (item) { return item.id === target.dataset.id; });
+      if (!issue) return;
+      const previous = { status: issue.status, resolvedAt: issue.resolvedAt };
+      S.setIssueStatus(project, issue.id, 'open');
       const saved = commit();
       rerender();
-      toast(saved ? 'Issue reopened.' : 'Issue reopened in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+      toast(saved ? 'Issue reopened.' : 'Issue reopened in this tab, but browser storage failed.', saved ? 'success' : 'error', 6500, {
+        label: 'Undo',
+        onClick: function () { restoreIssueStatus(issue.id, previous); }
+      });
     },
     'delete-issue': async function (target) {
       const project = getCurrentProject();
@@ -1965,10 +2041,24 @@
         cancelLabel: 'Keep issue'
       });
       if (!ok) return;
+      const index = project.issues.findIndex(function (item) { return item.id === issue.id; });
+      const snapshot = JSON.parse(JSON.stringify(issue));
       S.deleteIssue(project, issue.id);
       const saved = commit();
       rerender();
-      toast(saved ? 'Issue deleted.' : 'Issue removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 3800);
+      toast(saved ? 'Issue deleted.' : 'Issue removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 7000, {
+        label: 'Undo',
+        onClick: function () {
+          const p = getCurrentProject();
+          if (!p || p.issues.some(function (item) { return item.id === snapshot.id; })) return;
+          const at = Math.max(0, Math.min(index, p.issues.length));
+          p.issues.splice(at, 0, JSON.parse(JSON.stringify(snapshot)));
+          p.updatedAt = new Date().toISOString();
+          commit();
+          rerender();
+          toast('Issue restored.', 'success', 2600);
+        }
+      });
     },
     'set-issue-filter': function (target) {
       ui.issueFilter = target.dataset.filter;
