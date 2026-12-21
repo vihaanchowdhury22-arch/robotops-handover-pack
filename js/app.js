@@ -29,9 +29,13 @@
   const ui = {
     route: { view: 'projects', projectId: null, tab: null },
     issueFilter: 'all',
+    issueQuery: '',
+    issueSeverity: 'all',
+    focusIssueSearch: false,
     checkFilter: 'all',
     checkQuery: '',
     projectQuery: '',
+    projectSort: 'recent',
     focusSearch: false,
     focusProjectSearch: false,
     photoTarget: null,
@@ -261,6 +265,11 @@
       ui.checkFilter = 'all';
       ui.checkQuery = '';
     }
+    if (!(route.view === 'workspace' && route.tab === 'issues' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'issues')) {
+      ui.issueFilter = 'all';
+      ui.issueQuery = '';
+      ui.issueSeverity = 'all';
+    }
     ui.route = route;
     if (route.view === 'projects') {
       document.title = 'RobotOps Handover Pack';
@@ -315,6 +324,15 @@
         try { searchInput.setSelectionRange(len, len); } catch (error) { /* not fatal */ }
       }
     }
+    if (ui.focusIssueSearch) {
+      ui.focusIssueSearch = false;
+      const searchInput = document.getElementById('issue-search');
+      if (searchInput) {
+        searchInput.focus({ preventScroll: true });
+        const len = searchInput.value.length;
+        try { searchInput.setSelectionRange(len, len); } catch (error) { /* not fatal */ }
+      }
+    }
     if (ui.focusProjectSearch) {
       ui.focusProjectSearch = false;
       const searchInput = document.getElementById('project-search');
@@ -340,6 +358,19 @@
           return hay.indexOf(query) !== -1;
         })
       : allItems;
+    const sort = ['recent', 'name', 'status'].indexOf(ui.projectSort) !== -1 ? ui.projectSort : 'recent';
+    items.sort(function (a, b) {
+      if (sort === 'name') return String(a.project.customer).toLowerCase().localeCompare(String(b.project.customer).toLowerCase());
+      if (sort === 'status') {
+        const rank = { signed: 0, ready: 1, stale: 2, commissioning: 3, blocked: 4 };
+        const ra = rank[a.stats.status.key] !== undefined ? rank[a.stats.status.key] : 9;
+        const rb = rank[b.stats.status.key] !== undefined ? rank[b.stats.status.key] : 9;
+        if (ra !== rb) return ra - rb;
+      }
+      const ta = RO.parseDate(b.project.updatedAt || b.project.createdAt);
+      const tb = RO.parseDate(a.project.updatedAt || a.project.createdAt);
+      return (ta ? ta.getTime() : 0) - (tb ? tb.getTime() : 0);
+    });
     const cards = items.map(function (entry) { return renderProjectCard(entry.project, entry.stats); }).join('');
     return (
       '<section class="landing">' +
@@ -352,10 +383,17 @@
               : '') +
           '</div>' +
           (allItems.length
-            ? '<div class="project-search">' +
-                '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
-                '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
-                (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+            ? '<div class="project-search-row">' +
+                '<div class="project-search">' +
+                  '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
+                  '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
+                  (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+                '</div>' +
+                '<label class="project-sort"><span class="sr-only">Sort projects</span><select id="project-sort" class="project-sort-select" aria-label="Sort projects">' +
+                  '<option value="recent"' + (ui.projectSort === 'recent' ? ' selected' : '') + '>Newest first</option>' +
+                  '<option value="name"' + (ui.projectSort === 'name' ? ' selected' : '') + '>By name</option>' +
+                  '<option value="status"' + (ui.projectSort === 'status' ? ' selected' : '') + '>By status</option>' +
+                '</select></label>' +
               '</div>' +
               (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No projects match</h3><p>Try a different word.</p><button type="button" class="btn btn-outline" data-action="clear-project-search">Clear search</button></div>')
             : renderEmptyProjects()) +
@@ -680,12 +718,21 @@
 
   function renderIssuesPanel(project, stats) {
     const filter = ['all', 'open', 'resolved'].indexOf(ui.issueFilter) !== -1 ? ui.issueFilter : 'all';
-    const sorted = sortedIssues(project);
-    const filtered = sorted.filter(function (issue) {
-      if (filter === 'open') return S.isOpenIssue(issue);
-      if (filter === 'resolved') return issue.status === 'resolved';
+    const sevFilter = ['all', 'critical', 'major', 'minor'].indexOf(ui.issueSeverity) !== -1 ? ui.issueSeverity : 'all';
+    const query = String(ui.issueQuery || '').trim().slice(0, 80);
+    const needle = query.toLowerCase();
+    function issueMatches(issue) {
+      if (filter === 'open' && !S.isOpenIssue(issue)) return false;
+      if (filter === 'resolved' && issue.status !== 'resolved') return false;
+      if (sevFilter !== 'all' && issue.severity !== sevFilter) return false;
+      if (needle) {
+        const hay = (issue.title + ' ' + (issue.description || '') + ' ' + issue.owner + ' ' + RO.shortIssueRef(issue) + ' ' + (issue.resolutionNote || '')).toLowerCase();
+        if (hay.indexOf(needle) === -1) return false;
+      }
       return true;
-    });
+    }
+    const sorted = sortedIssues(project);
+    const filtered = sorted.filter(issueMatches);
     const filterBar = (
       '<div class="filter-bar">' +
         '<div class="filter-seg" role="group" aria-label="Filter issues">' +
@@ -698,6 +745,19 @@
           '<span class="tally-dot major"></span>' + stats.openBy.major + ' major' +
           '<span class="tally-dot minor"></span>' + stats.openBy.minor + ' minor' +
         '</div>' +
+      '</div>' +
+      '<div class="filter-bar filter-bar-quiet">' +
+        '<div class="filter-seg" role="group" aria-label="Filter issues by severity">' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'all' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="all" aria-pressed="' + (sevFilter === 'all') + '">All</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'critical' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="critical" aria-pressed="' + (sevFilter === 'critical') + '">Critical</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'major' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="major" aria-pressed="' + (sevFilter === 'major') + '">Major</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'minor' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="minor" aria-pressed="' + (sevFilter === 'minor') + '">Minor</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="check-search">' +
+        '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
+        '<input type="search" id="issue-search" class="check-search-input" placeholder="Search issues by title, owner, ref or note" aria-label="Search issues by title, owner, ref or note" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
+        (query ? '<button type="button" class="check-search-clear" data-action="clear-issue-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
       '</div>'
     );
 
@@ -712,11 +772,14 @@
         '</div>'
       );
     } else if (!filtered.length) {
+      const emptyTitle = needle ? 'No issues match' : (sevFilter !== 'all' ? 'No ' + sevFilter + ' issues' : (filter === 'open' ? 'No open issues' : 'No resolved issues yet'));
+      const emptyMsg = needle ? 'No issue title, owner, ref or note contains "' + esc(query) + '". Try a different word.' : (sevFilter !== 'all' ? 'No issue has that severity in this view.' : (filter === 'open' ? 'Every issue on this project is resolved.' : 'Resolved issues will appear here once they are closed out.'));
       body = (
         '<div class="empty-panel">' +
-          '<div class="empty-icon">' + icon(filter === 'open' ? 'check-circle' : 'clipboard', 28) + '</div>' +
-          '<h3>' + (filter === 'open' ? 'No open issues' : 'No resolved issues yet') + '</h3>' +
-          '<p>' + (filter === 'open' ? 'Every issue on this project is resolved.' : 'Resolved issues will appear here once they are closed out.') + '</p>' +
+          '<div class="empty-icon">' + icon(needle ? 'search' : (filter === 'open' ? 'check-circle' : 'clipboard'), 28) + '</div>' +
+          '<h3>' + emptyTitle + '</h3>' +
+          '<p>' + emptyMsg + '</p>' +
+          (needle || sevFilter !== 'all' ? '<button type="button" class="btn btn-outline" data-action="clear-issue-search">Clear filters</button>' : '') +
         '</div>'
       );
     } else {
@@ -1820,6 +1883,17 @@
       ui.focusSearch = true;
       rerender();
     },
+    'clear-issue-search': function () {
+      ui.issueQuery = '';
+      ui.issueSeverity = 'all';
+      ui.focusIssueSearch = true;
+      rerender();
+    },
+    'set-issue-severity': function (target) {
+      const value = target.dataset.severity;
+      ui.issueSeverity = ['all', 'critical', 'major', 'minor'].indexOf(value) !== -1 ? value : 'all';
+      rerender();
+    },
     'clear-project-search': function () {
       ui.projectQuery = '';
       ui.focusProjectSearch = true;
@@ -1935,11 +2009,27 @@
     }
   });
 
+  appEl.addEventListener('change', function (event) {
+    const sortSelect = event.target && event.target.closest ? event.target.closest('#project-sort') : null;
+    if (sortSelect) {
+      ui.projectSort = sortSelect.value;
+      rerender();
+      return;
+    }
+  });
+
   appEl.addEventListener('input', function (event) {
     const searchInput = event.target.closest ? event.target.closest('#check-search') : null;
     if (searchInput) {
       ui.checkQuery = searchInput.value.slice(0, 80);
       ui.focusSearch = true;
+      rerender();
+      return;
+    }
+    const issueSearch = event.target.closest ? event.target.closest('#issue-search') : null;
+    if (issueSearch) {
+      ui.issueQuery = issueSearch.value.slice(0, 80);
+      ui.focusIssueSearch = true;
       rerender();
       return;
     }
