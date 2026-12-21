@@ -1,4 +1,4 @@
-# RobotOps Handover Pack
+# RobotIQ Handover Pack
 
 A browser-only commissioning record for mobile robot (AMR) site deployments. A commissioning engineer can run the checklist, log issues, record robot settings, capture the customer's acceptance and signature, and export a signed handover pack as a PDF, using a phone, tablet or laptop.
 

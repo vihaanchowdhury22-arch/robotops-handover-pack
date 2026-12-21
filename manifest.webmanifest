@@ -1,6 +1,6 @@
 {
-  "name": "RobotOps Handover Pack",
-  "short_name": "RobotOps",
+  "name": "RobotIQ Handover Pack",
+  "short_name": "RobotIQ",
   "description": "Commissioning checklist, issues log and signed PDF handover pack for mobile robot sites. Runs in the browser.",
   "start_url": "./",
   "scope": "./",

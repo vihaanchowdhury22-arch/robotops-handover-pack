@@ -1,8 +1,8 @@
-/* RobotOps Handover Pack - project data, sign-off rules and local storage. */
+/* RobotIQ Handover Pack - project data, sign-off rules and local storage. */
 (function () {
   'use strict';
 
-  const RO = window.RobotOps;
+  const RO = window.RobotIQ;
   const KEY = RO.STORAGE_KEY;
 
   let state = { schema: 1, projects: [] };
@@ -516,7 +516,7 @@
   function normalizeImport(data) {
     if (!isPlainObject(data)) throw new Error('This file does not contain a project backup.');
     if (data.format !== undefined && data.format !== 'robotops-handover-project') {
-      throw new Error('This file is not a RobotOps project backup.');
+      throw new Error('This file is not a RobotIQ project backup.');
     }
     if (data.format === 'robotops-handover-project' && data.version !== undefined && Number(data.version) > 1) {
       throw new Error('This backup was made with a newer version of the app and cannot be opened here.');

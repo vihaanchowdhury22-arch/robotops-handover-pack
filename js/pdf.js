@@ -1,8 +1,8 @@
-/* RobotOps Handover Pack - PDF generator (uses jsPDF from a CDN). */
+/* RobotIQ Handover Pack - PDF generator (uses jsPDF from a CDN). */
 (function () {
   'use strict';
 
-  const RO = window.RobotOps;
+  const RO = window.RobotIQ;
   const PAGE_W = 210;
   const PAGE_H = 297;
   const M = 16;
@@ -101,10 +101,10 @@
     const generatedAt = new Date().toISOString();
 
     doc.setProperties({
-      title: 'RobotOps Handover Pack - ' + pdfSafe(project.customer),
+      title: 'RobotIQ Handover Pack - ' + pdfSafe(project.customer),
       subject: 'AMR commissioning handover record for ' + pdfSafe(project.site),
       author: pdfSafe(project.engineer),
-      creator: 'RobotOps Handover Pack'
+      creator: 'RobotIQ Handover Pack'
     });
 
     function setFont(size, style, color) {
@@ -177,7 +177,7 @@
     function drawRunningHeader() {
       fill(C.accent);
       doc.roundedRect(M, 12.2, 3.4, 3.4, 0.7, 0.7, 'F');
-      text('RobotOps', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
+      text('RobotIQ', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
       text('/  Handover Pack', M + 23.5, 15.2, { size: 8.2, color: C.muted });
       text(fitText(project.customer + '  /  ' + project.serial, 88, 8, 'normal'), RIGHT, 15.2, { size: 8, color: C.muted, align: 'right' });
       rule(M, 19.4, RIGHT, C.line, 0.25);
@@ -229,7 +229,7 @@
       fill(C.cream);
       doc.circle(18.2, 22.4, 0.72, 'F');
       doc.circle(24.3, 18.3, 0.72, 'F');
-      text('RobotOps', 29.2, 22.1, { size: 13, style: 'bold', color: C.cream });
+      text('RobotIQ', 29.2, 22.1, { size: 13, style: 'bold', color: C.cream });
       text('HANDOVER PACK', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });
 
       // Signed status pill.
@@ -813,7 +813,7 @@
   async function exportFile(project) {
     const doc = await build(project);
     const blob = doc.output('blob');
-    const filename = 'RobotOps-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
+    const filename = 'RobotIQ-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
     return { blob: blob, filename: filename, pages: doc.getNumberOfPages() };
   }
 

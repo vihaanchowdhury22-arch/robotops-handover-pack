@@ -1,8 +1,8 @@
-/* RobotOps Handover Pack - browser UI. */
+/* RobotIQ Handover Pack - browser UI. */
 (function () {
   'use strict';
 
-  const RO = window.RobotOps;
+  const RO = window.RobotIQ;
   const S = RO.Store;
   const esc = RO.esc;
   const icon = RO.icon;
@@ -214,7 +214,7 @@
   function messageDialog(title, message) {
     openModal(
       '<div class="modal-head">' +
-        '<div><p class="eyebrow">ROBOTOPS HANDOVER PACK</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
+        '<div><p class="eyebrow">ROBOTIQ HANDOVER PACK</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body"><p class="confirm-text">' + esc(message) + '</p></div>' +
@@ -275,7 +275,7 @@
     }
     ui.route = route;
     if (route.view === 'projects') {
-      document.title = 'RobotOps Handover Pack';
+      document.title = 'RobotIQ Handover Pack';
       appEl.innerHTML = renderProjectsView();
     } else {
       const project = S.getProject(route.projectId);
@@ -283,7 +283,7 @@
         location.replace('#/projects');
         return;
       }
-      document.title = project.customer + ' | RobotOps Handover Pack';
+      document.title = project.customer + ' | RobotIQ Handover Pack';
       appEl.innerHTML = renderWorkspace(project, route.tab);
     }
     afterRender();
@@ -410,7 +410,7 @@
       '<div class="hero-visual" aria-hidden="true">' +
         '<div class="hero-grid"></div>' +
         '<div class="sheet-card">' +
-          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + icon('file', 15) + '</span>RobotOps</span><span class="sheet-stamp">SIGNED</span></div>' +
+          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + icon('file', 15) + '</span>RobotIQ</span><span class="sheet-stamp">SIGNED</span></div>' +
           '<p class="sheet-kicker">HANDOVER PACK</p>' +
           '<h3>Northwind Furniture</h3>' +
           '<p class="sheet-site">Despatch Hall B, Leeds</p>' +
@@ -1331,7 +1331,7 @@
     const payload = S.exportPayload(project);
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'RobotOps-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
+    const filename = 'RobotIQ-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -1347,7 +1347,7 @@
     const project = getCurrentProject();
     if (!project) return;
     const lines = [];
-    lines.push('RobotOps Handover Pack - ' + project.customer);
+    lines.push('RobotIQ Handover Pack - ' + project.customer);
     lines.push('');
     lines.push('Project');
     lines.push(['Field', 'Value'].map(csvCell).join(','));
@@ -1384,7 +1384,7 @@
       lines.push([def.code, def.label, rec.value || '', rec.changedBy || '', rec.changedAt ? RO.fmtDate(rec.changedAt) : '', rec.note || ''].map(csvCell).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const filename = 'RobotOps-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
+    const filename = 'RobotIQ-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
     downloadBlob(blob, filename);
     toast('Checklist CSV downloaded.', 'success');
   }
@@ -1396,7 +1396,7 @@
     const payload = S.exportAllPayload();
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'RobotOps-all-projects-' + RO.todayISO() + '.json';
+    const filename = 'RobotIQ-all-projects-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'Backup of ' + RO.fmtCount(payload.projects.length, 'project', 'projects') + ' downloaded.' : 'Backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -1416,7 +1416,7 @@
     try {
       list = S.normalizeBackup(parsed);
     } catch (error) {
-      messageDialog('Import failed', error.message || 'This file is not a RobotOps project backup.');
+      messageDialog('Import failed', error.message || 'This file is not a RobotIQ project backup.');
       return;
     }
     const conflicts = list.filter(function (project) {
