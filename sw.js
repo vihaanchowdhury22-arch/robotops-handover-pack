@@ -1,6 +1,6 @@
 /* RobotOps Handover Pack - offline shell.
    Bump VERSION when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'robotops-shell-v4';
+const VERSION = 'robotops-shell-v5';
 const CDN_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ASSETS = [
   './',

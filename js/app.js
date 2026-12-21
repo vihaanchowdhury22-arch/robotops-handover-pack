@@ -13,6 +13,8 @@
   const saveStateEl = document.getElementById('save-state');
   const saveTextEl = document.getElementById('save-text');
   const storageBannerEl = document.getElementById('storage-banner');
+  const updateBannerEl = document.getElementById('update-banner');
+  const netStateEl = document.getElementById('net-state');
   const photoInput = document.getElementById('photo-input');
   const importInput = document.getElementById('import-input');
 
@@ -29,7 +31,9 @@
     issueFilter: 'all',
     checkFilter: 'all',
     checkQuery: '',
+    projectQuery: '',
     focusSearch: false,
+    focusProjectSearch: false,
     photoTarget: null,
     signoffDraft: null,
     activeModal: null,
@@ -67,6 +71,22 @@
     }
   }
 
+  function updateNetState() {
+    if (!netStateEl) return;
+    if (navigator.onLine === false) {
+      netStateEl.hidden = false;
+      netStateEl.textContent = 'Offline';
+    } else {
+      netStateEl.hidden = true;
+    }
+  }
+
+  function showUpdateBanner() {
+    if (!updateBannerEl) return;
+    updateBannerEl.hidden = false;
+    updateBannerEl.innerHTML = '<div class="update-banner-inner">' + icon('refresh', 18) + '<span><strong>A new version is ready.</strong> Reload to update this app.</span><button type="button" class="btn btn-outline btn-sm" data-action="reload-app">Reload now</button></div>';
+  }
+
   function commit() {
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -97,17 +117,33 @@
 
   /* ================= Toasts and modals ================= */
 
-  function toast(message, tone, duration) {
+  function toast(message, tone, duration, action) {
     const el = document.createElement('div');
     el.className = 'toast' + (tone ? ' toast-' + tone : '');
-    el.textContent = message;
+    const text = document.createElement('span');
+    text.className = 'toast-text';
+    text.textContent = message;
+    el.appendChild(text);
+    if (action && typeof action.onClick === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = action.label || 'Undo';
+      btn.addEventListener('click', function () {
+        action.onClick();
+        el.classList.remove('is-visible');
+        setTimeout(function () { el.remove(); }, 260);
+      });
+      el.appendChild(btn);
+    }
     while (toastRoot.children.length >= 3) toastRoot.firstChild.remove();
     toastRoot.appendChild(el);
     requestAnimationFrame(function () { el.classList.add('is-visible'); });
-    setTimeout(function () {
+    const timer = setTimeout(function () {
       el.classList.remove('is-visible');
       setTimeout(function () { el.remove(); }, 260);
     }, duration || 3600);
+    el._timer = timer;
   }
 
   function openModal(innerHtml, options) {
@@ -279,26 +315,50 @@
         try { searchInput.setSelectionRange(len, len); } catch (error) { /* not fatal */ }
       }
     }
+    if (ui.focusProjectSearch) {
+      ui.focusProjectSearch = false;
+      const searchInput = document.getElementById('project-search');
+      if (searchInput) {
+        searchInput.focus({ preventScroll: true });
+        const len = searchInput.value.length;
+        try { searchInput.setSelectionRange(len, len); } catch (error) { /* not fatal */ }
+      }
+    }
   }
 
   /* ================= Rendering: projects ================= */
 
   function renderProjectsView() {
-    const items = S.state.projects.map(function (project) {
+    const allItems = S.state.projects.map(function (project) {
       return { project: project, stats: S.getStats(project) };
     });
+    const query = String(ui.projectQuery || '').trim().toLowerCase();
+    const items = query
+      ? allItems.filter(function (entry) {
+          const p = entry.project;
+          const hay = (p.customer + ' ' + p.site + ' ' + p.robotModel + ' ' + p.serial + ' ' + p.engineer).toLowerCase();
+          return hay.indexOf(query) !== -1;
+        })
+      : allItems;
     const cards = items.map(function (entry) { return renderProjectCard(entry.project, entry.stats); }).join('');
     return (
       '<section class="landing">' +
         renderHero() +
         '<div class="projects-wrap">' +
           '<div class="section-head">' +
-            '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (items.length ? ' <span class="count-badge">' + items.length + '</span>' : '') + '</h2></div>' +
-            (items.length
+            '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
+            (allItems.length
               ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' New project</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' Back up all</button></div>'
               : '') +
           '</div>' +
-          (items.length ? '<div class="project-grid">' + cards + '</div>' : renderEmptyProjects()) +
+          (allItems.length
+            ? '<div class="project-search">' +
+                '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
+                '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
+                (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+              '</div>' +
+              (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No projects match</h3><p>Try a different word.</p><button type="button" class="btn btn-outline" data-action="clear-project-search">Clear search</button></div>')
+            : renderEmptyProjects()) +
         '</div>' +
       '</section>'
     );
@@ -404,6 +464,7 @@
           '<div class="band-top">' +
             '<a href="#/projects" class="back-link">' + icon('arrow-left', 16) + ' All projects</a>' +
             '<button type="button" class="band-edit" data-action="edit-project">' + icon('pencil', 14) + ' Edit details</button>' +
+            '<button type="button" class="band-duplicate" data-action="duplicate-project">' + icon('plus', 14) + ' Duplicate</button>' +
           '</div>' +
           '<div class="band-main">' +
             '<div class="band-title">' +
@@ -1120,6 +1181,7 @@
           '</div>' +
           '<div class="backup-actions">' +
             '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
+            '<button type="button" class="btn btn-outline" data-action="export-csv">' + icon('download', 18) + ' Export checklist CSV</button>' +
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
           '</div>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
@@ -1190,6 +1252,58 @@
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
+  }
+
+  function csvCell(value) {
+    const text = String(value === null || value === undefined ? '' : value).replace(/"/g, '""');
+    if (/[",\n\r]/.test(text)) return '"' + text + '"';
+    return text;
+  }
+
+  function handleExportCsv() {
+    const project = getCurrentProject();
+    if (!project) return;
+    const lines = [];
+    lines.push('RobotOps Handover Pack - ' + project.customer);
+    lines.push('');
+    lines.push('Project');
+    lines.push(['Field', 'Value'].map(csvCell).join(','));
+    [
+      ['Customer', project.customer],
+      ['Site', project.site],
+      ['Robot model', project.robotModel],
+      ['Serial number', project.serial],
+      ['Commissioning date', RO.fmtDate(project.date)],
+      ['Engineer', project.engineer],
+      ['Status', S.getStats(project).status.label]
+    ].forEach(function (pair) { lines.push(pair.map(csvCell).join(',')); });
+    lines.push('');
+    lines.push('Checklist');
+    lines.push(['Code', 'Title', 'Result', 'Notes'].map(csvCell).join(','));
+    RO.CHECKLIST.forEach(function (group) {
+      group.items.forEach(function (item) {
+        const rec = project.checklist[item.id] || {};
+        const result = rec.result ? RO.RESULTS[rec.result].label : 'Not checked';
+        lines.push([item.code, item.title, result, rec.notes || ''].map(csvCell).join(','));
+      });
+    });
+    lines.push('');
+    lines.push('Issues');
+    lines.push(['Ref', 'Severity', 'Status', 'Owner', 'Title', 'Description', 'Resolution note'].map(csvCell).join(','));
+    project.issues.forEach(function (issue) {
+      lines.push([RO.shortIssueRef(issue), issue.severity, issue.status, issue.owner, issue.title, issue.description || '', issue.resolutionNote || ''].map(csvCell).join(','));
+    });
+    lines.push('');
+    lines.push('Settings');
+    lines.push(['Code', 'Label', 'Value', 'Changed by', 'Changed at', 'Note'].map(csvCell).join(','));
+    RO.SETTINGS.forEach(function (def) {
+      const rec = project.settings[def.id] || {};
+      lines.push([def.code, def.label, rec.value || '', rec.changedBy || '', rec.changedAt ? RO.fmtDate(rec.changedAt) : '', rec.note || ''].map(csvCell).join(','));
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const filename = 'RobotOps-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
+    downloadBlob(blob, filename);
+    toast('Checklist CSV downloaded.', 'success');
   }
 
   function handleExportAll() {
@@ -1643,11 +1757,33 @@
         cancelLabel: 'Keep project'
       });
       if (!ok) return;
+      const index = S.state.projects.findIndex(function (item) { return item.id === project.id; });
+      const snapshot = JSON.parse(JSON.stringify(project));
       S.deleteProject(project.id);
       const saved = commit();
       ui.signoffDraft = null;
       rerender();
-      toast(saved ? 'Project deleted.' : 'Project removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+      let undone = false;
+      toast(saved ? 'Project deleted.' : 'Project removed from this tab, but browser storage failed.', saved ? 'success' : 'error', 7000, {
+        label: 'Undo',
+        onClick: function () {
+          if (undone) return;
+          undone = true;
+          const restored = JSON.parse(JSON.stringify(snapshot));
+          S.putImportedProject(restored);
+          if (index > 0 && index <= S.state.projects.length) {
+            // move restored to original position
+            const i = S.state.projects.findIndex(function (item) { return item.id === restored.id; });
+            if (i !== -1 && i !== index) {
+              const [moved] = S.state.projects.splice(i, 1);
+              S.state.projects.splice(Math.min(index, S.state.projects.length), 0, moved);
+            }
+          }
+          commit();
+          rerender();
+          toast('Project restored.', 'success', 3000);
+        }
+      });
     },
     'set-result': function (target) {
       const project = getCurrentProject();
@@ -1684,6 +1820,22 @@
       ui.focusSearch = true;
       rerender();
     },
+    'clear-project-search': function () {
+      ui.projectQuery = '';
+      ui.focusProjectSearch = true;
+      rerender();
+    },
+    'duplicate-project': function () {
+      const src = getCurrentProject();
+      if (!src) return;
+      const copy = S.duplicateProject(src.id);
+      if (!copy) return;
+      commit();
+      toast('Project duplicated.', 'success', 3000);
+      location.hash = '#/p/' + copy.id + '/checklist';
+    },
+    'export-csv': function () { handleExportCsv(); },
+    'reload-app': function () { location.reload(); },
     'jump-issues': function () { location.hash = '#/p/' + ui.route.projectId + '/issues'; },
     'pick-photo': function (target) {
       ui.photoTarget = { itemId: target.dataset.item };
@@ -1791,6 +1943,13 @@
       rerender();
       return;
     }
+    const projectSearch = event.target.closest ? event.target.closest('#project-search') : null;
+    if (projectSearch) {
+      ui.projectQuery = projectSearch.value.slice(0, 80);
+      ui.focusProjectSearch = true;
+      rerender();
+      return;
+    }
     const textarea = event.target.closest ? event.target.closest('textarea[data-notes-for]') : null;
     if (!textarea) return;
     const project = getCurrentProject();
@@ -1857,11 +2016,36 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (!/^https?:$/.test(location.protocol)) return;
-    navigator.serviceWorker.register('./sw.js').catch(function () { /* the app still works online without the offline cache */ });
+    navigator.serviceWorker.register('./sw.js').then(function (registration) {
+      function handleUpdate() {
+        if (registration.waiting) showUpdateBanner();
+      }
+      handleUpdate();
+      registration.addEventListener('updatefound', function () {
+        const installing = registration.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', function () {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner();
+        });
+      });
+    }).catch(function () { /* the app still works online without the offline cache */ });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      // A new service worker took control; offer a reload rather than forcing one.
+      showUpdateBanner();
+    });
   }
 
   function init() {
     S.init();
+    updateNetState();
+    window.addEventListener('online', updateNetState);
+    window.addEventListener('offline', updateNetState);
+    if (updateBannerEl) {
+      updateBannerEl.addEventListener('click', function (event) {
+        const target = event.target.closest('[data-action]');
+        if (target && target.dataset.action === 'reload-app') location.reload();
+      });
+    }
     if (!S.meta.storageAvailable) {
       updateSaveIndicator('error');
     } else {

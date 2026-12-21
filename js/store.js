@@ -445,6 +445,21 @@
     if (index !== -1) state.projects.splice(index, 1);
   }
 
+  function duplicateProject(id) {
+    const source = getProject(id);
+    if (!source) return null;
+    const copy = JSON.parse(JSON.stringify(source));
+    copy.id = RO.uid('prj');
+    copy.customer = (copy.customer || '') + ' (copy)';
+    copy.createdAt = nowISO();
+    copy.updatedAt = nowISO();
+    copy.lastBackupAt = null;
+    copy.signoff = null;
+    copy.signoffHistory = [];
+    state.projects.unshift(copy);
+    return copy;
+  }
+
   function exportPayload(project) {
     return {
       format: 'robotops-handover-project',
@@ -970,6 +985,7 @@
     createProject: createProject,
     updateProjectFields: updateProjectFields,
     deleteProject: deleteProject,
+    duplicateProject: duplicateProject,
     exportPayload: exportPayload,
     exportAllPayload: exportAllPayload,
     markBackedUp: markBackedUp,
