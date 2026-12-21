@@ -4,7 +4,7 @@
 
   const RO = (window.RobotOps = window.RobotOps || {});
 
-  RO.VERSION = '1.1.0';
+  RO.VERSION = '1.2.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
   RO.JSPDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 
@@ -234,6 +234,13 @@
     return count + ' ' + (count === 1 ? one : (many || one + 's'));
   };
 
+  RO.fmtBytes = function (bytes) {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
   RO.slugify = function (value) {
     const clean = String(value || '')
       .normalize('NFKD')
@@ -312,6 +319,8 @@
       image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-5 4 4 2.5-2.5L20 17"/>',
       lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>',
       wifi: '<path d="M4 9a12 12 0 0116 0M7 12.5a7.5 7.5 0 0110 0M10 16a3.3 3.3 0 014 0M12 19h.01"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
       chevron: '<path d="M6 9l6 6 6-6"/>'
     };
     const s = size || 18;

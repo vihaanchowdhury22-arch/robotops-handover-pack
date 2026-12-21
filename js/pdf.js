@@ -745,6 +745,34 @@
         y += boxH + 8;
       }
 
+      // Earlier sign-offs (kept for the record).
+      const history = Array.isArray(project.signoffHistory) ? project.signoffHistory.slice().reverse() : [];
+      if (history.length) {
+        ensureSpace(22, 'Customer sign-off  (continued)');
+        text('Earlier sign-offs', M, y, { size: 11.5, style: 'bold', color: C.ink });
+        text('Kept for the record. Not current.', M, y + 5.5, { size: 8.3, color: C.muted });
+        y += 11.5;
+        history.forEach(function (entry) {
+          const head = entry.typedName + '  (' + entry.customerName + ')';
+          const meta = 'Sign-off date ' + RO.fmtDate(entry.date) + '  /  Recorded ' + RO.fmtDateTime(entry.signedAt) + '  /  ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + RO.fmtDateTime(entry.endedAt) : '');
+          const metaLines = wrap(meta, CW - 8, 7.6, 'normal');
+          const acceptedText = entry.accepted && entry.accepted.length
+            ? 'Accepted at that sign-off: ' + entry.accepted.map(function (item) { return (item.ref ? item.ref + ' ' : '') + item.title; }).join('; ')
+            : '';
+          const acceptedLines = acceptedText ? wrap(acceptedText, CW - 8, 7.6, 'normal') : [];
+          const itemH = 9.4 + metaLines.length * 3.6 + acceptedLines.length * 3.6 + 3.4;
+          ensureSpace(itemH + 2, 'Customer sign-off  (continued)');
+          fill(C.soft);
+          doc.rect(M, y, CW, itemH, 'F');
+          text(fitText(head, CW - 8, 9, 'bold'), M + 4, y + 5.4, { size: 9, style: 'bold', color: C.ink });
+          let hy = y + 9.4;
+          metaLines.forEach(function (line) { setFont(7.6, 'normal', C.muted); doc.text(line, M + 4, hy); hy += 3.6; });
+          acceptedLines.forEach(function (line) { setFont(7.6, 'normal', C.ink2); doc.text(line, M + 4, hy); hy += 3.6; });
+          y += itemH + 2.5;
+        });
+        y += 5;
+      }
+
       // Proof block.
       ensureSpace(28, 'Customer sign-off  (continued)');
       fill(C.neutralSoft);

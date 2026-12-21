@@ -89,6 +89,63 @@
     };
   }
 
+  function normalizeHistoryEntry(raw) {
+    if (!isPlainObject(raw)) return null;
+    const typedName = RO.asString(raw.typedName, 160).trim();
+    const customerName = RO.asString(raw.customerName, 160).trim();
+    if (!typedName || !customerName) return null;
+    const accepted = Array.isArray(raw.accepted) ? raw.accepted.slice(0, 50).map(function (item) {
+      if (!isPlainObject(item)) return null;
+      const title = RO.asString(item.title, 200).trim();
+      if (!title) return null;
+      return {
+        ref: RO.asString(item.ref, 24),
+        severity: RO.SEVERITY_MAP[item.severity] ? item.severity : 'major',
+        title: title,
+        owner: RO.asString(item.owner, 120)
+      };
+    }).filter(Boolean) : [];
+    return {
+      customerName: customerName,
+      typedName: typedName,
+      date: RO.isISODate(raw.date) ? raw.date : '',
+      signedAt: isDateish(raw.signedAt) ? raw.signedAt : '',
+      endedAt: isDateish(raw.endedAt) ? raw.endedAt : '',
+      reason: raw.reason === 'cleared' ? 'cleared' : 'replaced',
+      note: RO.asString(raw.note, 1000),
+      accepted: accepted
+    };
+  }
+
+  function buildSignoffHistory(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(-20).map(normalizeHistoryEntry).filter(Boolean);
+  }
+
+  function snapshotSignoff(project, signoff, reason, endedAt) {
+    const accepted = (signoff.acceptedIssueIds || []).map(function (id) {
+      return project.issues.find(function (issue) { return issue.id === id; });
+    }).filter(Boolean).map(function (issue) {
+      return { ref: RO.shortIssueRef(issue), severity: issue.severity, title: issue.title, owner: issue.owner };
+    });
+    return {
+      customerName: signoff.customerName,
+      typedName: signoff.typedName,
+      date: signoff.date,
+      signedAt: signoff.signedAt,
+      endedAt: endedAt,
+      reason: reason,
+      note: signoff.note || '',
+      accepted: accepted
+    };
+  }
+
+  function pushSignoffHistory(project, entry) {
+    if (!Array.isArray(project.signoffHistory)) project.signoffHistory = [];
+    project.signoffHistory.push(entry);
+    if (project.signoffHistory.length > 20) project.signoffHistory = project.signoffHistory.slice(-20);
+  }
+
   function normalizeSignoff(raw, project) {
     if (!isPlainObject(raw)) return null;
     const signature = RO.cleanSignature(raw.signature);
@@ -147,7 +204,8 @@
       checklist: buildChecklist(raw.checklist),
       issues: [],
       settings: buildSettings(raw.settings),
-      signoff: null
+      signoff: null,
+      signoffHistory: buildSignoffHistory(raw.signoffHistory)
     };
     const seen = new Set();
     if (Array.isArray(raw.issues)) {
@@ -176,7 +234,8 @@
       checklist: buildChecklist({}),
       issues: [],
       settings: buildSettings({}),
-      signoff: null
+      signoff: null,
+      signoffHistory: []
     };
   }
 
@@ -662,13 +721,66 @@
       project.signoff = previous;
       throw new Error('Could not record the sign-off. Try again.');
     }
+    if (previous) pushSignoffHistory(project, snapshotSignoff(project, previous, 'replaced', stamp));
     project.updatedAt = stamp;
     return candidate;
   }
 
   function clearSignoff(project) {
+    if (project.signoff) pushSignoffHistory(project, snapshotSignoff(project, project.signoff, 'cleared', nowISO()));
     project.signoff = null;
     project.updatedAt = nowISO();
+  }
+
+  function signoffHistory(project) {
+    return Array.isArray(project.signoffHistory) ? project.signoffHistory : [];
+  }
+
+  /* ---------- Backup status and storage use ---------- */
+
+  function projectHasData(project) {
+    if (project.signoff) return true;
+    if (project.issues.length) return true;
+    if (project.updatedAt !== project.createdAt) return true;
+    return RO.CHECKLIST.some(function (group) {
+      return group.items.some(function (item) {
+        const rec = project.checklist[item.id];
+        return !!(rec && (rec.result || (rec.notes && rec.notes.trim()) || rec.photo));
+      });
+    });
+  }
+
+  function needsBackup(project) {
+    if (!project || !projectHasData(project)) return false;
+    if (!project.lastBackupAt) return true;
+    const last = RO.parseDate(project.lastBackupAt);
+    const changed = RO.parseDate(project.updatedAt);
+    if (!last) return true;
+    if (!changed) return false;
+    return changed.getTime() > last.getTime();
+  }
+
+  function byteSize(value) {
+    const text = String(value || '');
+    try {
+      return new Blob([text]).size;
+    } catch (error) {
+      return text.length;
+    }
+  }
+
+  function storageUsage() {
+    const total = byteSize(JSON.stringify(state));
+    const limit = 5 * 1024 * 1024;
+    const projects = state.projects.map(function (project) {
+      return { id: project.id, customer: project.customer, bytes: byteSize(JSON.stringify(project)) };
+    }).sort(function (a, b) { return b.bytes - a.bytes; });
+    return {
+      bytes: total,
+      limit: limit,
+      percent: Math.min(100, Math.round((total / limit) * 1000) / 10),
+      projects: projects
+    };
   }
 
   /* ---------- Demo project ---------- */
@@ -874,6 +986,9 @@
     updateSetting: updateSetting,
     signProject: signProject,
     clearSignoff: clearSignoff,
+    signoffHistory: signoffHistory,
+    needsBackup: needsBackup,
+    storageUsage: storageUsage,
     loadDemo: loadDemo,
     computeFingerprint: computeFingerprint,
     isSignoffCurrent: isSignoffCurrent,

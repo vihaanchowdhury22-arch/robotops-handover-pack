@@ -28,6 +28,8 @@
     route: { view: 'projects', projectId: null, tab: null },
     issueFilter: 'all',
     checkFilter: 'all',
+    checkQuery: '',
+    focusSearch: false,
     photoTarget: null,
     signoffDraft: null,
     activeModal: null,
@@ -221,6 +223,7 @@
     }
     if (!(route.view === 'workspace' && route.tab === 'checklist' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'checklist')) {
       ui.checkFilter = 'all';
+      ui.checkQuery = '';
     }
     ui.route = route;
     if (route.view === 'projects') {
@@ -266,6 +269,16 @@
     }
 
     if (document.getElementById('signoff-form')) initSignaturePad();
+
+    if (ui.focusSearch) {
+      ui.focusSearch = false;
+      const searchInput = document.getElementById('check-search');
+      if (searchInput) {
+        searchInput.focus({ preventScroll: true });
+        const len = searchInput.value.length;
+        try { searchInput.setSelectionRange(len, len); } catch (error) { /* not fatal */ }
+      }
+    }
   }
 
   /* ================= Rendering: projects ================= */
@@ -360,7 +373,7 @@
     return (
       '<article class="project-card" data-project-id="' + esc(project.id) + '">' +
         '<a class="project-link" href="#/p/' + esc(project.id) + '/checklist" aria-label="Open project for ' + esc(project.customer) + '">' +
-          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span></div>' +
+          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span>' + (S.needsBackup(project) ? '<span class="backup-pill">' + icon('clock', 13) + 'Backup due</span>' : '') + '</div>' +
           '<h3 class="pc-title">' + esc(project.customer) + '</h3>' +
           '<p class="pc-site">' + esc(project.site) + '</p>' +
           '<div class="pc-robot"><span>' + esc(project.robotModel) + '</span><span class="mono">S/N ' + esc(project.serial) + '</span></div>' +
@@ -453,15 +466,27 @@
 
   function renderChecklistPanel(project, stats) {
     const filter = ['all', 'todo', 'failed'].indexOf(ui.checkFilter) !== -1 ? ui.checkFilter : 'all';
+    const query = String(ui.checkQuery || '').trim().slice(0, 80);
+    const needle = query.toLowerCase();
     function checkMatches(item) {
       const rec = project.checklist[item.id];
-      if (filter === 'todo') return !rec || !rec.result;
-      if (filter === 'failed') return !!rec && rec.result === 'fail';
+      if (filter === 'todo' && rec && rec.result) return false;
+      if (filter === 'failed' && (!rec || rec.result !== 'fail')) return false;
+      if (needle) {
+        const hay = (item.code + ' ' + item.title + ' ' + ((rec && rec.notes) || '')).toLowerCase();
+        if (hay.indexOf(needle) === -1) return false;
+      }
       return true;
     }
-    const filterNote = filter === 'all'
-      ? 'Showing all ' + stats.total + ' checks.'
-      : (filter === 'todo' ? 'Showing checks with no result yet.' : 'Showing failed checks only.');
+    let matchCount = 0;
+    RO.CHECKLIST.forEach(function (group) {
+      group.items.forEach(function (item) { if (checkMatches(item)) matchCount += 1; });
+    });
+    let filterNote;
+    if (query) filterNote = matchCount + ' of ' + stats.total + ' checks match "' + query + '".';
+    else if (filter === 'all') filterNote = 'Showing all ' + stats.total + ' checks.';
+    else if (filter === 'todo') filterNote = 'Showing checks with no result yet.';
+    else filterNote = 'Showing failed checks only.';
     const overview = (
       '<div class="check-overview">' +
         '<div class="overview-stats">' +
@@ -485,7 +510,12 @@
             '<button type="button" class="filter-btn' + (filter === 'todo' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="todo" aria-pressed="' + (filter === 'todo') + '">To do <span>' + stats.unanswered + '</span></button>' +
             '<button type="button" class="filter-btn' + (filter === 'failed' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="failed" aria-pressed="' + (filter === 'failed') + '">Failed <span>' + stats.fail + '</span></button>' +
           '</div>' +
-          '<p class="check-filter-note">' + filterNote + '</p>' +
+          '<p class="check-filter-note">' + esc(filterNote) + '</p>' +
+        '</div>' +
+        '<div class="check-search">' +
+          '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
+          '<input type="search" id="check-search" class="check-search-input" placeholder="Search checks, codes and notes" aria-label="Search checks, codes and notes" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
+          (query ? '<button type="button" class="check-search-clear" data-action="clear-check-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
         '</div>' +
       '</div>'
     );
@@ -525,7 +555,7 @@
       overview +
       (groups
         ? '<div class="check-groups">' + groups + '</div>'
-        : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(filter === 'failed' ? 'check-circle' : 'clipboard', 28) + '</div><h3>' + (filter === 'failed' ? 'No failed checks' : 'Nothing left to check') + '</h3><p>' + (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.') + '</p><button type="button" class="btn btn-outline" data-action="set-check-filter" data-filter="all">Show all checks</button></div>')
+        : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>')
     );
   }
 
@@ -723,6 +753,31 @@
     });
   }
 
+  function renderSignoffHistory(project) {
+    const history = S.signoffHistory(project);
+    if (!history.length) return '';
+    const items = history.slice().reverse().map(function (entry) {
+      const accepted = (entry.accepted || []).map(function (item) {
+        return '<li>' + issueSeverityPill(item.severity) + '<span class="mono">' + esc(item.ref) + '</span><span>' + esc(item.title) + '</span></li>';
+      }).join('');
+      return (
+        '<li class="history-item">' +
+          '<div class="history-head"><strong>' + esc(entry.typedName) + '</strong><span class="history-date">' + esc(RO.fmtDate(entry.date)) + '</span></div>' +
+          '<p class="history-meta">' + esc(entry.customerName) + ' · ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + esc(RO.fmtDateTime(entry.endedAt)) : '') + ' · Recorded ' + esc(RO.fmtDateTime(entry.signedAt)) + '</p>' +
+          (entry.note ? '<p class="history-note">' + esc(entry.note) + '</p>' : '') +
+          (accepted ? '<ul class="history-accepted">' + accepted + '</ul>' : '') +
+        '</li>'
+      );
+    }).join('');
+    return (
+      '<details class="signoff-history">' +
+        '<summary>Earlier sign-offs <span class="mono">(' + history.length + ')</span></summary>' +
+        '<p class="history-intro">Past sign-offs kept for the record. They are not current. Only a current signature allows PDF export.</p>' +
+        '<ol class="history-list">' + items + '</ol>' +
+      '</details>'
+    );
+  }
+
   function renderSignedCard(project) {
     const signoff = project.signoff;
     const accepted = acceptedOpenIssues(project);
@@ -756,6 +811,7 @@
         '</div>' +
         '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
         (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">CUSTOMER NOTE</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
+        renderSignoffHistory(project) +
         '<div class="signed-actions">' +
           '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' Build handover pack</a>' +
           '<button type="button" class="btn btn-quiet btn-danger-quiet" data-action="clear-signoff">Clear sign-off</button>' +
@@ -837,7 +893,8 @@
             '<p class="hint">The signature is saved with this project on this device. Any later edit marks it out of date until you sign again.</p>' +
           '</div>' +
         '</div>' +
-      '</form>'
+      '</form>' +
+      renderSignoffHistory(project)
     );
   }
 
@@ -1020,6 +1077,17 @@
     });
 
     const canExport = checklistOk && criticalOk && signed;
+    const backupDue = S.needsBackup(project);
+    let backupText;
+    if (!project.lastBackupAt) backupText = 'No JSON backup downloaded yet for this project.';
+    else if (backupDue) backupText = 'Last JSON backup: ' + RO.fmtDateTime(project.lastBackupAt) + '. This project changed after that backup. Download a new one.';
+    else backupText = 'Last JSON backup: ' + RO.fmtDateTime(project.lastBackupAt) + '.';
+    const usage = S.storageUsage();
+    const usageTone = usage.percent >= 90 ? 'bad' : (usage.percent >= 70 ? 'warn' : 'ok');
+    const thisProjectBytes = usage.projects.reduce(function (found, item) { return item.id === project.id ? item.bytes : found; }, 0);
+    let usageNote = 'This project uses ' + RO.fmtBytes(thisProjectBytes) + '. Photos use the most space. Download a JSON backup to keep a copy outside this browser.';
+    if (usageTone === 'warn') usageNote = 'This project uses ' + RO.fmtBytes(thisProjectBytes) + '. Storage is getting full. Remove photos you no longer need, or back up and delete old projects.';
+    if (usageTone === 'bad') usageNote = 'Storage is nearly full. New photos may fail to save. Back up the projects you need, then remove old projects or photos.';
     const readyRows = rows.map(function (row) {
       const iconName = row.icon;
       return (
@@ -1054,10 +1122,18 @@
             '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
           '</div>' +
-          '<p class="backup-status' + (project.lastBackupAt ? '' : ' is-due') + '">' + icon(project.lastBackupAt ? 'check-circle' : 'info', 15) + '<span>' + (project.lastBackupAt ? 'Last JSON backup: ' + esc(RO.fmtDateTime(project.lastBackupAt)) + '.' : 'No JSON backup downloaded yet for this project.') + '</span></p>' +
+          '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
         '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
         '</section>' +
-      '</div>'
+      '</div>' +
+      '<section class="storage-card" aria-labelledby="storage-title">' +
+        '<div class="storage-head">' +
+          '<div><p class="eyebrow">ON THIS DEVICE</p><h3 id="storage-title">Browser storage</h3></div>' +
+          '<span class="storage-amount">' + RO.fmtBytes(usage.bytes) + ' of about 5 MB</span>' +
+        '</div>' +
+        '<div class="storage-track" role="progressbar" aria-label="Browser storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(usage.percent) + '"><span data-tone="' + usageTone + '" style="width:' + Math.max(2, usage.percent) + '%"></span></div>' +
+        '<p class="storage-note">' + esc(usageNote) + '</p>' +
+      '</section>'
     );
   }
 
@@ -1588,8 +1664,9 @@
     },
     'jump-group': function (target) {
       let section = document.getElementById('group-' + target.dataset.group);
-      if (!section && ui.checkFilter !== 'all') {
+      if (!section && (ui.checkFilter !== 'all' || ui.checkQuery)) {
         ui.checkFilter = 'all';
+        ui.checkQuery = '';
         rerender();
         section = document.getElementById('group-' + target.dataset.group);
       }
@@ -1600,6 +1677,11 @@
     'set-check-filter': function (target) {
       const value = target.dataset.filter;
       ui.checkFilter = ['all', 'todo', 'failed'].indexOf(value) !== -1 ? value : 'all';
+      rerender();
+    },
+    'clear-check-search': function () {
+      ui.checkQuery = '';
+      ui.focusSearch = true;
       rerender();
     },
     'jump-issues': function () { location.hash = '#/p/' + ui.route.projectId + '/issues'; },
@@ -1674,7 +1756,7 @@
       const ok = await confirmDialog({
         kicker: 'CLEAR SIGN-OFF',
         title: 'Clear the customer sign-off?',
-        message: 'This removes the signature, the typed name and the accepted-issues list. You can sign again, but the PDF export stays off until a new signature is recorded.',
+        message: 'This removes the signature, the typed name and the accepted-issues list. An earlier-sign-off record is kept for the history. You can sign again, but the PDF export stays off until a new signature is recorded.',
         confirmLabel: 'Clear sign-off',
         cancelLabel: 'Keep sign-off'
       });
@@ -1702,6 +1784,13 @@
   });
 
   appEl.addEventListener('input', function (event) {
+    const searchInput = event.target.closest ? event.target.closest('#check-search') : null;
+    if (searchInput) {
+      ui.checkQuery = searchInput.value.slice(0, 80);
+      ui.focusSearch = true;
+      rerender();
+      return;
+    }
     const textarea = event.target.closest ? event.target.closest('textarea[data-notes-for]') : null;
     if (!textarea) return;
     const project = getCurrentProject();
