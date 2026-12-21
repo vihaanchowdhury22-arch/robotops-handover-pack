@@ -2072,6 +2072,21 @@
   });
 
   document.addEventListener('keydown', function (event) {
+    if (event.key === '/' && !ui.activeModal) {
+      const target = event.target;
+      const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        const searchId = document.getElementById('check-search') ? 'check-search'
+          : (document.getElementById('issue-search') ? 'issue-search'
+          : (document.getElementById('project-search') ? 'project-search' : null));
+        if (searchId) {
+          event.preventDefault();
+          const el = document.getElementById(searchId);
+          if (el) { el.focus(); const len = el.value.length; try { el.setSelectionRange(len, len); } catch (e) { /* not fatal */ } }
+          return;
+        }
+      }
+    }
     if (!ui.activeModal) return;
     const modal = modalRoot.querySelector('.modal');
     if (!modal) return;
