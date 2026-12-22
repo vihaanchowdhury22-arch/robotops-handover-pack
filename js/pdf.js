@@ -385,6 +385,61 @@
         });
         y += 5;
       });
+
+      const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
+      if (customChecks.length) {
+        const customAnswered = customChecks.filter(function (c) { return c && c.result; }).length;
+        if (y + 14 > BOTTOM) y = newContentPage();
+        fill(C.accent);
+        doc.roundedRect(M, y - 0.8, 1.5, 9, 0.6, 0.6, 'F');
+        text('C', M + 5, y + 5.6, { size: 11.5, style: 'bold', color: C.accent });
+        text('Custom checks', M + 15.5, y + 5.6, { size: 12.5, style: 'bold', color: C.ink });
+        text(customAnswered + ' / ' + customChecks.length + ' answered', RIGHT, y + 5.4, { size: 7.8, color: C.muted, align: 'right' });
+        rule(M, y + 9.6, RIGHT, C.line, 0.3);
+        y += 13.5;
+        const contentX = 37;
+        const photoW = 28;
+        customChecks.forEach(function (item, index) {
+          const photo = item.photo;
+          const textW = RIGHT - contentX - (photo ? photoW + 4 : 0);
+          const titleLines = wrap(item.title, textW, 9.2, 'bold');
+          const noteLines = item.notes ? wrap(item.notes, textW, 8, 'normal') : [];
+          const textH = titleLines.length * 4.25 + (noteLines.length ? 1.4 + noteLines.length * 3.65 : 0);
+          const photoH = photo ? Math.min(23, photoW * photo.h / photo.w) : 0;
+          const bodyH = Math.max(textH, photoH);
+          const rowH = bodyH + 8.2;
+          if (y + rowH > BOTTOM) y = newContentPage();
+          const status = item.result || 'none';
+          let bg = C.neutralSoft;
+          let fg = C.ink2;
+          let label = 'OPEN';
+          if (status === 'pass') { bg = C.ok; fg = C.white; label = 'PASS'; }
+          if (status === 'fail') { bg = C.bad; fg = C.white; label = 'FAIL'; }
+          if (status === 'na') { bg = C.neutral; fg = C.white; label = 'N/A'; }
+          fill(bg);
+          doc.roundedRect(M, y + 0.5, 16, 5.5, 1.2, 1.2, 'F');
+          text(label, M + 8, y + 4.3, { size: 6.7, style: 'bold', color: fg, align: 'center' });
+          text('C' + (index + 1), M, y + 9.9, { size: 6.9, style: 'normal', color: C.muted });
+          let ty = y + 4.1;
+          titleLines.forEach(function (line) {
+            setFont(9.2, 'bold', C.ink);
+            doc.text(line, contentX, ty);
+            ty += 4.25;
+          });
+          if (noteLines.length) {
+            ty += 1.2;
+            noteLines.forEach(function (line) {
+              setFont(8, 'normal', C.ink2);
+              doc.text(line, contentX, ty - 0.3);
+              ty += 3.65;
+            });
+          }
+          if (photo) photoBox(photo, RIGHT - photoW, y + 0.8, photoW, 23);
+          rule(M, y + rowH - 1.4, RIGHT, C.lineSoft, 0.22);
+          y += rowH;
+        });
+        y += 5;
+      }
     }
 
     /* ---------------- Issues ---------------- */

@@ -576,6 +576,10 @@
         if (!rec || !rec.result) return items[i];
       }
     }
+    const custom = Array.isArray(project.customChecks) ? project.customChecks : [];
+    for (let i = 0; i < custom.length; i += 1) {
+      if (!custom[i].result) return { id: custom[i].id, code: 'C' + (i + 1), title: custom[i].title, custom: true };
+    }
     return null;
   }
 
@@ -590,6 +594,16 @@
       if (filter === 'failed' && (!rec || rec.result !== 'fail')) return false;
       if (needle) {
         const hay = (item.code + ' ' + item.title + ' ' + ((rec && rec.notes) || '')).toLowerCase();
+        if (hay.indexOf(needle) === -1) return false;
+      }
+      return true;
+    }
+    function customCheckMatches(item) {
+      const rec = item || {};
+      if (filter === 'todo' && rec.result) return false;
+      if (filter === 'failed' && rec.result !== 'fail') return false;
+      if (needle) {
+        const hay = ('custom ' + (rec.title || '') + ' ' + (rec.notes || '')).toLowerCase();
         if (hay.indexOf(needle) === -1) return false;
       }
       return true;
@@ -671,12 +685,34 @@
       );
     }).join('');
 
+    const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
+    const customVisible = customChecks.filter(customCheckMatches);
+    const customHtml = (
+      '<section class="custom-checks-section" id="group-custom" aria-labelledby="group-title-custom">' +
+        '<header class="group-head">' +
+          '<span class="group-index mono">C</span>' +
+          '<div class="group-title"><p class="group-code mono">CUSTOM</p><h3 id="group-title-custom">Custom checks</h3></div>' +
+          '<div class="group-progress">' +
+            '<span class="group-count">' + customChecks.filter(function (c) { return c && c.result; }).length + ' / ' + customChecks.length + ' answered</span>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-action="add-custom-check">' + icon('plus', 15) + ' Add custom check</button>' +
+          '</div>' +
+        '</header>' +
+        (customChecks.length
+          ? '<div class="group-items">' + customVisible.map(function (item, index) { return renderCustomCheckItem(item, index); }).join('') + '</div>'
+          : '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('clipboard', 28) + '</div><h3>No custom checks yet</h3><p>Add a site-specific check to track it here.</p><button type="button" class="btn btn-primary" data-action="add-custom-check">' + icon('plus', 18) + ' Add custom check</button></div>') +
+        (customChecks.length && !customVisible.length ? '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No custom checks match</h3><p>Try a different word.</p></div>' : '') +
+      '</section>'
+    );
+
+    const defaultBlock = (groups
+      ? '<div class="check-groups">' + groups + '</div>'
+      : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>');
+
     return (
       panelHead('01 / FIELD CHECKS', 'Commissioning checklist', 'Record one result for every check. A failed check opens an issue automatically.', '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' View issues' + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
       overview +
-      (groups
-        ? '<div class="check-groups">' + groups + '</div>'
-        : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>')
+      defaultBlock +
+      customHtml
     );
   }
 
@@ -709,6 +745,40 @@
           '<div class="ci-photo">' + photoControl + '</div>' +
         '</div>' +
         '<textarea class="notes-input" data-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for ' + item.code + '">' + esc(rec.notes) + '</textarea>' +
+      '</article>'
+    );
+  }
+
+  function renderCustomCheckItem(item, index) {
+    const result = item.result;
+    function seg(value, label, iconName, cls) {
+      const active = result === value;
+      return '<button type="button" class="seg-btn ' + cls + (active ? ' is-active' : '') + '" data-action="set-custom-result" data-id="' + item.id + '" data-result="' + value + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="' + label + ' for custom check">' + icon(iconName, 16) + '<span>' + label + '</span></button>';
+    }
+    let photoControl = '';
+    if (item.photo) {
+      photoControl = (
+        '<div class="photo-holder">' +
+          '<button type="button" class="photo-replace" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="Replace photo" title="Replace photo"><img src="' + esc(item.photo.data) + '" alt=""></button>' +
+          '<button type="button" class="photo-remove" data-action="remove-custom-photo" data-id="' + item.id + '" aria-label="Remove photo" title="Remove photo">' + icon('x', 13) + '</button>' +
+        '</div>'
+      );
+    } else {
+      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="Add photo">' + icon('camera', 17) + '<span>Photo</span></button>';
+    }
+    const code = 'C' + (index + 1);
+    return (
+      '<article class="check-item custom-check-item" data-custom-id="' + item.id + '" data-result="' + (result || '') + '">' +
+        '<div class="ci-head"><span class="ci-code mono">' + code + '</span><h4>' + esc(item.title) + '</h4><div class="custom-check-actions"><button type="button" class="icon-btn" data-action="edit-custom-check" data-id="' + item.id + '" aria-label="Edit custom check title">' + icon('pencil', 16) + '</button><button type="button" class="icon-btn" data-action="delete-custom-check" data-id="' + item.id + '" aria-label="Delete custom check">' + icon('trash', 16) + '</button></div></div>' +
+        '<div class="ci-row">' +
+          '<div class="result-seg" role="group" aria-label="Result for custom check">' +
+            seg('pass', 'Pass', 'check', 'seg-pass') +
+            seg('fail', 'Fail', 'x', 'seg-fail') +
+            seg('na', 'N/A', 'minus', 'seg-na') +
+          '</div>' +
+          '<div class="ci-photo">' + photoControl + '</div>' +
+        '</div>' +
+        '<textarea class="notes-input" data-custom-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for custom check">' + esc(item.notes) + '</textarea>' +
       '</article>'
     );
   }
@@ -902,6 +972,10 @@
         if (!rec || !rec.result) return;
         push(rec.updatedAt, 'check', item.code + ' marked ' + (RO.RESULTS[rec.result] ? RO.RESULTS[rec.result].label : rec.result), item.title + (rec.notes ? ' - ' + rec.notes.slice(0, 80) : ''), rec.result === 'fail' ? 'bad' : (rec.result === 'pass' ? 'ok' : 'neutral'));
       });
+    });
+    (Array.isArray(project.customChecks) ? project.customChecks : []).forEach(function (item, index) {
+      if (!item || !item.result) return;
+      push(item.updatedAt, 'check', 'C' + (index + 1) + ' marked ' + (RO.RESULTS[item.result] ? RO.RESULTS[item.result].label : item.result), item.title + (item.notes ? ' - ' + item.notes.slice(0, 80) : ''), item.result === 'fail' ? 'bad' : (item.result === 'pass' ? 'ok' : 'neutral'));
     });
     project.issues.forEach(function (issue) {
       push(issue.createdAt, 'issue', 'Issue opened', RO.shortIssueRef(issue) + ' ' + issue.title + ' (' + (RO.SEVERITY_MAP[issue.severity] ? RO.SEVERITY_MAP[issue.severity].label : issue.severity) + ', owner ' + issue.owner + ')', issue.severity === 'critical' ? 'bad' : 'warn');
@@ -1489,6 +1563,16 @@
         lines.push([item.code, item.title, result, rec.notes || ''].map(csvCell).join(','));
       });
     });
+    const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
+    if (customChecks.length) {
+      lines.push('');
+      lines.push('Custom checks');
+      lines.push(['Code', 'Title', 'Result', 'Notes'].map(csvCell).join(','));
+      customChecks.forEach(function (item, index) {
+        const result = item.result ? RO.RESULTS[item.result].label : 'Not checked';
+        lines.push(['C' + (index + 1), item.title, result, item.notes || ''].map(csvCell).join(','));
+      });
+    }
     lines.push('');
     lines.push('Issues');
     lines.push(['Ref', 'Severity', 'Status', 'Owner', 'Title', 'Description', 'Resolution note', 'Target date', 'Overdue'].map(csvCell).join(','));
@@ -1925,6 +2009,47 @@
     });
   }
 
+  function openCustomCheckModal(item) {
+    const editing = !!item;
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">' + (editing ? 'EDIT CUSTOM CHECK' : 'NEW CUSTOM CHECK') + '</p><h2 id="modal-title">' + (editing ? 'Edit custom check' : 'Add a custom check') + '</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<form id="custom-check-form" class="modal-form" novalidate>' +
+        '<div class="modal-body">' +
+          '<div class="field"><label for="cc-title">Check title <span class="req">*</span></label><input id="cc-title" name="title" type="text" maxlength="200" autocomplete="off" placeholder="What should be checked?" value="' + esc(editing ? item.title : '') + '"></div>' +
+          '<div id="custom-check-error" class="form-error" role="alert" hidden></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">' + (editing ? 'Save changes' : 'Add check') + '</button>' +
+        '</div>' +
+      '</form>'
+    );
+    const form = modalRoot.querySelector('#custom-check-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#custom-check-error');
+      clearFormError(errorEl);
+      const title = form.elements.title.value.trim();
+      if (!title) { setFormError(errorEl, 'Enter a check title.', form.elements.title); return; }
+      const project = getCurrentProject();
+      if (!project) return;
+      try {
+        if (editing) S.updateCustomCheck(project, item.id, { title: title });
+        else S.addCustomCheck(project, title);
+      } catch (error) {
+        setFormError(errorEl, error.message, form.elements.title);
+        return;
+      }
+      const saved = commit();
+      closeModal();
+      rerender();
+      toast(saved ? (editing ? 'Custom check updated.' : 'Custom check added.') : 'Custom check saved in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    });
+  }
+
   /* ================= Photos ================= */
 
   function readFileAsDataUrl(file) {
@@ -1983,6 +2108,31 @@
     if (!file || !target) return;
     const project = getCurrentProject();
     if (!project) return;
+    if (target.customId) {
+      const list = project.customChecks || [];
+      const item = list.find(function (c) { return c.id === target.customId; });
+      if (!item) return;
+      const button = appEl.querySelector('[data-action="pick-custom-photo"][data-id="' + target.customId + '"]');
+      if (button) { button.disabled = true; button.classList.add('is-busy'); }
+      try {
+        const photo = await fileToPhoto(file);
+        const previous = item.photo;
+        S.setCustomCheckPhoto(project, target.customId, photo);
+        if (!commit()) {
+          S.setCustomCheckPhoto(project, target.customId, previous);
+          commit();
+          toast('Photo not saved. Browser storage is full. Remove a photo or download a backup first.', 'error', 5200);
+          rerender();
+          return;
+        }
+        rerender();
+        toast('Photo attached.', 'success');
+      } catch (error) {
+        toast(error.message || 'Could not add the photo.', 'error', 5000);
+        if (button) { button.disabled = false; button.classList.remove('is-busy'); }
+      }
+      return;
+    }
     const rec = project.checklist[target.itemId];
     if (!rec) return;
     const button = appEl.querySelector('[data-action="pick-photo"][data-item="' + target.itemId + '"]');
@@ -2187,6 +2337,50 @@
       toast('Photo removed.', 'default', 2600);
     },
     'add-issue': function () { openIssueModal(null); },
+    'add-custom-check': function () { openCustomCheckModal(null); },
+    'edit-custom-check': function (target) {
+      const project = getCurrentProject();
+      const item = project && (project.customChecks || []).find(function (c) { return c.id === target.dataset.id; });
+      if (item) openCustomCheckModal(item);
+    },
+    'delete-custom-check': async function (target) {
+      const project = getCurrentProject();
+      const item = project && (project.customChecks || []).find(function (c) { return c.id === target.dataset.id; });
+      if (!item) return;
+      const ok = await confirmDialog({
+        kicker: 'DELETE CUSTOM CHECK',
+        title: 'Delete this custom check?',
+        message: 'This removes "' + item.title + '" from this project. This cannot be undone.',
+        confirmLabel: 'Delete check',
+        cancelLabel: 'Keep check'
+      });
+      if (!ok) return;
+      S.deleteCustomCheck(project, item.id);
+      const saved = commit();
+      rerender();
+      toast(saved ? 'Custom check deleted.' : 'Custom check removed in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    },
+    'set-custom-result': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      S.setCustomCheckResult(project, target.dataset.id, target.dataset.result);
+      const saved = commit();
+      rerender();
+      if (!saved) toast('Change could not be saved. Browser storage is full.', 'error', 4600);
+    },
+    'pick-custom-photo': function (target) {
+      ui.photoTarget = { customId: target.dataset.id };
+      photoInput.value = '';
+      photoInput.click();
+    },
+    'remove-custom-photo': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      S.setCustomCheckPhoto(project, target.dataset.id, null);
+      if (!commit()) { toast('Could not save that change. Browser storage is full.', 'error', 4600); }
+      rerender();
+      toast('Photo removed.', 'default', 2600);
+    },
     'edit-issue': function (target) {
       const project = getCurrentProject();
       const issue = project && project.issues.find(function (item) { return item.id === target.dataset.id; });
@@ -2327,11 +2521,15 @@
       rerender();
       return;
     }
-    const textarea = event.target.closest ? event.target.closest('textarea[data-notes-for]') : null;
+    const textarea = event.target.closest ? event.target.closest('textarea[data-notes-for], textarea[data-custom-notes-for]') : null;
     if (!textarea) return;
     const project = getCurrentProject();
     if (!project) return;
-    S.setCheckNotes(project, textarea.dataset.notesFor, textarea.value);
+    if (textarea.dataset.customNotesFor) {
+      S.setCustomCheckNotes(project, textarea.dataset.customNotesFor, textarea.value);
+    } else {
+      S.setCheckNotes(project, textarea.dataset.notesFor, textarea.value);
+    }
     autoGrow(textarea);
     scheduleSave();
   });

@@ -180,6 +180,24 @@
     return signoff;
   }
 
+  function normalizeCustomCheck(src, seenIds) {
+    if (!isPlainObject(src)) return null;
+    const title = RO.asString(src.title, 200).trim();
+    if (!title) return null;
+    let id = typeof src.id === 'string' && /^[a-z0-9_]{4,40}$/i.test(src.id) ? src.id : RO.uid('chk');
+    if (seenIds.has(id)) id = RO.uid('chk');
+    seenIds.add(id);
+    const result = src.result === 'pass' || src.result === 'fail' || src.result === 'na' ? src.result : null;
+    return {
+      id: id,
+      title: title,
+      result: result,
+      notes: RO.asString(src.notes, 3000),
+      photo: RO.cleanPhoto(src.photo),
+      updatedAt: isDateish(src.updatedAt) ? src.updatedAt : nowISO()
+    };
+  }
+
   function normalizeProject(raw) {
     if (!isPlainObject(raw)) throw new Error('The backup does not contain a project.');
     const fields = {
@@ -208,10 +226,18 @@
       checklist: buildChecklist(raw.checklist),
       issues: [],
       settings: buildSettings(raw.settings),
+      customChecks: [],
       signoff: null,
       signoffHistory: buildSignoffHistory(raw.signoffHistory)
     };
     const seen = new Set();
+    const customSeen = new Set();
+    if (Array.isArray(raw.customChecks)) {
+      raw.customChecks.slice(0, 200).forEach(function (item) {
+        const clean = normalizeCustomCheck(item, customSeen);
+        if (clean) project.customChecks.push(clean);
+      });
+    }
     if (Array.isArray(raw.issues)) {
       raw.issues.slice(0, 200).forEach(function (issue) {
         const clean = normalizeIssue(issue, seen);
@@ -238,6 +264,7 @@
       checklist: buildChecklist({}),
       issues: [],
       settings: buildSettings({}),
+      customChecks: [],
       signoff: null,
       signoffHistory: []
     };
@@ -254,6 +281,7 @@
       date: project.date,
       engineer: project.engineer,
       checklist: [],
+      customChecks: [],
       issues: [],
       settings: [],
       signoff: null
@@ -263,6 +291,9 @@
         const rec = project.checklist[item.id] || {};
         data.checklist.push([item.id, rec.result || null, rec.notes || '', rec.photo ? RO.hashString(rec.photo.data) : null]);
       });
+    });
+    (project.customChecks || []).slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (item) {
+      data.customChecks.push([item.id, item.title, item.result || null, item.notes || '', item.photo ? RO.hashString(item.photo.data) : null]);
     });
     project.issues.slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (issue) {
       const entry = [
@@ -315,7 +346,16 @@
         }
       });
     });
-    stats.percent = Math.round((stats.answered / stats.total) * 100);
+    (Array.isArray(project.customChecks) ? project.customChecks : []).forEach(function (item) {
+      if (!item || !item.result) {
+        stats.unanswered += 1;
+      } else {
+        stats.answered += 1;
+        stats[item.result] += 1;
+      }
+    });
+    stats.total = RO.TOTAL_CHECKS + (Array.isArray(project.customChecks) ? project.customChecks.length : 0);
+    stats.percent = stats.total ? Math.round((stats.answered / stats.total) * 100) : 0;
     const open = project.issues.filter(isOpenIssue);
     stats.openBy = { critical: 0, major: 0, minor: 0 };
     open.forEach(function (issue) { stats.openBy[issue.severity] = (stats.openBy[issue.severity] || 0) + 1; });
@@ -612,6 +652,80 @@
     project.updatedAt = nowISO();
   }
 
+  /* ---------- Custom check operations ---------- */
+
+  function ensureCustomChecks(project) {
+    if (!Array.isArray(project.customChecks)) project.customChecks = [];
+    return project.customChecks;
+  }
+
+  function addCustomCheck(project, title) {
+    const t = String(title || '').trim().slice(0, 200);
+    if (!t) throw new Error('Custom check title is required.');
+    const list = ensureCustomChecks(project);
+    if (list.length >= 200) throw new Error('This project already has the maximum number of custom checks.');
+    const item = { id: RO.uid('chk'), title: t, result: null, notes: '', photo: null, updatedAt: nowISO() };
+    list.push(item);
+    project.updatedAt = nowISO();
+    return item;
+  }
+
+  function updateCustomCheck(project, id, data) {
+    const list = ensureCustomChecks(project);
+    const item = list.find(function (entry) { return entry.id === id; });
+    if (!item) throw new Error('This check no longer exists. Reload the page.');
+    const d = data || {};
+    if (Object.prototype.hasOwnProperty.call(d, 'title')) {
+      const t = String(d.title || '').trim().slice(0, 200);
+      if (!t) throw new Error('Custom check title is required.');
+      item.title = t;
+    }
+    if (Object.prototype.hasOwnProperty.call(d, 'result')) {
+      if (['pass', 'fail', 'na', null].indexOf(d.result) === -1) throw new Error('Invalid result.');
+      item.result = d.result;
+    }
+    if (Object.prototype.hasOwnProperty.call(d, 'notes')) {
+      item.notes = String(d.notes || '').slice(0, 3000);
+    }
+    if (Object.prototype.hasOwnProperty.call(d, 'photo')) {
+      item.photo = RO.cleanPhoto(d.photo);
+    }
+    item.updatedAt = nowISO();
+    project.updatedAt = nowISO();
+    return item;
+  }
+
+  function setCustomCheckResult(project, id, result) {
+    return updateCustomCheck(project, id, { result: result });
+  }
+
+  function setCustomCheckNotes(project, id, notes) {
+    const list = ensureCustomChecks(project);
+    const item = list.find(function (entry) { return entry.id === id; });
+    if (!item) return;
+    item.notes = String(notes || '').slice(0, 3000);
+    item.updatedAt = nowISO();
+    project.updatedAt = nowISO();
+  }
+
+  function setCustomCheckPhoto(project, id, photo) {
+    const list = ensureCustomChecks(project);
+    const item = list.find(function (entry) { return entry.id === id; });
+    if (!item) return;
+    item.photo = RO.cleanPhoto(photo);
+    item.updatedAt = nowISO();
+    project.updatedAt = nowISO();
+  }
+
+  function deleteCustomCheck(project, id) {
+    const list = ensureCustomChecks(project);
+    const index = list.findIndex(function (entry) { return entry.id === id; });
+    if (index !== -1) {
+      list.splice(index, 1);
+      project.updatedAt = nowISO();
+    }
+  }
+
   /* ---------- Issue operations ---------- */
 
   function sanitizeIssueInput(existing, data) {
@@ -770,6 +884,7 @@
   function projectHasData(project) {
     if (project.signoff) return true;
     if (project.issues.length) return true;
+    if (Array.isArray(project.customChecks) && project.customChecks.length) return true;
     if (project.updatedAt !== project.createdAt) return true;
     return RO.CHECKLIST.some(function (group) {
       return group.items.some(function (item) {
@@ -1012,6 +1127,12 @@
     setCheckResult: setCheckResult,
     setCheckNotes: setCheckNotes,
     setCheckPhoto: setCheckPhoto,
+    addCustomCheck: addCustomCheck,
+    updateCustomCheck: updateCustomCheck,
+    setCustomCheckResult: setCustomCheckResult,
+    setCustomCheckNotes: setCustomCheckNotes,
+    setCustomCheckPhoto: setCustomCheckPhoto,
+    deleteCustomCheck: deleteCustomCheck,
     addIssue: addIssue,
     updateIssue: updateIssue,
     setIssueStatus: setIssueStatus,

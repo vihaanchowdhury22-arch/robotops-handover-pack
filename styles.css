@@ -1090,3 +1090,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 .activity-time { font-size: 0.78rem; color: var(--muted); margin-left: auto; }
 .activity-detail { margin: 4px 0 0; font-size: 0.85rem; color: var(--ink-2); }
 
+
+/* Custom checks */
+.custom-check-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+.custom-check-actions .icon-btn { width: 36px; height: 36px; }
+.custom-checks-section .group-head { flex-wrap: wrap; }
