@@ -764,6 +764,7 @@
           '<span class="tally-dot critical"></span>' + stats.openBy.critical + ' critical' +
           '<span class="tally-dot major"></span>' + stats.openBy.major + ' major' +
           '<span class="tally-dot minor"></span>' + stats.openBy.minor + ' minor' +
+          (stats.overdue ? '<span class="tally-dot overdue"></span>' + stats.overdue + ' overdue' : '') +
         '</div>' +
       '</div>' +
       '<div class="filter-bar filter-bar-quiet">' +
@@ -814,6 +815,7 @@
 
   function renderIssueCard(issue) {
     const isOpen = S.isOpenIssue(issue);
+    const overdue = S.isIssueOverdue(issue);
     const linked = issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist];
     return (
       '<article class="issue-card sev-' + esc(issue.severity) + '" data-issue-id="' + esc(issue.id) + '">' +
@@ -821,10 +823,11 @@
           '<span class="issue-ref mono">' + esc(RO.shortIssueRef(issue)) + '</span>' +
           issueSeverityPill(issue.severity) +
           issueStatusPill(issue.status) +
+          (overdue ? '<span class="pill overdue-pill">Overdue</span>' : '') +
           (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.item.code + '</span>' : '') +
         '</div>' +
         '<h3 class="issue-title">' + esc(issue.title) + '</h3>' +
-        '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + '</p>' +
+        '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + (issue.dueDate ? '<span class="dot-sep">/</span><span class="issue-due' + (overdue ? ' is-overdue' : '') + '">' + (overdue ? 'Overdue, target was ' : 'Target ') + esc(RO.fmtDate(issue.dueDate)) + '</span>' : '') + '</p>' +
         (issue.description || issue.resolutionNote
           ? '<div class="issue-body' + (issue.photo ? ' has-photo' : '') + '">' +
               '<div class="issue-copy">' +
@@ -906,10 +909,13 @@
       }).join('');
       return (
         '<li class="history-item">' +
-          '<div class="history-head"><strong>' + esc(entry.typedName) + '</strong><span class="history-date">' + esc(RO.fmtDate(entry.date)) + '</span></div>' +
-          '<p class="history-meta">' + esc(entry.customerName) + ' · ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + esc(RO.fmtDateTime(entry.endedAt)) : '') + ' · Recorded ' + esc(RO.fmtDateTime(entry.signedAt)) + '</p>' +
-          (entry.note ? '<p class="history-note">' + esc(entry.note) + '</p>' : '') +
-          (accepted ? '<ul class="history-accepted">' + accepted + '</ul>' : '') +
+          '<div class="history-item-main">' +
+            '<div class="history-head"><strong>' + esc(entry.typedName) + '</strong><span class="history-date">' + esc(RO.fmtDate(entry.date)) + '</span></div>' +
+            '<p class="history-meta">' + esc(entry.customerName) + ' · ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + esc(RO.fmtDateTime(entry.endedAt)) : '') + ' · Recorded ' + esc(RO.fmtDateTime(entry.signedAt)) + '</p>' +
+            (entry.note ? '<p class="history-note">' + esc(entry.note) + '</p>' : '') +
+            (accepted ? '<ul class="history-accepted">' + accepted + '</ul>' : '') +
+          '</div>' +
+          (entry.signature ? '<div class="history-sign"><img src="' + esc(entry.signature) + '" alt="Signature of ' + esc(entry.typedName) + '"></div>' : '') +
         '</li>'
       );
     }).join('');
@@ -1265,6 +1271,7 @@
           '<div class="backup-actions">' +
             '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
             '<button type="button" class="btn btn-outline" data-action="export-csv">' + icon('download', 18) + ' Export checklist CSV</button>' +
+            '<button type="button" class="btn btn-outline" data-action="copy-summary">' + icon('clipboard', 18) + ' Copy summary text</button>' +
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
           '</div>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
@@ -1372,9 +1379,9 @@
     });
     lines.push('');
     lines.push('Issues');
-    lines.push(['Ref', 'Severity', 'Status', 'Owner', 'Title', 'Description', 'Resolution note'].map(csvCell).join(','));
+    lines.push(['Ref', 'Severity', 'Status', 'Owner', 'Title', 'Description', 'Resolution note', 'Target date', 'Overdue'].map(csvCell).join(','));
     project.issues.forEach(function (issue) {
-      lines.push([RO.shortIssueRef(issue), issue.severity, issue.status, issue.owner, issue.title, issue.description || '', issue.resolutionNote || ''].map(csvCell).join(','));
+      lines.push([RO.shortIssueRef(issue), issue.severity, issue.status, issue.owner, issue.title, issue.description || '', issue.resolutionNote || '', issue.dueDate ? RO.fmtDate(issue.dueDate) : '', S.isIssueOverdue(issue) ? 'Yes' : 'No'].map(csvCell).join(','));
     });
     lines.push('');
     lines.push('Settings');
@@ -1387,6 +1394,78 @@
     const filename = 'RobotIQ-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
     downloadBlob(blob, filename);
     toast('Checklist CSV downloaded.', 'success');
+  }
+
+  function buildSummaryText(project) {
+    const stats = S.getStats(project);
+    const lines = [];
+    lines.push('RobotIQ Handover Pack: ' + project.customer);
+    lines.push('Site: ' + project.site);
+    lines.push('Robot: ' + project.robotModel + ' (S/N ' + project.serial + ')');
+    lines.push('Commissioning date: ' + RO.fmtDate(project.date));
+    lines.push('Engineer: ' + project.engineer);
+    lines.push('Status: ' + stats.status.label);
+    lines.push('Checklist: ' + stats.answered + ' of ' + stats.total + ' answered (' + stats.pass + ' pass, ' + stats.fail + ' fail, ' + stats.na + ' N/A)');
+    lines.push('Issues: ' + stats.open + ' open (' + stats.openBy.critical + ' critical, ' + stats.openBy.major + ' major, ' + stats.openBy.minor + ' minor), ' + stats.resolved + ' resolved' + (stats.overdue ? ', ' + stats.overdue + ' overdue' : ''));
+    if (stats.open) {
+      project.issues.filter(S.isOpenIssue).forEach(function (issue) {
+        lines.push('  - ' + RO.shortIssueRef(issue) + ' [' + RO.SEVERITY_MAP[issue.severity].label + '] ' + issue.title + ' (owner: ' + issue.owner + (issue.dueDate ? ', target ' + RO.fmtDate(issue.dueDate) + (S.isIssueOverdue(issue) ? ', OVERDUE' : '') : '') + ')');
+      });
+    }
+    lines.push('Settings recorded: ' + stats.settingsRecorded + ' of ' + RO.SETTINGS.length);
+    if (stats.signoffState === 'current') lines.push('Sign-off: signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date));
+    else if (stats.signoffState === 'stale') lines.push('Sign-off: signature out of date. Sign again.');
+    else lines.push('Sign-off: not signed.');
+    return lines.join('\n');
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (error) { /* use the fallback below */ }
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+      area.remove();
+      return copied;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function handleCopySummary() {
+    const project = getCurrentProject();
+    if (!project) return;
+    const text = buildSummaryText(project);
+    const copied = await copyText(text);
+    if (copied) {
+      toast('Summary copied. Paste it into an email, chat or ticket.', 'success', 3600);
+      return;
+    }
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">SUMMARY TEXT</p><h2 id="modal-title">Copy the summary</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<div class="modal-body"><p class="modal-intro">This browser did not let the app copy the text. Select it below and copy it with your keyboard.</p><textarea class="summary-text" rows="12" readonly aria-label="Project summary text" data-autofocus>' + esc(text) + '</textarea></div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal">Close</button></div>'
+    );
+    const area = modalRoot.querySelector('.summary-text');
+    if (area) {
+      area.focus();
+      try { area.select(); } catch (error) { /* selection is optional */ }
+    }
   }
 
   function handleExportAll() {
@@ -1582,8 +1661,9 @@
           '</div>' +
           '<div class="form-grid2">' +
             '<div class="field"><label for="issue-owner">Owner <span class="req">*</span></label><input id="issue-owner" name="owner" type="text" maxlength="120" autocomplete="off" placeholder="Person or team responsible" value="' + esc(editing ? issue.owner : 'Unassigned') + '"></div>' +
-            '<div class="field"><label for="issue-description">Description (optional)</label><textarea id="issue-description" name="description" rows="3" maxlength="1500" placeholder="Symptoms, measurements, effect on the site">' + esc(editing ? issue.description : '') + '</textarea></div>' +
+            '<div class="field"><label for="issue-due">Target date (optional)</label><input id="issue-due" name="dueDate" type="date" value="' + esc(editing ? (issue.dueDate || '') : '') + '"><p class="hint">An open issue past this date shows as overdue.</p></div>' +
           '</div>' +
+          '<div class="field"><label for="issue-description">Description (optional)</label><textarea id="issue-description" name="description" rows="3" maxlength="1500" placeholder="Symptoms, measurements, effect on the site">' + esc(editing ? issue.description : '') + '</textarea></div>' +
           '<div class="field"><label for="issue-resolution">Resolution note (optional)</label><textarea id="issue-resolution" name="resolutionNote" rows="2" maxlength="1200" placeholder="What fixed it, or the agreed workaround">' + esc(editing ? issue.resolutionNote : '') + '</textarea></div>' +
           '<div class="field"><label>Photo (optional)</label><div id="issue-photo-field" class="issue-photo-field"></div></div>' +
           '<div id="issue-error" class="form-error" role="alert" hidden></div>' +
@@ -1639,11 +1719,15 @@
       const owner = ownerInput.value.trim();
       if (!title) { setFormError(errorEl, 'Enter an issue title.', titleInput); return; }
       if (!owner) { setFormError(errorEl, 'Enter an owner, or use "Unassigned".', ownerInput); return; }
+      const dueInput = form.elements.dueDate;
+      const dueValue = dueInput ? dueInput.value.trim() : '';
+      if (dueValue && !RO.isISODate(dueValue)) { setFormError(errorEl, 'Enter a valid target date.', dueInput); return; }
       const data = {
         title: title,
         severity: form.elements.severity.value,
         status: form.elements.status.value,
         owner: owner,
+        dueDate: dueValue,
         description: form.elements.description.value,
         resolutionNote: form.elements.resolutionNote.value,
         photo: modalPhoto
@@ -2085,6 +2169,7 @@
     },
     'export-pdf': function (target) { handleExportPdf(target); },
     'export-json': function () { handleExportJson(); },
+    'copy-summary': function () { handleCopySummary(); },
     'export-all-json': function () { handleExportAll(); },
     'import-json': function () { importInput.value = ''; importInput.click(); }
   };

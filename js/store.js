@@ -84,6 +84,7 @@
       auto: Boolean(src.auto) && Boolean(fromChecklist),
       createdAt: createdAt,
       updatedAt: updatedAt,
+      dueDate: RO.isISODate(src.dueDate) ? src.dueDate : '',
       resolvedAt: status === 'resolved' ? (isDateish(src.resolvedAt) ? src.resolvedAt : updatedAt) : null,
       resolutionNote: RO.asString(src.resolutionNote, 1200)
     };
@@ -105,6 +106,7 @@
         owner: RO.asString(item.owner, 120)
       };
     }).filter(Boolean) : [];
+    const signature = RO.cleanSignature(raw.signature);
     return {
       customerName: customerName,
       typedName: typedName,
@@ -113,6 +115,7 @@
       endedAt: isDateish(raw.endedAt) ? raw.endedAt : '',
       reason: raw.reason === 'cleared' ? 'cleared' : 'replaced',
       note: RO.asString(raw.note, 1000),
+      signature: signature && signature.length <= 160000 ? signature : '',
       accepted: accepted
     };
   }
@@ -136,6 +139,7 @@
       endedAt: endedAt,
       reason: reason,
       note: signoff.note || '',
+      signature: typeof signoff.signature === 'string' && signoff.signature.length <= 160000 ? signoff.signature : '',
       accepted: accepted
     };
   }
@@ -261,10 +265,13 @@
       });
     });
     project.issues.slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (issue) {
-      data.issues.push([
+      const entry = [
         issue.id, issue.title, issue.severity, issue.owner, issue.status, issue.description || '',
         issue.resolutionNote || '', issue.fromChecklist || null, issue.photo ? RO.hashString(issue.photo.data) : null
-      ]);
+      ];
+      // Only add a target date when it is set, so older signed records keep the same fingerprint.
+      if (issue.dueDate) entry.push(issue.dueDate);
+      data.issues.push(entry);
     });
     RO.SETTINGS.forEach(function (def) {
       const rec = project.settings[def.id] || {};
@@ -284,6 +291,11 @@
 
   function isOpenIssue(issue) {
     return RO.OPEN_STATUSES.indexOf(issue.status) !== -1;
+  }
+
+  function isIssueOverdue(issue) {
+    if (!issue || !isOpenIssue(issue) || !RO.isISODate(issue.dueDate)) return false;
+    return issue.dueDate < RO.todayISO();
   }
 
   function isSignoffCurrent(project) {
@@ -309,6 +321,7 @@
     open.forEach(function (issue) { stats.openBy[issue.severity] = (stats.openBy[issue.severity] || 0) + 1; });
     stats.open = open.length;
     stats.openCritical = stats.openBy.critical;
+    stats.overdue = open.filter(isIssueOverdue).length;
     stats.resolved = project.issues.filter(function (issue) { return issue.status === 'resolved'; }).length;
     stats.settingsRecorded = RO.SETTINGS.filter(function (def) {
       const rec = project.settings[def.id];
@@ -616,6 +629,7 @@
       status: status,
       description: String(data.description || '').slice(0, 1500),
       photo: RO.cleanPhoto(data.photo),
+      dueDate: RO.isISODate(data.dueDate) ? data.dueDate : '',
       resolutionNote: String(data.resolutionNote || '').slice(0, 1200),
       resolvedAt: resolvedAt,
       updatedAt: stamp
@@ -903,6 +917,7 @@
       auto: true,
       createdAt: stampOpen,
       updatedAt: stampOpen,
+      dueDate: RO.daysAgoISO(-4),
       resolvedAt: null,
       resolutionNote: ''
     };
@@ -918,6 +933,7 @@
       auto: false,
       createdAt: stampEarlier,
       updatedAt: stampResolved,
+      dueDate: RO.daysAgoISO(1),
       resolvedAt: stampResolved,
       resolutionNote: 'Re-marked and sealed by the site team on day 1. Re-checked during the final test run.'
     };
@@ -933,6 +949,7 @@
       auto: false,
       createdAt: stampOpen,
       updatedAt: stampOpen,
+      dueDate: RO.daysAgoISO(-1),
       resolvedAt: null,
       resolutionNote: ''
     };
@@ -1009,6 +1026,7 @@
     computeFingerprint: computeFingerprint,
     isSignoffCurrent: isSignoffCurrent,
     isOpenIssue: isOpenIssue,
+    isIssueOverdue: isIssueOverdue,
     getStats: getStats,
     signoffBlockers: signoffBlockers
   };

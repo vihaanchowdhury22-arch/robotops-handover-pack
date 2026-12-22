@@ -433,6 +433,7 @@
         const titleLines = wrap(issue.title, textW, 10.6, 'bold');
         let meta = 'Owner: ' + issue.owner + '   /   Raised: ' + RO.fmtDateTime(issue.createdAt);
         if (issue.resolvedAt) meta += '   /   Resolved: ' + RO.fmtDateTime(issue.resolvedAt);
+        if (issue.dueDate) meta += '   /   Target: ' + RO.fmtDate(issue.dueDate) + (RO.Store.isIssueOverdue(issue) ? ' (overdue)' : '');
         if (issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist]) meta += '   /   Source: ' + RO.CHECK_INDEX[issue.fromChecklist].item.code;
         const metaLines = wrap(meta, textW, 7.9, 'normal');
         const descLines = issue.description ? wrap(issue.description, textW, 8.7, 'normal') : [];
@@ -753,21 +754,37 @@
         text('Kept for the record. Not current.', M, y + 5.5, { size: 8.3, color: C.muted });
         y += 11.5;
         history.forEach(function (entry) {
+          const hasSig = !!entry.signature;
+          const textW = CW - 8 - (hasSig ? 42 : 0);
           const head = entry.typedName + '  (' + entry.customerName + ')';
           const meta = 'Sign-off date ' + RO.fmtDate(entry.date) + '  /  Recorded ' + RO.fmtDateTime(entry.signedAt) + '  /  ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + RO.fmtDateTime(entry.endedAt) : '');
-          const metaLines = wrap(meta, CW - 8, 7.6, 'normal');
+          const metaLines = wrap(meta, textW, 7.6, 'normal');
           const acceptedText = entry.accepted && entry.accepted.length
             ? 'Accepted at that sign-off: ' + entry.accepted.map(function (item) { return (item.ref ? item.ref + ' ' : '') + item.title; }).join('; ')
             : '';
-          const acceptedLines = acceptedText ? wrap(acceptedText, CW - 8, 7.6, 'normal') : [];
-          const itemH = 9.4 + metaLines.length * 3.6 + acceptedLines.length * 3.6 + 3.4;
+          const acceptedLines = acceptedText ? wrap(acceptedText, textW, 7.6, 'normal') : [];
+          const itemH = Math.max(9.4 + metaLines.length * 3.6 + acceptedLines.length * 3.6 + 3.4, hasSig ? 21 : 0);
           ensureSpace(itemH + 2, 'Customer sign-off  (continued)');
           fill(C.soft);
           doc.rect(M, y, CW, itemH, 'F');
-          text(fitText(head, CW - 8, 9, 'bold'), M + 4, y + 5.4, { size: 9, style: 'bold', color: C.ink });
+          text(fitText(head, textW, 9, 'bold'), M + 4, y + 5.4, { size: 9, style: 'bold', color: C.ink });
           let hy = y + 9.4;
           metaLines.forEach(function (line) { setFont(7.6, 'normal', C.muted); doc.text(line, M + 4, hy); hy += 3.6; });
           acceptedLines.forEach(function (line) { setFont(7.6, 'normal', C.ink2); doc.text(line, M + 4, hy); hy += 3.6; });
+          if (hasSig) {
+            const imgW = 36;
+            const imgH = 15;
+            const ix = RIGHT - 4 - imgW;
+            const iy = y + (itemH - imgH) / 2;
+            fill(C.white);
+            doc.roundedRect(ix, iy, imgW, imgH, 1.2, 1.2, 'F');
+            stroke(C.line);
+            doc.setLineWidth(0.22);
+            doc.roundedRect(ix, iy, imgW, imgH, 1.2, 1.2, 'S');
+            try {
+              doc.addImage(entry.signature, 'PNG', ix + 1.5, iy + 1, imgW - 3, imgH - 2);
+            } catch (error) { /* keep the empty box if the image cannot be drawn */ }
+          }
           y += itemH + 2.5;
         });
         y += 5;
