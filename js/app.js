@@ -22,6 +22,7 @@
     { id: 'checklist', label: 'Checklist', icon: 'clipboard' },
     { id: 'issues', label: 'Issues', icon: 'alert' },
     { id: 'settings', label: 'Settings', icon: 'sliders' },
+    { id: 'activity', label: 'Activity', icon: 'clock' },
     { id: 'signoff', label: 'Sign-off', icon: 'pen' },
     { id: 'export', label: 'Export', icon: 'download' }
   ];
@@ -244,7 +245,7 @@
   function parseRoute() {
     const hash = location.hash || '#/projects';
     if (hash === '#/projects' || hash === '#/' || hash === '#') return { view: 'projects', projectId: null, tab: null };
-    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|issues|settings|signoff|export))?\/?$/i);
+    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|issues|settings|activity|signoff|export))?\/?$/i);
     if (match) {
       const project = S.getProject(match[1]);
       if (project) {
@@ -548,6 +549,7 @@
     let panel = '';
     if (tab === 'issues') panel = renderIssuesPanel(project, stats);
     else if (tab === 'settings') panel = renderSettingsPanel(project, stats);
+    else if (tab === 'activity') panel = renderActivityPanel(project, stats);
     else if (tab === 'signoff') panel = renderSignoffPanel(project, stats);
     else if (tab === 'export') panel = renderExportPanel(project, stats);
     else panel = renderChecklistPanel(project, stats);
@@ -879,6 +881,116 @@
     return (
       panelHead('03 / SETTINGS RECORD', 'Settings record', 'Record the key robot settings at handover. Every change keeps the old value, who changed it and when.', '<span class="recorded-chip">' + stats.settingsRecorded + ' of ' + RO.SETTINGS.length + ' recorded</span>') +
       '<div class="settings-grid">' + cards + '</div>'
+    );
+  }
+
+  /* ================= Activity ================= */
+
+  function buildActivity(project) {
+    const events = [];
+    function push(at, kind, title, detail, tone) {
+      if (!at) return;
+      events.push({ at: at, kind: kind, title: title, detail: detail || '', tone: tone || 'neutral' });
+    }
+    push(project.createdAt, 'project', 'Project created', project.customer + ' at ' + project.site, 'ok');
+    if (project.updatedAt && project.updatedAt !== project.createdAt) {
+      // Only show a generic update if no more specific event covers it.
+    }
+    RO.CHECKLIST.forEach(function (group) {
+      group.items.forEach(function (item) {
+        const rec = project.checklist[item.id];
+        if (!rec || !rec.result) return;
+        push(rec.updatedAt, 'check', item.code + ' marked ' + (RO.RESULTS[rec.result] ? RO.RESULTS[rec.result].label : rec.result), item.title + (rec.notes ? ' - ' + rec.notes.slice(0, 80) : ''), rec.result === 'fail' ? 'bad' : (rec.result === 'pass' ? 'ok' : 'neutral'));
+      });
+    });
+    project.issues.forEach(function (issue) {
+      push(issue.createdAt, 'issue', 'Issue opened', RO.shortIssueRef(issue) + ' ' + issue.title + ' (' + (RO.SEVERITY_MAP[issue.severity] ? RO.SEVERITY_MAP[issue.severity].label : issue.severity) + ', owner ' + issue.owner + ')', issue.severity === 'critical' ? 'bad' : 'warn');
+      if (issue.status === 'resolved' && issue.resolvedAt) {
+        push(issue.resolvedAt, 'issue', 'Issue resolved', RO.shortIssueRef(issue) + ' ' + issue.title + (issue.resolutionNote ? ' - ' + issue.resolutionNote.slice(0, 80) : ''), 'ok');
+      } else if (issue.updatedAt && issue.updatedAt !== issue.createdAt && issue.status !== 'resolved') {
+        // Reopened or edited open issue.
+        if (issue.updatedAt > issue.createdAt) {
+          push(issue.updatedAt, 'issue', 'Issue updated', RO.shortIssueRef(issue) + ' ' + issue.title, 'warn');
+        }
+      }
+    });
+    RO.SETTINGS.forEach(function (def) {
+      const rec = project.settings[def.id];
+      if (!rec) return;
+      if (Array.isArray(rec.history) && rec.history.length) {
+        rec.history.forEach(function (h) {
+          push(h.changedAt, 'setting', def.label + ' changed', (h.from || '(blank)') + ' to ' + h.to + (def.unit ? ' ' + def.unit : '') + ' by ' + h.changedBy + (h.note ? ' - ' + h.note.slice(0, 80) : ''), 'neutral');
+        });
+      } else if (rec.value && rec.changedAt) {
+        push(rec.changedAt, 'setting', def.label + ' recorded', rec.value + (def.unit ? ' ' + def.unit : '') + (rec.changedBy ? ' by ' + rec.changedBy : ''), 'neutral');
+      }
+    });
+    if (project.signoff) {
+      push(project.signoff.signedAt, 'signoff', 'Sign-off recorded', project.signoff.typedName + ' signed for ' + project.signoff.customerName + ' on ' + RO.fmtDate(project.signoff.date), 'ok');
+    }
+    S.signoffHistory(project).forEach(function (entry) {
+      push(entry.signedAt, 'signoff', 'Earlier sign-off', entry.typedName + ' signed on ' + RO.fmtDate(entry.date) + ' (' + (entry.reason === 'cleared' ? 'cleared' : 'replaced') + ')', 'neutral');
+      if (entry.endedAt) push(entry.endedAt, 'signoff', 'Sign-off ' + (entry.reason === 'cleared' ? 'cleared' : 'replaced'), entry.typedName + (entry.reason === 'cleared' ? ' cleared the sign-off' : ' was replaced by a newer sign-off'), 'warn');
+    });
+    if (project.lastBackupAt) {
+      push(project.lastBackupAt, 'backup', 'JSON backup downloaded', 'Backup date recorded on this project.', 'neutral');
+    }
+    events.sort(function (a, b) {
+      const ta = RO.parseDate(a.at);
+      const tb = RO.parseDate(b.at);
+      const va = ta ? ta.getTime() : 0;
+      const vb = tb ? tb.getTime() : 0;
+      if (vb !== va) return vb - va;
+      return String(b.title).localeCompare(String(a.title));
+    });
+    return events;
+  }
+
+  function renderActivityPanel(project, stats) {
+    const events = buildActivity(project);
+    const kindIcon = { project: 'file', check: 'clipboard', issue: 'alert', setting: 'sliders', signoff: 'pen', backup: 'download' };
+    const kindLabel = { project: 'Project', check: 'Check', issue: 'Issue', setting: 'Setting', signoff: 'Sign-off', backup: 'Backup' };
+    const groups = {};
+    const order = [];
+    events.forEach(function (ev) {
+      const d = RO.parseDate(ev.at);
+      const key = d ? (d.getFullYear() + '-' + RO.pad2(d.getMonth() + 1) + '-' + RO.pad2(d.getDate())) : 'unknown';
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(ev);
+    });
+    // order already in event order (descending); dedupe keys preserving first occurrence
+    const uniqueKeys = [];
+    const seen = new Set();
+    order.forEach(function (k) { if (!seen.has(k)) { seen.add(k); uniqueKeys.push(k); } });
+    let body = '';
+    if (!events.length) {
+      body = '<div class="empty-panel"><div class="empty-icon">' + icon('clock', 28) + '</div><h3>No activity yet</h3><p>Activity appears as you work on this project.</p></div>';
+    } else {
+      body = '<div class="activity-timeline">' + uniqueKeys.map(function (key) {
+        const dayEvents = groups[key];
+        const label = key === 'unknown' ? 'Unknown date' : RO.fmtDate(key);
+        return (
+          '<section class="activity-day">' +
+            '<h3 class="activity-day-title">' + esc(label) + '</h3>' +
+            '<ol class="activity-list">' + dayEvents.map(function (ev) {
+              return (
+                '<li class="activity-item" data-tone="' + ev.tone + '">' +
+                  '<span class="activity-icon">' + icon(kindIcon[ev.kind] || 'info', 16) + '</span>' +
+                  '<div class="activity-copy">' +
+                    '<div class="activity-head"><span class="activity-kind">' + esc(kindLabel[ev.kind] || ev.kind) + '</span><strong>' + esc(ev.title) + '</strong><span class="activity-time mono">' + esc(RO.fmtTime(ev.at)) + '</span></div>' +
+                    (ev.detail ? '<p class="activity-detail">' + esc(ev.detail) + '</p>' : '') +
+                  '</div>' +
+                '</li>'
+              );
+            }).join('') +
+            '</ol>' +
+          '</section>'
+        );
+      }).join('') + '</div>';
+    }
+    return (
+      panelHead('04 / ACTIVITY', 'Activity timeline', 'A reverse-chronological record of changes to this project, built from the saved data.', '<span class="recorded-chip">' + RO.fmtCount(events.length, 'event', 'events') + '</span>') +
+      body
     );
   }
 

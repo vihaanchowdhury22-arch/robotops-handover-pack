@@ -19,6 +19,8 @@ No account, no server, no database and no API keys. Everything runs as static fi
 - **Search and sort projects** - a search box on the Projects screen filters project cards by customer, site, robot model, serial number or engineer. A sort control orders projects by newest first, by name or by status.
 - **Export checklist CSV** - **Export checklist CSV** on the Export tab downloads the checklist, issues and settings as a CSV file for use in a spreadsheet.
 - **Copy summary text** - **Copy summary text** on the Export tab copies a short plain-text status summary to the clipboard: project details, checklist counts, open issues (with target dates), settings count and sign-off state. Paste it into an email, chat or ticket. If the browser blocks the clipboard, the app shows the text in a box so you can copy it by hand.
+- **Activity timeline** - the **Activity** tab shows a reverse-chronological record of changes to the project: checks marked, issues opened, resolved or updated, settings changed, sign-offs recorded or cleared, and JSON backups. Events are grouped by day and built from the saved data, so no extra storage is needed.
+
 - **Offline and updates** - the app shows an **Offline** badge when there is no network, and a banner when a new version is ready to reload.
 - **Built-in demo** - "Load demo project" fills in a realistic, signed example (Northwind Furniture, Despatch Hall B, Leeds) so the full flow can be shown in about 30 seconds.
 - **Offline** - a service worker caches the app shell and the PDF library after the first load, so the app opens without a network connection.
