@@ -489,7 +489,8 @@
         let meta = 'Owner: ' + issue.owner + '   /   Raised: ' + RO.fmtDateTime(issue.createdAt);
         if (issue.resolvedAt) meta += '   /   Resolved: ' + RO.fmtDateTime(issue.resolvedAt);
         if (issue.dueDate) meta += '   /   Target: ' + RO.fmtDate(issue.dueDate) + (RO.Store.isIssueOverdue(issue) ? ' (overdue)' : '');
-        if (issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist]) meta += '   /   Source: ' + RO.CHECK_INDEX[issue.fromChecklist].item.code;
+        const source = issue.fromChecklist ? RO.Store.checkRef(project, issue.fromChecklist) : null;
+        if (source) meta += '   /   Source: ' + source.code;
         const metaLines = wrap(meta, textW, 7.9, 'normal');
         const descLines = issue.description ? wrap(issue.description, textW, 8.7, 'normal') : [];
         const resLines = issue.resolutionNote ? wrap('Resolution: ' + issue.resolutionNote, textW, 8.4, 'normal') : [];

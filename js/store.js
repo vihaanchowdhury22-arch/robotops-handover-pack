@@ -60,7 +60,7 @@
     return out;
   }
 
-  function normalizeIssue(src, seenIds) {
+  function normalizeIssue(src, seenIds, customIds) {
     if (!isPlainObject(src)) return null;
     const title = RO.asString(src.title, 160).trim();
     if (!title) return null;
@@ -69,7 +69,7 @@
     seenIds.add(id);
     const severity = RO.SEVERITY_MAP[src.severity] ? src.severity : 'major';
     const status = RO.STATUS_MAP[src.status] ? src.status : 'open';
-    const fromChecklist = typeof src.fromChecklist === 'string' && RO.CHECK_INDEX[src.fromChecklist] ? src.fromChecklist : null;
+    const fromChecklist = typeof src.fromChecklist === 'string' && (RO.CHECK_INDEX[src.fromChecklist] || (customIds && customIds.has(src.fromChecklist))) ? src.fromChecklist : null;
     const createdAt = isDateish(src.createdAt) ? src.createdAt : nowISO();
     const updatedAt = isDateish(src.updatedAt) ? src.updatedAt : createdAt;
     return {
@@ -259,7 +259,7 @@
     }
     if (Array.isArray(raw.issues)) {
       raw.issues.slice(0, 200).forEach(function (issue) {
-        const clean = normalizeIssue(issue, seen);
+        const clean = normalizeIssue(issue, seen, customSeen);
         if (clean) project.issues.push(clean);
       });
     }
@@ -291,7 +291,7 @@
 
   /* ---------- Fingerprint and statistics ---------- */
 
-  function computeFingerprint(project) {
+  function computeFingerprint(project, includeEmptyCustomChecks) {
     const data = {
       customer: project.customer,
       site: project.site,
@@ -314,6 +314,8 @@
     (project.customChecks || []).slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (item) {
       data.customChecks.push([item.id, item.title, item.result || null, item.notes || '', item.photo ? RO.hashString(item.photo.data) : null]);
     });
+    // Leave the key out when there are none, so records signed before custom checks keep the same fingerprint.
+    if (!data.customChecks.length && !includeEmptyCustomChecks) delete data.customChecks;
     project.issues.slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (issue) {
       const entry = [
         issue.id, issue.title, issue.severity, issue.owner, issue.status, issue.description || '',
@@ -349,7 +351,11 @@
   }
 
   function isSignoffCurrent(project) {
-    return !!(project.signoff && project.signoff.fingerprint === computeFingerprint(project));
+    if (!project.signoff) return false;
+    const signed = project.signoff.fingerprint;
+    if (signed === computeFingerprint(project)) return true;
+    // Version 1.8.0 signed with an empty custom check list included.
+    return !(project.customChecks || []).length && signed === computeFingerprint(project, true);
   }
 
   function getStats(project) {
@@ -613,25 +619,38 @@
 
   /* ---------- Checklist operations ---------- */
 
-  function setCheckResult(project, itemId, result) {
-    if (!RO.CHECK_INDEX[itemId] || ['pass', 'fail', 'na', null].indexOf(result) === -1) return { event: null, issue: null };
-    const rec = project.checklist[itemId];
+  function checkRef(project, id) {
+    const standard = RO.CHECK_INDEX[id];
+    if (standard) return { code: standard.item.code, title: standard.item.title, rec: project.checklist[id], custom: false };
+    const list = project.customChecks || [];
+    const index = list.findIndex(function (entry) { return entry.id === id; });
+    if (index === -1) return null;
+    return { code: 'C' + (index + 1), title: list[index].title, rec: list[index], custom: true };
+  }
+
+  function linkedAutoIssue(project, id) {
+    return project.issues.find(function (issue) { return issue.fromChecklist === id && issue.auto; }) || null;
+  }
+
+  function applyCheckResult(project, itemId, result) {
+    const ref = checkRef(project, itemId);
+    const rec = ref.rec;
     const previous = rec.result;
-    rec.result = result;
-    rec.updatedAt = nowISO();
     const stamp = nowISO();
-    const linked = project.issues.find(function (issue) { return issue.fromChecklist === itemId && issue.auto; }) || null;
+    rec.result = result;
+    rec.updatedAt = stamp;
+    const linked = linkedAutoIssue(project, itemId);
     let event = null;
     let issue = linked;
     if (result === 'fail') {
       if (!linked) {
         issue = {
           id: RO.uid('iss'),
-          title: 'Failed check: ' + RO.CHECK_INDEX[itemId].item.title,
+          title: ('Failed check: ' + ref.title).slice(0, 160),
           severity: 'major',
           owner: 'Unassigned',
           status: 'open',
-          description: rec.notes || '',
+          description: (rec.notes || '').slice(0, 1500),
           photo: rec.photo ? { data: rec.photo.data, w: rec.photo.w, h: rec.photo.h } : null,
           fromChecklist: itemId,
           auto: true,
@@ -654,12 +673,17 @@
       linked.resolvedAt = stamp;
       linked.updatedAt = stamp;
       if (!linked.resolutionNote) {
-        linked.resolutionNote = 'Resolved automatically: checklist item ' + RO.CHECK_INDEX[itemId].item.code + ' changed to ' + (result ? RO.RESULTS[result].label : 'no result') + '.';
+        linked.resolutionNote = 'Resolved automatically: checklist item ' + ref.code + ' changed to ' + (result ? RO.RESULTS[result].label : 'no result') + '.';
       }
       event = 'resolved';
     }
     project.updatedAt = stamp;
     return { event: event, issue: issue };
+  }
+
+  function setCheckResult(project, itemId, result) {
+    if (!RO.CHECK_INDEX[itemId] || ['pass', 'fail', 'na', null].indexOf(result) === -1) return { event: null, issue: null };
+    return applyCheckResult(project, itemId, result);
   }
 
   function setCheckNotes(project, itemId, notes) {
@@ -700,29 +724,23 @@
     const list = ensureCustomChecks(project);
     const item = list.find(function (entry) { return entry.id === id; });
     if (!item) throw new Error('This check no longer exists. Reload the page.');
-    const d = data || {};
-    if (Object.prototype.hasOwnProperty.call(d, 'title')) {
-      const t = String(d.title || '').trim().slice(0, 200);
-      if (!t) throw new Error('Custom check title is required.');
-      item.title = t;
+    const title = String((data || {}).title || '').trim().slice(0, 200);
+    if (!title) throw new Error('Custom check title is required.');
+    const linked = linkedAutoIssue(project, id);
+    if (linked && linked.title === ('Failed check: ' + item.title).slice(0, 160)) {
+      linked.title = ('Failed check: ' + title).slice(0, 160);
+      linked.updatedAt = nowISO();
     }
-    if (Object.prototype.hasOwnProperty.call(d, 'result')) {
-      if (['pass', 'fail', 'na', null].indexOf(d.result) === -1) throw new Error('Invalid result.');
-      item.result = d.result;
-    }
-    if (Object.prototype.hasOwnProperty.call(d, 'notes')) {
-      item.notes = String(d.notes || '').slice(0, 3000);
-    }
-    if (Object.prototype.hasOwnProperty.call(d, 'photo')) {
-      item.photo = RO.cleanPhoto(d.photo);
-    }
+    item.title = title;
     item.updatedAt = nowISO();
     project.updatedAt = nowISO();
     return item;
   }
 
   function setCustomCheckResult(project, id, result) {
-    return updateCustomCheck(project, id, { result: result });
+    const exists = ensureCustomChecks(project).some(function (entry) { return entry.id === id; });
+    if (!exists || ['pass', 'fail', 'na', null].indexOf(result) === -1) return { event: null, issue: null };
+    return applyCheckResult(project, id, result);
   }
 
   function setCustomCheckNotes(project, id, notes) {
@@ -747,6 +765,12 @@
     const list = ensureCustomChecks(project);
     const index = list.findIndex(function (entry) { return entry.id === id; });
     if (index !== -1) {
+      project.issues.forEach(function (issue) {
+        if (issue.fromChecklist !== id) return;
+        issue.fromChecklist = null;
+        issue.auto = false;
+        issue.updatedAt = nowISO();
+      });
       list.splice(index, 1);
       project.updatedAt = nowISO();
     }
@@ -1253,6 +1277,7 @@
     normalizeImport: normalizeImport,
     normalizeBackup: normalizeBackup,
     putImportedProject: putImportedProject,
+    checkRef: checkRef,
     setCheckResult: setCheckResult,
     setCheckNotes: setCheckNotes,
     setCheckPhoto: setCheckPhoto,

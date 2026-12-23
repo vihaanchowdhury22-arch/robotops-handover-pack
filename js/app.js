@@ -307,7 +307,7 @@
   }
 
   function afterRender() {
-    appEl.querySelectorAll('textarea[data-notes-for]').forEach(autoGrow);
+    appEl.querySelectorAll('textarea[data-notes-for], textarea[data-custom-notes-for]').forEach(autoGrow);
 
     const nav = appEl.querySelector('.tabs-inner');
     const activeTab = appEl.querySelector('.tabs .tab.is-active');
@@ -624,6 +624,10 @@
     RO.CHECKLIST.forEach(function (group) {
       group.items.forEach(function (item) { if (checkMatches(item)) matchCount += 1; });
     });
+    const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
+    const customVisible = customChecks.filter(customCheckMatches);
+    const narrowed = filter !== 'all' || !!needle;
+    matchCount += customVisible.length;
     let filterNote;
     if (query) filterNote = matchCount + ' of ' + stats.total + ' checks match "' + query + '".';
     else if (filter === 'all') filterNote = 'Showing all ' + stats.total + ' checks.';
@@ -703,9 +707,7 @@
       );
     }).join('');
 
-    const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
-    const customVisible = customChecks.filter(customCheckMatches);
-    const customHtml = (
+    const customHtml = narrowed && !customVisible.length ? '' : (
       '<section class="custom-checks-section" id="group-custom" aria-labelledby="group-title-custom">' +
         '<header class="group-head">' +
           '<span class="group-index mono">C</span>' +
@@ -719,15 +721,14 @@
           '</div>' +
         '</header>' +
         (customChecks.length
-          ? '<div class="group-items">' + customVisible.map(function (item, index) { return renderCustomCheckItem(item, index); }).join('') + '</div>'
+          ? '<div class="group-items">' + customVisible.map(function (item) { return renderCustomCheckItem(item, customChecks.indexOf(item)); }).join('') + '</div>'
           : '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('clipboard', 28) + '</div><h3>No custom checks yet</h3><p>Add a site-specific check to track it here.</p><button type="button" class="btn btn-primary" data-action="add-custom-check">' + icon('plus', 18) + ' Add custom check</button></div>') +
-        (customChecks.length && !customVisible.length ? '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No custom checks match</h3><p>Try a different word.</p></div>' : '') +
       '</section>'
     );
 
     const defaultBlock = (groups
       ? '<div class="check-groups">' + groups + '</div>'
-      : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>');
+      : customVisible.length && narrowed ? '' : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>');
 
     return (
       panelHead('01 / FIELD CHECKS', 'Commissioning checklist', 'Record one result for every check. A failed check opens an issue automatically.', '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' View issues' + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
@@ -791,7 +792,7 @@
     }
     const code = 'C' + (index + 1);
     return (
-      '<article class="check-item custom-check-item" data-custom-id="' + item.id + '" data-result="' + (result || '') + '">' +
+      '<article class="check-item custom-check-item" data-check-id="' + item.id + '" data-custom-id="' + item.id + '" data-result="' + (result || '') + '">' +
         '<div class="ci-head"><span class="ci-code mono">' + code + '</span><h4>' + esc(item.title) + '</h4><div class="custom-check-actions"><button type="button" class="icon-btn" data-action="edit-custom-check" data-id="' + item.id + '" aria-label="Edit custom check title">' + icon('pencil', 16) + '</button><button type="button" class="icon-btn" data-action="delete-custom-check" data-id="' + item.id + '" aria-label="Delete custom check">' + icon('trash', 16) + '</button></div></div>' +
         '<div class="ci-row">' +
           '<div class="result-seg" role="group" aria-label="Result for custom check">' +
@@ -911,7 +912,7 @@
   function renderIssueCard(issue) {
     const isOpen = S.isOpenIssue(issue);
     const overdue = S.isIssueOverdue(issue);
-    const linked = issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist];
+    const linked = issue.fromChecklist && S.checkRef(getCurrentProject(), issue.fromChecklist);
     return (
       '<article class="issue-card sev-' + esc(issue.severity) + '" data-issue-id="' + esc(issue.id) + '">' +
         '<div class="issue-tags">' +
@@ -919,7 +920,7 @@
           issueSeverityPill(issue.severity) +
           issueStatusPill(issue.status) +
           (overdue ? '<span class="pill overdue-pill">Overdue</span>' : '') +
-          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.item.code + '</span>' : '') +
+          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.code + '</span>' : '') +
         '</div>' +
         '<h3 class="issue-title">' + esc(issue.title) + '</h3>' +
         '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + (issue.dueDate ? '<span class="dot-sep">/</span><span class="issue-due' + (overdue ? ' is-overdue' : '') + '">' + (overdue ? 'Overdue, target was ' : 'Target ') + esc(RO.fmtDate(issue.dueDate)) + '</span>' : '') + '</p>' +
@@ -1147,7 +1148,7 @@
         }).join('') + '</ul>'
       : '<p class="muted">No open issues were accepted at sign-off.</p>';
     return (
-      panelHead('04 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer has reviewed the record and accepted the open issues listed here.') +
+      panelHead('05 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer has reviewed the record and accepted the open issues listed here.') +
       '<div class="signed-card">' +
         '<div class="signed-head">' +
           '<span class="seal">' + icon('check', 24) + '</span>' +
@@ -1227,7 +1228,7 @@
 
     const heading = stale ? 'Sign again to update the pack' : 'Sign off this handover';
     return (
-      panelHead('04 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
+      panelHead('05 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
       '<form id="signoff-form" class="signoff-form" novalidate>' +
         notices +
         '<div class="signoff-card">' +
@@ -1459,7 +1460,7 @@
     }).join('');
 
     return (
-      panelHead('05 / EXPORT', 'Build the handover pack', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
+      panelHead('06 / EXPORT', 'Build the handover pack', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
       '<div class="export-grid">' +
         '<section class="export-card export-primary">' +
           '<div class="export-card-head">' +
@@ -1856,7 +1857,7 @@
 
   function openIssueModal(issue) {
     const editing = !!issue;
-    const linked = editing && issue.fromChecklist && RO.CHECK_INDEX[issue.fromChecklist];
+    const linked = editing && issue.fromChecklist && S.checkRef(getCurrentProject(), issue.fromChecklist);
     let modalPhoto = editing && issue.photo ? issue.photo : null;
     const severityOptions = RO.SEVERITIES.map(function (s) {
       return '<option value="' + s.id + '"' + ((issue ? issue.severity : 'major') === s.id ? ' selected' : '') + '>' + s.label + '</option>';
@@ -1872,7 +1873,7 @@
       '</div>' +
       '<form id="issue-form" class="modal-form" novalidate>' +
         '<div class="modal-body">' +
-          (linked ? '<div class="notice notice-info">' + icon('clipboard', 18) + '<div>Raised from check <strong>' + linked.item.code + '</strong>: ' + esc(linked.item.title) + '. Setting that check to Pass or N/A resolves this issue automatically.</div></div>' : '') +
+          (linked ? '<div class="notice notice-info">' + icon('clipboard', 18) + '<div>Raised from check <strong>' + linked.code + '</strong>: ' + esc(linked.item.title) + '. Setting that check to Pass or N/A resolves this issue automatically.</div></div>' : '') +
           '<div class="field"><label for="issue-title">Issue title <span class="req">*</span></label><input id="issue-title" name="title" type="text" maxlength="160" autocomplete="off" placeholder="What is wrong, and where?" value="' + esc(editing ? issue.title : '') + '"></div>' +
           '<div class="form-grid2">' +
             '<div class="field"><label for="issue-severity">Severity</label><select id="issue-severity" name="severity">' + severityOptions + '</select></div>' +
@@ -2465,7 +2466,7 @@
       const ok = await confirmDialog({
         kicker: 'DELETE CUSTOM CHECK',
         title: 'Delete this custom check?',
-        message: 'This removes "' + item.title + '" from this project. This cannot be undone.',
+        message: 'This removes "' + item.title + '" from this project. Any issue it opened stays in the issues log. This cannot be undone.',
         confirmLabel: 'Delete check',
         cancelLabel: 'Keep check'
       });
@@ -2478,10 +2479,13 @@
     'set-custom-result': function (target) {
       const project = getCurrentProject();
       if (!project) return;
-      S.setCustomCheckResult(project, target.dataset.id, target.dataset.result);
+      const outcome = S.setCustomCheckResult(project, target.dataset.id, target.dataset.result);
       const saved = commit();
       rerender();
-      if (!saved) toast('Change could not be saved. Browser storage is full.', 'error', 4600);
+      if (outcome.event === 'created') toast('Failed check opened a new issue in the issues log.', 'warn', 4200);
+      else if (outcome.event === 'reopened') toast('Failed check reopened the linked issue.', 'warn', 4200);
+      else if (outcome.event === 'resolved') toast('Linked issue marked resolved.', 'success', 3600);
+      else if (!saved) toast('Change could not be saved. Browser storage is full.', 'error', 4600);
     },
     'pick-custom-photo': function (target) {
       ui.photoTarget = { customId: target.dataset.id };
@@ -2593,9 +2597,10 @@
       const project = getCurrentProject();
       const issue = project && project.issues.find(function (item) { return item.id === target.dataset.id; });
       if (!issue) return;
-      const linkedRec = issue.auto && issue.fromChecklist ? project.checklist[issue.fromChecklist] : null;
+      const source = issue.auto && issue.fromChecklist ? S.checkRef(project, issue.fromChecklist) : null;
+      const linkedRec = source && source.rec;
       if (linkedRec && linkedRec.result === 'fail') {
-        messageDialog('This issue stays linked to a failed check', 'The issue comes from check ' + RO.CHECK_INDEX[issue.fromChecklist].item.code + '. Change that check to Pass or N/A first. That closes the issue, and you can delete it afterwards if you still need to.');
+        messageDialog('This issue stays linked to a failed check', 'The issue comes from check ' + source.code + '. Change that check to Pass or N/A first. That closes the issue, and you can delete it afterwards if you still need to.');
         return;
       }
       const ok = await confirmDialog({
