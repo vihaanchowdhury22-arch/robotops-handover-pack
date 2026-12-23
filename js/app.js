@@ -376,6 +376,12 @@
       return (ta ? ta.getTime() : 0) - (tb ? tb.getTime() : 0);
     });
     const cards = items.map(function (entry) { return renderProjectCard(entry.project, entry.stats); }).join('');
+    const totals = allItems.reduce(function (acc, entry) {
+      acc.open += entry.stats.open;
+      acc.overdue += entry.stats.overdue;
+      acc.signed += entry.stats.signed ? 1 : 0;
+      return acc;
+    }, { open: 0, overdue: 0, signed: 0 });
     return (
       '<section class="landing">' +
         renderHero() +
@@ -387,7 +393,13 @@
               : '') +
           '</div>' +
           (allItems.length
-            ? '<div class="project-search-row">' +
+            ? '<div class="project-summary" aria-label="Portfolio summary">' +
+                '<div class="ps-item"><span class="ps-num">' + allItems.length + '</span><span class="ps-label">' + (allItems.length === 1 ? 'Project' : 'Projects') + '</span></div>' +
+                '<div class="ps-item"><span class="ps-num">' + totals.open + '</span><span class="ps-label">Open issues</span></div>' +
+                '<div class="ps-item' + (totals.overdue ? ' ps-bad' : '') + '"><span class="ps-num">' + totals.overdue + '</span><span class="ps-label">Overdue</span></div>' +
+                '<div class="ps-item"><span class="ps-num">' + totals.signed + '</span><span class="ps-label">Signed</span></div>' +
+              '</div>' +
+              '<div class="project-search-row">' +
                 '<div class="project-search">' +
                   '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
                   '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
@@ -475,7 +487,7 @@
     return (
       '<article class="project-card" data-project-id="' + esc(project.id) + '">' +
         '<a class="project-link" href="#/p/' + esc(project.id) + '/checklist" aria-label="Open project for ' + esc(project.customer) + '">' +
-          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span>' + (S.needsBackup(project) ? '<span class="backup-pill">' + icon('clock', 13) + 'Backup due</span>' : '') + '</div>' +
+          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span>' + (stats.overdue ? '<span class="pill overdue-pill">' + stats.overdue + ' overdue</span>' : '') + (S.needsBackup(project) ? '<span class="backup-pill">' + icon('clock', 13) + 'Backup due</span>' : '') + '</div>' +
           '<h3 class="pc-title">' + esc(project.customer) + '</h3>' +
           '<p class="pc-site">' + esc(project.site) + '</p>' +
           '<div class="pc-robot"><span>' + esc(project.robotModel) + '</span><span class="mono">S/N ' + esc(project.serial) + '</span></div>' +
@@ -646,6 +658,12 @@
           (nextItem
             ? '<button type="button" class="next-check-btn" data-action="goto-next-check"><span class="next-check-label">' + icon('arrow-right', 15) + ' Next unchecked check</span><span class="next-check-ref mono">' + nextItem.code + '</span></button>'
             : '<span class="next-check-done">' + icon('check-circle', 16) + ' All checks have a result.</span>') +
+          (stats.unanswered > 0
+            ? '<div class="bulk-checks" role="group" aria-label="Set all remaining checks at once">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="pass">' + icon('check', 14) + ' Pass remaining (' + stats.unanswered + ')</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="na">' + icon('minus', 14) + ' N/A remaining (' + stats.unanswered + ')</button>' +
+              '</div>'
+            : '') +
         '</div>' +
         '<div class="check-search">' +
           '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
@@ -694,7 +712,10 @@
           '<div class="group-title"><p class="group-code mono">CUSTOM</p><h3 id="group-title-custom">Custom checks</h3></div>' +
           '<div class="group-progress">' +
             '<span class="group-count">' + customChecks.filter(function (c) { return c && c.result; }).length + ' / ' + customChecks.length + ' answered</span>' +
-            '<button type="button" class="btn btn-outline btn-sm" data-action="add-custom-check">' + icon('plus', 15) + ' Add custom check</button>' +
+            '<div class="custom-head-actions">' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="open-templates">' + icon('list', 15) + ' Templates</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="add-custom-check">' + icon('plus', 15) + ' Add custom check</button>' +
+            '</div>' +
           '</div>' +
         '</header>' +
         (customChecks.length
@@ -728,7 +749,8 @@
         '<div class="photo-holder">' +
           '<button type="button" class="photo-replace" data-action="pick-photo" data-item="' + item.id + '" aria-label="Replace photo for ' + item.code + '" title="Replace photo"><img src="' + esc(rec.photo.data) + '" alt=""></button>' +
           '<button type="button" class="photo-remove" data-action="remove-photo" data-item="' + item.id + '" aria-label="Remove photo for ' + item.code + '" title="Remove photo">' + icon('x', 13) + '</button>' +
-        '</div>'
+        '</div>' +
+        '<button type="button" class="icon-btn photo-view-btn" data-action="view-photo" data-photo-kind="check" data-photo-id="' + item.id + '" aria-label="View full photo for ' + item.code + '" title="View photo">' + icon('search', 16) + '</button>'
       );
     } else {
       photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-photo" data-item="' + item.id + '" aria-label="Add photo for ' + item.code + '">' + icon('camera', 17) + '<span>Photo</span></button>';
@@ -761,7 +783,8 @@
         '<div class="photo-holder">' +
           '<button type="button" class="photo-replace" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="Replace photo" title="Replace photo"><img src="' + esc(item.photo.data) + '" alt=""></button>' +
           '<button type="button" class="photo-remove" data-action="remove-custom-photo" data-id="' + item.id + '" aria-label="Remove photo" title="Remove photo">' + icon('x', 13) + '</button>' +
-        '</div>'
+        '</div>' +
+        '<button type="button" class="icon-btn photo-view-btn" data-action="view-photo" data-photo-kind="custom" data-photo-id="' + item.id + '" aria-label="View full photo" title="View photo">' + icon('search', 16) + '</button>'
       );
     } else {
       photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="Add photo">' + icon('camera', 17) + '<span>Photo</span></button>';
@@ -906,9 +929,9 @@
                 (issue.description ? '<p>' + esc(issue.description) + '</p>' : '') +
                 (issue.resolutionNote ? '<p class="issue-resolution"><strong>Resolution</strong> ' + esc(issue.resolutionNote) + '</p>' : '') +
               '</div>' +
-              (issue.photo ? '<div class="issue-photo"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></div>' : '') +
+              (issue.photo ? '<div class="issue-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="issue" data-photo-id="' + esc(issue.id) + '" aria-label="View full photo for ' + esc(RO.shortIssueRef(issue)) + '"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></button></div>' : '') +
             '</div>'
-          : (issue.photo ? '<div class="issue-photo issue-photo-alone"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></div>' : '')) +
+          : (issue.photo ? '<div class="issue-photo issue-photo-alone"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="issue" data-photo-id="' + esc(issue.id) + '" aria-label="View full photo for ' + esc(RO.shortIssueRef(issue)) + '"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></button></div>' : '')) +
         '<div class="issue-actions">' +
           (isOpen
             ? '<button type="button" class="btn btn-outline btn-sm" data-action="resolve-issue" data-id="' + esc(issue.id) + '">' + icon('check', 16) + ' Mark resolved</button>'
@@ -2050,6 +2073,98 @@
     });
   }
 
+  function openTemplatesModal() {
+    const project = getCurrentProject();
+    if (!project) return;
+    const templates = S.getTemplates();
+    const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
+    const listHtml = templates.length
+      ? '<ul class="template-list">' + templates.map(function (tpl) {
+          return '<li class="template-item">' +
+            '<div class="template-copy"><strong>' + esc(tpl.name) + '</strong><span>' + RO.fmtCount(tpl.checks.length, 'check', 'checks') + '</span></div>' +
+            '<div class="template-actions">' +
+              '<button type="button" class="btn btn-primary btn-sm" data-template-action="apply" data-id="' + esc(tpl.id) + '">Apply</button>' +
+              '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-template-action="delete" data-id="' + esc(tpl.id) + '">Delete</button>' +
+            '</div>' +
+          '</li>';
+        }).join('') + '</ul>'
+      : '<div class="template-empty"><p>No templates saved yet. Save this project\'s custom checks as a template to reuse them on other sites.</p></div>';
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">CUSTOM CHECK TEMPLATES</p><h2 id="modal-title">Checklist templates</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<p class="modal-intro">Templates hold a list of custom checks. Apply one to add its checks to this project. Checks already on the project are skipped.</p>' +
+        listHtml +
+        '<form id="template-form" class="template-form" novalidate>' +
+          '<div class="field"><label for="template-name">Save this project\'s custom checks as a template</label>' +
+            '<input id="template-name" name="name" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Cold storage site checks" value="' + esc(project.customer) + '">' +
+            '<p class="hint">' + (customChecks.length ? RO.fmtCount(customChecks.length, 'custom check', 'custom checks') + ' on this project will be saved.' : 'This project has no custom checks yet. Add a custom check first.') + '</p>' +
+          '</div>' +
+          '<div id="template-error" class="form-error" role="alert" hidden></div>' +
+          '<div class="template-form-actions"><button type="submit" class="btn btn-outline">' + icon('plus', 15) + ' Save as template</button></div>' +
+        '</form>' +
+      '</div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">Close</button></div>'
+    );
+    const modal = modalRoot.querySelector('.modal');
+    if (modal) {
+      modal.addEventListener('click', async function (event) {
+        const btn = event.target.closest('[data-template-action]');
+        if (!btn) return;
+        const current = getCurrentProject();
+        if (!current) return;
+        if (btn.dataset.templateAction === 'apply') {
+          let added = 0;
+          try { added = S.applyTemplate(current, btn.dataset.id); } catch (error) { toast(error.message || 'This template could not be applied.', 'error', 4200); return; }
+          const saved = commit();
+          closeModal();
+          rerender();
+          toast(added ? 'Template applied. ' + RO.fmtCount(added, 'check', 'checks') + ' added.' : 'Every check in this template is already on this project.', added ? 'success' : 'default', 3600);
+          if (!saved) toast('Changes could not be saved. Browser storage is full.', 'error', 4600);
+          return;
+        }
+        if (btn.dataset.templateAction === 'delete') {
+          const template = S.getTemplates().find(function (tpl) { return tpl.id === btn.dataset.id; });
+          if (!template) return;
+          const ok = await confirmDialog({
+            kicker: 'DELETE TEMPLATE',
+            title: 'Delete this template?',
+            message: 'This removes "' + template.name + '" from the template list. Custom checks already on projects are not changed.',
+            confirmLabel: 'Delete template',
+            cancelLabel: 'Keep template'
+          });
+          if (!ok) return;
+          S.deleteTemplate(template.id);
+          const saved = commit();
+          openTemplatesModal();
+          toast(saved ? 'Template deleted.' : 'Template removed in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+        }
+      });
+    }
+    const form = modalRoot.querySelector('#template-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#template-error');
+      clearFormError(errorEl);
+      const nameInput = form.elements.name;
+      const current = getCurrentProject();
+      if (!current) return;
+      const titles = (current.customChecks || []).map(function (c) { return c.title; });
+      try {
+        S.saveTemplate(nameInput.value, titles);
+      } catch (error) {
+        setFormError(errorEl, error.message, nameInput);
+        return;
+      }
+      const saved = commit();
+      closeModal();
+      openTemplatesModal();
+      toast(saved ? 'Template saved.' : 'Template saved in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+    });
+  }
+
   /* ================= Photos ================= */
 
   function readFileAsDataUrl(file) {
@@ -2380,6 +2495,66 @@
       if (!commit()) { toast('Could not save that change. Browser storage is full.', 'error', 4600); }
       rerender();
       toast('Photo removed.', 'default', 2600);
+    },
+    'open-templates': function () { openTemplatesModal(); },
+    'bulk-set': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      const result = target.dataset.result === 'na' ? 'na' : 'pass';
+      const changes = S.bulkSetRemaining(project, result);
+      const saved = commit();
+      rerender();
+      if (!changes.length) return;
+      const label = result === 'na' ? 'N/A' : 'Pass';
+      toast(saved ? RO.fmtCount(changes.length, 'remaining check', 'remaining checks') + ' marked ' + label + '.' : 'Checks marked in this tab, but browser storage failed.', saved ? 'success' : 'error', 7000, {
+        label: 'Undo',
+        onClick: function () {
+          const current = getCurrentProject();
+          if (!current) return;
+          const restored = S.undoBulkSetRemaining(current, changes);
+          commit();
+          rerender();
+          toast(RO.fmtCount(restored, 'check', 'checks') + ' restored.', 'default', 2800);
+        }
+      });
+    },
+    'view-photo': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      const kind = target.dataset.photoKind;
+      const id = target.dataset.photoId;
+      let photo = null;
+      let title = 'Photo';
+      let caption = '';
+      if (kind === 'check') {
+        const rec = project.checklist[id];
+        const meta = RO.CHECK_INDEX[id];
+        photo = rec && rec.photo;
+        title = 'Check photo';
+        caption = meta ? meta.item.code + ' - ' + meta.item.title : '';
+      } else if (kind === 'custom') {
+        const item = (project.customChecks || []).find(function (c) { return c.id === id; });
+        photo = item && item.photo;
+        title = 'Custom check photo';
+        caption = item ? item.title : '';
+      } else if (kind === 'issue') {
+        const issue = project.issues.find(function (i) { return i.id === id; });
+        photo = issue && issue.photo;
+        title = 'Issue photo';
+        caption = issue ? RO.shortIssueRef(issue) + ' - ' + issue.title : '';
+      }
+      if (!photo) return;
+      openModal(
+        '<div class="modal-head">' +
+          '<div><p class="eyebrow">EVIDENCE PHOTO</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
+          '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+        '</div>' +
+        '<div class="modal-body photo-modal-body">' +
+          (caption ? '<p class="photo-modal-caption">' + esc(caption) + '</p>' : '') +
+          '<img class="photo-modal-img" src="' + esc(photo.data) + '" alt="' + esc(caption || title) + '">' +
+        '</div>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal">Close</button></div>'
+      );
     },
     'edit-issue': function (target) {
       const project = getCurrentProject();

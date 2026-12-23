@@ -5,7 +5,7 @@
   const RO = window.RobotIQ;
   const KEY = RO.STORAGE_KEY;
 
-  let state = { schema: 1, projects: [] };
+  let state = { schema: 1, projects: [], templates: [] };
   let meta = { storageAvailable: true, lastError: null, warning: '', lastSavedAt: null };
 
   function nowISO() { return new Date().toISOString(); }
@@ -178,6 +178,25 @@
       signoff.fingerprint = computeFingerprint(project);
     }
     return signoff;
+  }
+
+  function normalizeTemplate(src, seenIds) {
+    if (!isPlainObject(src)) return null;
+    const name = RO.asString(src.name, 120).trim();
+    if (!name) return null;
+    let id = typeof src.id === 'string' && /^[a-z0-9_]{4,40}$/i.test(src.id) ? src.id : RO.uid('tpl');
+    const seen = seenIds || new Set();
+    if (seen.has(id)) id = RO.uid('tpl');
+    seen.add(id);
+    const checks = [];
+    if (Array.isArray(src.checks)) {
+      src.checks.slice(0, 200).forEach(function (entry) {
+        const title = typeof entry === 'string' ? entry.trim().slice(0, 200) : (isPlainObject(entry) ? RO.asString(entry.title, 200).trim() : '');
+        if (title && checks.indexOf(title) === -1) checks.push(title);
+      });
+    }
+    if (!checks.length) return null;
+    return { id: id, name: name, checks: checks, createdAt: isDateish(src.createdAt) ? src.createdAt : nowISO() };
   }
 
   function normalizeCustomCheck(src, seenIds) {
@@ -415,7 +434,7 @@
   }
 
   function load() {
-    state = { schema: 1, projects: [] };
+    state = { schema: 1, projects: [], templates: [] };
     meta = { storageAvailable: true, lastError: null, warning: '', lastSavedAt: null };
     let raw = null;
     try {
@@ -436,6 +455,13 @@
               meta.warning = 'One saved project could not be read and was skipped.';
             }
           });
+          if (Array.isArray(parsed.templates)) {
+            const seenTemplates = new Set();
+            parsed.templates.slice(0, 100).forEach(function (entry) {
+              const clean = normalizeTemplate(entry, seenTemplates);
+              if (clean) state.templates.push(clean);
+            });
+          }
         }
       } catch (error) {
         try {
@@ -724,6 +750,109 @@
       list.splice(index, 1);
       project.updatedAt = nowISO();
     }
+  }
+
+  /* ---------- Template operations ---------- */
+
+  function getTemplates() {
+    if (!Array.isArray(state.templates)) state.templates = [];
+    return state.templates;
+  }
+
+  function saveTemplate(name, checks, existingId) {
+    const cleanName = String(name || '').trim().slice(0, 120);
+    if (!cleanName) throw new Error('Enter a template name.');
+    const titles = [];
+    (Array.isArray(checks) ? checks : []).forEach(function (entry) {
+      const title = typeof entry === 'string' ? entry.trim().slice(0, 200) : (entry && typeof entry.title === 'string' ? entry.title.trim().slice(0, 200) : '');
+      if (title && titles.indexOf(title) === -1) titles.push(title);
+    });
+    if (!titles.length) throw new Error('This project has no custom checks to save. Add a custom check first.');
+    const list = getTemplates();
+    if (existingId) {
+      const existing = list.find(function (tpl) { return tpl.id === existingId; });
+      if (!existing) throw new Error('This template no longer exists.');
+      existing.name = cleanName;
+      existing.checks = titles;
+      return existing;
+    }
+    if (list.length >= 100) throw new Error('You have reached the maximum number of templates.');
+    const template = { id: RO.uid('tpl'), name: cleanName, checks: titles, createdAt: nowISO() };
+    list.unshift(template);
+    return template;
+  }
+
+  function deleteTemplate(id) {
+    const list = getTemplates();
+    const index = list.findIndex(function (tpl) { return tpl.id === id; });
+    if (index !== -1) list.splice(index, 1);
+  }
+
+  function applyTemplate(project, templateId) {
+    const template = getTemplates().find(function (tpl) { return tpl.id === templateId; });
+    if (!template) throw new Error('This template no longer exists.');
+    const list = ensureCustomChecks(project);
+    const existing = new Set(list.map(function (item) { return String(item.title || '').trim().toLowerCase(); }));
+    let added = 0;
+    template.checks.forEach(function (title) {
+      const key = String(title || '').trim().toLowerCase();
+      if (!key || existing.has(key) || list.length >= 200) return;
+      list.push({ id: RO.uid('chk'), title: title.slice(0, 200), result: null, notes: '', photo: null, updatedAt: nowISO() });
+      existing.add(key);
+      added += 1;
+    });
+    if (added) project.updatedAt = nowISO();
+    return added;
+  }
+
+  /* ---------- Bulk checklist operations ---------- */
+
+  function bulkSetRemaining(project, result) {
+    if (result !== 'pass' && result !== 'na') throw new Error('Choose Pass or N/A.');
+    const changes = [];
+    RO.CHECKLIST.forEach(function (group) {
+      group.items.forEach(function (item) {
+        const rec = project.checklist[item.id];
+        if (rec && !rec.result) {
+          setCheckResult(project, item.id, result);
+          changes.push({ kind: 'check', id: item.id, previous: null, result: result });
+        }
+      });
+    });
+    ensureCustomChecks(project).forEach(function (item) {
+      if (item && !item.result) {
+        item.result = result;
+        item.updatedAt = nowISO();
+        changes.push({ kind: 'custom', id: item.id, previous: null, result: result });
+      }
+    });
+    if (changes.length) project.updatedAt = nowISO();
+    return changes;
+  }
+
+  function undoBulkSetRemaining(project, changes) {
+    if (!Array.isArray(changes)) return 0;
+    let restored = 0;
+    changes.slice().reverse().forEach(function (change) {
+      if (!change) return;
+      if (change.kind === 'check') {
+        const rec = project.checklist[change.id];
+        if (rec && rec.result === change.result) {
+          rec.result = change.previous === undefined ? null : change.previous;
+          rec.updatedAt = nowISO();
+          restored += 1;
+        }
+      } else if (change.kind === 'custom') {
+        const item = ensureCustomChecks(project).find(function (entry) { return entry.id === change.id; });
+        if (item && item.result === change.result) {
+          item.result = change.previous === undefined ? null : change.previous;
+          item.updatedAt = nowISO();
+          restored += 1;
+        }
+      }
+    });
+    if (restored) project.updatedAt = nowISO();
+    return restored;
   }
 
   /* ---------- Issue operations ---------- */
@@ -1133,6 +1262,12 @@
     setCustomCheckNotes: setCustomCheckNotes,
     setCustomCheckPhoto: setCustomCheckPhoto,
     deleteCustomCheck: deleteCustomCheck,
+    getTemplates: getTemplates,
+    saveTemplate: saveTemplate,
+    deleteTemplate: deleteTemplate,
+    applyTemplate: applyTemplate,
+    bulkSetRemaining: bulkSetRemaining,
+    undoBulkSetRemaining: undoBulkSetRemaining,
     addIssue: addIssue,
     updateIssue: updateIssue,
     setIssueStatus: setIssueStatus,
