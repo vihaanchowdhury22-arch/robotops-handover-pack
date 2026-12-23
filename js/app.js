@@ -1750,6 +1750,7 @@
       if (!replace) return;
     }
     list.forEach(function (project) { S.putImportedProject(project); });
+    S.importTemplates(parsed.templates);
     const saved = commit();
     ui.signoffDraft = null;
     ui.issueFilter = 'all';

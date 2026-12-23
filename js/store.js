@@ -561,8 +561,23 @@
       version: 1,
       appVersion: RO.VERSION,
       exportedAt: nowISO(),
-      projects: state.projects.map(function (project) { return JSON.parse(JSON.stringify(project)); })
+      projects: state.projects.map(function (project) { return JSON.parse(JSON.stringify(project)); }),
+      templates: JSON.parse(JSON.stringify(getTemplates()))
     };
+  }
+
+  // Adds templates from a backup without replacing ones already on this device.
+  function importTemplates(entries) {
+    if (!Array.isArray(entries)) return 0;
+    const list = getTemplates();
+    const ids = new Set(list.map(function (tpl) { return tpl.id; }));
+    let added = 0;
+    entries.slice(0, 100).forEach(function (entry) {
+      if (list.length >= 100 || !isPlainObject(entry) || ids.has(entry.id)) return;
+      const clean = normalizeTemplate(entry, ids);
+      if (clean) { list.push(clean); added += 1; }
+    });
+    return added;
   }
 
   function markBackedUp(project) {
@@ -1276,6 +1291,7 @@
     markBackedUp: markBackedUp,
     normalizeImport: normalizeImport,
     normalizeBackup: normalizeBackup,
+    importTemplates: importTemplates,
     putImportedProject: putImportedProject,
     checkRef: checkRef,
     setCheckResult: setCheckResult,
