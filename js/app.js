@@ -17,9 +17,12 @@
   const netStateEl = document.getElementById('net-state');
   const photoInput = document.getElementById('photo-input');
   const importInput = document.getElementById('import-input');
+  const verifyInput = document.getElementById('verify-input');
 
   const TABS = [
     { id: 'checklist', label: 'Checklist', icon: 'clipboard' },
+    { id: 'runs', label: 'Run tests', icon: 'play' },
+    { id: 'results', label: 'Results', icon: 'check-circle' },
     { id: 'issues', label: 'Issues', icon: 'alert' },
     { id: 'settings', label: 'Settings', icon: 'sliders' },
     { id: 'activity', label: 'Activity', icon: 'clock' },
@@ -41,12 +44,14 @@
     focusProjectSearch: false,
     photoTarget: null,
     signoffDraft: null,
+    runDraft: null,
     activeModal: null,
     lastFocus: null,
     pdfBusy: false
   };
 
   let saveTimer = null;
+  let runTimerHandle = null;
 
   /* ================= Saving ================= */
 
@@ -245,7 +250,7 @@
   function parseRoute() {
     const hash = location.hash || '#/projects';
     if (hash === '#/projects' || hash === '#/' || hash === '#') return { view: 'projects', projectId: null, tab: null };
-    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|issues|settings|activity|signoff|export))?\/?$/i);
+    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|runs|results|issues|settings|activity|signoff|export))?\/?$/i);
     if (match) {
       const project = S.getProject(match[1]);
       if (project) {
@@ -262,6 +267,11 @@
 
   function paint(route, scrollY) {
     const previous = ui.route;
+    const stayingOnRuns = route.view === 'workspace' && route.tab === 'runs' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'runs';
+    if (!stayingOnRuns) {
+      stopRunTimer();
+      ui.runDraft = null;
+    }
     if (!(route.view === 'workspace' && route.tab === 'signoff' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'signoff')) {
       ui.signoffDraft = null;
     }
@@ -318,6 +328,16 @@
     }
 
     if (document.getElementById('signoff-form')) initSignaturePad();
+
+    if (document.getElementById('run-timer-value') && ui.runDraft) {
+      if (ui.runDraft.running && !runTimerHandle) {
+        runTimerHandle = setInterval(function () {
+          const el = document.getElementById('run-timer-value');
+          if (el && ui.runDraft) el.textContent = fmtStopwatch(currentRunElapsedMs());
+        }, 100);
+      }
+      syncRunFormDom();
+    }
 
     if (ui.focusSearch) {
       ui.focusSearch = false;
@@ -559,7 +579,9 @@
     );
 
     let panel = '';
-    if (tab === 'issues') panel = renderIssuesPanel(project, stats);
+    if (tab === 'runs') panel = renderRunsPanel(project, stats);
+    else if (tab === 'results') panel = renderResultsPanel(project, stats);
+    else if (tab === 'issues') panel = renderIssuesPanel(project, stats);
     else if (tab === 'settings') panel = renderSettingsPanel(project, stats);
     else if (tab === 'activity') panel = renderActivityPanel(project, stats);
     else if (tab === 'signoff') panel = renderSignoffPanel(project, stats);
@@ -738,6 +760,11 @@
     );
   }
 
+  function standardTags(item) {
+    const list = Array.isArray(item.standards) ? item.standards : [];
+    return list.map(function (std) { return '<span class="std-tag">' + esc(std) + '</span>'; }).join('');
+  }
+
   function renderCheckItem(item, rec) {
     const result = rec.result;
     function seg(value, label, iconName, cls) {
@@ -758,7 +785,7 @@
     }
     return (
       '<article class="check-item" data-check-id="' + item.id + '" data-result="' + (result || '') + '">' +
-        '<div class="ci-head"><span class="ci-code mono">' + item.code + '</span><h4>' + esc(item.title) + '</h4></div>' +
+        '<div class="ci-head"><span class="ci-code mono">' + item.code + '</span>' + standardTags(item) + '<h4>' + esc(item.title) + '</h4></div>' +
         '<div class="ci-row">' +
           '<div class="result-seg" role="group" aria-label="Result for ' + item.code + '">' +
             seg('pass', 'Pass', 'check', 'seg-pass') +
@@ -804,6 +831,337 @@
         '</div>' +
         '<textarea class="notes-input" data-custom-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for custom check">' + esc(item.notes) + '</textarea>' +
       '</article>'
+    );
+  }
+
+  /* ================= Run tests ================= */
+
+  function isProjectLocked(project) {
+    return !!(project && project.signoff);
+  }
+
+  function stopRunTimer() {
+    if (runTimerHandle) {
+      clearInterval(runTimerHandle);
+      runTimerHandle = null;
+    }
+  }
+
+  function fmtSeconds(value, digits) {
+    const n = Number(value);
+    if (!isFinite(n)) return '-';
+    return n.toFixed(digits === undefined ? 1 : digits);
+  }
+
+  function fmtStopwatch(ms) {
+    const total = Math.max(0, ms) / 1000;
+    const m = Math.floor(total / 60);
+    const s = total - m * 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+  }
+
+  function targetSecondsFor(project) {
+    return project && project.targets && project.targets.cycleTime !== null && project.targets.cycleTime !== undefined ? project.targets.cycleTime : null;
+  }
+
+  function resetRunDraft(project) {
+    stopRunTimer();
+    ui.runDraft = {
+      projectId: project ? project.id : null,
+      editingId: null,
+      mission: '',
+      running: false,
+      startedPerf: 0,
+      startedAt: null,
+      elapsedMs: 0,
+      interventions: 0,
+      note: '',
+      photo: null,
+      actual: '',
+      result: 'pass',
+      resultTouched: false,
+      targetSeconds: targetSecondsFor(project)
+    };
+    return ui.runDraft;
+  }
+
+  function ensureRunDraft(project) {
+    if (!ui.runDraft || ui.runDraft.projectId !== project.id) resetRunDraft(project);
+    return ui.runDraft;
+  }
+
+  function currentRunElapsedMs() {
+    const draft = ui.runDraft;
+    if (!draft) return 0;
+    if (draft.running) return draft.elapsedMs + (performance.now() - draft.startedPerf);
+    return draft.elapsedMs;
+  }
+
+  function runCompareHint(draft) {
+    const actual = parseFloat(draft.actual);
+    if (!isFinite(actual) || actual <= 0) return 'Start the timer, or type the time in seconds.';
+    if (draft.targetSeconds === null || draft.targetSeconds === undefined) return 'No target cycle time set. Set it in Acceptance targets.';
+    if (actual <= draft.targetSeconds) return 'Within target: ' + fmtSeconds(actual, 1) + ' s against ' + fmtSeconds(draft.targetSeconds, 1) + ' s.';
+    return 'Over target: ' + fmtSeconds(actual, 1) + ' s against ' + fmtSeconds(draft.targetSeconds, 1) + ' s.';
+  }
+
+  function runPhotoMarkup(photo) {
+    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-run-photo">' + icon('camera', 18) + ' Add photo</button>';
+    return (
+      '<div class="modal-photo">' +
+        '<img src="' + esc(photo.data) + '" alt="Test run photo preview">' +
+        '<div class="modal-photo-actions">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-run-photo">Replace photo</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-run-photo">Remove</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function paintRunPhotoField() {
+    const el = document.getElementById('run-photo-field');
+    if (el && ui.runDraft) el.innerHTML = runPhotoMarkup(ui.runDraft.photo);
+  }
+
+  function syncRunFormDom() {
+    const draft = ui.runDraft;
+    if (!draft) return;
+    const timerEl = document.getElementById('run-timer-value');
+    if (timerEl) timerEl.textContent = fmtStopwatch(currentRunElapsedMs());
+    const toggle = document.getElementById('run-timer-toggle');
+    if (toggle) {
+      toggle.dataset.running = draft.running ? '1' : '0';
+      toggle.setAttribute('aria-pressed', draft.running ? 'true' : 'false');
+      toggle.innerHTML = draft.running ? icon('stop', 24) + ' Stop timer' : icon('play', 24) + ' Start timer';
+    }
+    const actualInput = document.getElementById('run-actual');
+    if (actualInput && document.activeElement !== actualInput) actualInput.value = draft.actual;
+    const countEl = document.getElementById('run-interventions');
+    if (countEl) countEl.textContent = String(draft.interventions);
+    const hint = document.getElementById('run-target-hint');
+    if (hint) hint.textContent = runCompareHint(draft);
+    const resultWrap = document.getElementById('run-result-seg');
+    if (resultWrap) {
+      Array.prototype.forEach.call(resultWrap.querySelectorAll('[data-run-result]'), function (btn) {
+        const active = btn.dataset.runResult === draft.result;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+  }
+
+  function finalizeTimerValue() {
+    const draft = ui.runDraft;
+    if (!draft) return;
+    const seconds = Math.round((draft.elapsedMs / 1000) * 10) / 10;
+    if (seconds > 0) {
+      draft.actual = String(seconds);
+      if (!draft.resultTouched && draft.targetSeconds !== null) draft.result = seconds > draft.targetSeconds ? 'fail' : 'pass';
+    }
+    syncRunFormDom();
+  }
+
+  function targetRows(targets) {
+    const rows = [
+      { key: 'cycleTime', label: 'Target cycle time', value: targets.cycleTime, text: targets.cycleTime === null ? 'Not set' : fmtSeconds(targets.cycleTime, 1) + ' s per mission', hint: 'Mean and median actual time must be at or below this.' },
+      { key: 'minSuccessRate', label: 'Minimum success rate', value: targets.minSuccessRate, text: targets.minSuccessRate === null ? 'Not set' : fmtSeconds(targets.minSuccessRate, 1) + '%', hint: 'Share of runs that must pass.' },
+      { key: 'maxInterventionsPerHour', label: 'Maximum interventions', value: targets.maxInterventionsPerHour, text: targets.maxInterventionsPerHour === null ? 'Not set' : fmtSeconds(targets.maxInterventionsPerHour, 1) + ' per hour', hint: 'Human interventions divided by total run time.' },
+      { key: 'minRuns', label: 'Minimum runs', value: targets.minRuns, text: targets.minRuns === null ? 'Not set' : String(targets.minRuns) + (targets.minRuns === 1 ? ' run' : ' runs'), hint: 'Number of mission runs to record before acceptance.' }
+    ];
+    return rows;
+  }
+
+  function renderRunsPanel(project, stats) {
+    const targets = project.targets || {};
+    const missing = [];
+    if (targets.cycleTime === null || targets.cycleTime === undefined) missing.push('target cycle time');
+    if (targets.minSuccessRate === null || targets.minSuccessRate === undefined) missing.push('minimum success rate');
+    if (targets.maxInterventionsPerHour === null || targets.maxInterventionsPerHour === undefined) missing.push('maximum interventions per hour');
+    if (targets.minRuns === null || targets.minRuns === undefined) missing.push('minimum runs');
+    const locked = isProjectLocked(project);
+    const runs = Array.isArray(project.runs) ? project.runs : [];
+    const draft = ensureRunDraft(project);
+
+    const targetCards = targetRows(targets).map(function (row) {
+      const isEmpty = row.value === null || row.value === undefined;
+      return (
+        '<div class="target-item' + (isEmpty ? ' is-missing' : '') + '">' +
+          '<span class="target-label">' + esc(row.label) + '</span>' +
+          '<span class="target-value">' + esc(row.text) + '</span>' +
+        '</div>'
+      );
+    }).join('');
+
+    let notices = '';
+    if (missing.length) {
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Acceptance targets are missing.</strong> Set: ' + esc(missing.join(', ')) + '. Results stay NOT READY until every target is set.</div></div>';
+    }
+    if (locked && stats.signoffState === 'current') {
+      notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> The record is frozen. Test runs and targets cannot be edited. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
+    }
+
+    let timerBlock;
+    if (locked) {
+      timerBlock = '';
+    } else {
+      const resultBtn = function (value, label, iconName, cls) {
+        const active = draft.result === value;
+        return '<button type="button" class="seg-btn ' + cls + (active ? ' is-active' : '') + '" data-action="run-set-result" data-run-result="' + value + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + icon(iconName, 18) + '<span>' + label + '</span></button>';
+      };
+      timerBlock = (
+        '<form id="run-form" class="run-form" novalidate>' +
+          '<div class="run-card">' +
+            '<div class="field"><label for="run-mission">Mission name <span class="req">*</span></label>' +
+              '<input id="run-mission" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Aisle A pickup to Despatch 1" value="' + esc(draft.mission) + '">' +
+            '</div>' +
+            '<div class="run-timer" role="timer" aria-label="Elapsed time">' +
+              '<span class="run-timer-label">ELAPSED TIME</span>' +
+              '<span id="run-timer-value" class="run-timer-value mono">' + fmtStopwatch(currentRunElapsedMs()) + '</span>' +
+            '</div>' +
+            '<div class="run-timer-actions">' +
+              '<button type="button" id="run-timer-toggle" class="btn btn-primary run-timer-btn" data-action="run-timer-toggle" data-running="' + (draft.running ? '1' : '0') + '" aria-pressed="' + (draft.running ? 'true' : 'false') + '">' + (draft.running ? icon('stop', 24) + ' Stop timer' : icon('play', 24) + ' Start timer') + '</button>' +
+              '<button type="button" class="btn btn-outline run-timer-reset" data-action="run-timer-reset">Reset</button>' +
+            '</div>' +
+            '<div class="run-grid">' +
+              '<div class="field"><label for="run-actual">Actual time (seconds) <span class="req">*</span></label>' +
+                '<input id="run-actual" type="number" inputmode="decimal" min="0" step="0.1" value="' + esc(draft.actual) + '" placeholder="e.g. 54.2">' +
+                '<p class="hint" id="run-target-hint">' + esc(runCompareHint(draft)) + '</p>' +
+              '</div>' +
+              '<div class="field">' +
+                '<span class="run-field-label" id="run-interventions-label">Human interventions</span>' +
+                '<div class="run-counter" role="group" aria-labelledby="run-interventions-label">' +
+                  '<button type="button" class="btn btn-outline run-count-btn" data-action="run-intervention" data-delta="-1" aria-label="Remove one intervention">' + icon('minus', 18) + '</button>' +
+                  '<span id="run-interventions" class="run-count-value mono">' + draft.interventions + '</span>' +
+                  '<button type="button" class="btn run-plus-btn" data-action="run-intervention" data-delta="1" aria-label="Add one human intervention">' + icon('plus', 20) + ' +1</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="run-result-row">' +
+              '<span class="run-field-label">Run result</span>' +
+              '<div class="result-seg run-result-seg" id="run-result-seg" role="group" aria-label="Run result">' +
+                resultBtn('pass', 'Pass', 'check', 'seg-pass') +
+                resultBtn('fail', 'Fail', 'x', 'seg-fail') +
+              '</div>' +
+            '</div>' +
+            '<div class="field"><label for="run-note">Note (optional)</label>' +
+              '<textarea id="run-note" rows="2" maxlength="2000" placeholder="e.g. Waited at Crossing B. Docked on first approach.">' + esc(draft.note) + '</textarea>' +
+            '</div>' +
+            '<div class="field"><span class="run-field-label">Photo (optional)</span><div id="run-photo-field" class="issue-photo-field">' + runPhotoMarkup(draft.photo) + '</div></div>' +
+            '<div id="run-error" class="form-error" role="alert" hidden></div>' +
+            '<div class="run-save-row">' +
+              (draft.editingId ? '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' Save run changes</button><button type="button" class="btn btn-outline btn-lg" data-action="cancel-edit-run">Cancel edit</button>' : '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' Save run</button>') +
+            '</div>' +
+          '</div>' +
+        '</form>'
+      );
+    }
+
+    const runsHtml = runs.length
+      ? '<ol class="run-list">' + runs.slice().reverse().map(function (run) {
+          const passed = run.result === 'pass';
+          const target = run.targetSeconds === null || run.targetSeconds === undefined ? null : run.targetSeconds;
+          return (
+            '<li class="run-item" data-run-id="' + esc(run.id) + '">' +
+              '<div class="run-item-top">' +
+                '<div class="run-item-title"><span class="pill ' + (passed ? 'run-pass-pill' : 'run-fail-pill') + '">' + (passed ? 'Pass' : 'Fail') + '</span><strong>' + esc(run.mission) + '</strong></div>' +
+                '<div class="run-item-actions">' +
+                  (!locked ? '<button type="button" class="icon-btn" data-action="edit-run" data-id="' + esc(run.id) + '" aria-label="Edit test run" title="Edit run">' + icon('pencil', 16) + '</button><button type="button" class="icon-btn" data-action="delete-run" data-id="' + esc(run.id) + '" aria-label="Delete test run" title="Delete run">' + icon('trash', 16) + '</button>' : '') +
+                '</div>' +
+              '</div>' +
+              '<p class="run-item-meta"><span class="mono">' + fmtSeconds(run.actualSeconds, 1) + ' s</span>' + (target === null ? '<span class="dot-sep">/</span>No target' : '<span class="dot-sep">/</span>Target ' + fmtSeconds(target, 1) + ' s') + '<span class="dot-sep">/</span>' + RO.fmtCount(run.interventions, 'intervention', 'interventions') + '<span class="dot-sep">/</span>Saved ' + esc(RO.fmtDateTime(run.savedAt)) + '</p>' +
+              (run.note ? '<p class="run-item-note">' + esc(run.note) + '</p>' : '') +
+              (run.photo ? '<div class="run-item-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="run" data-photo-id="' + esc(run.id) + '" aria-label="View full photo for this test run"><img src="' + esc(run.photo.data) + '" alt="Photo attached to test run"></button></div>' : '') +
+            '</li>'
+          );
+        }).join('') + '</ol>'
+      : '<div class="empty-panel run-empty"><div class="empty-icon">' + icon('play', 28) + '</div><h3>No test runs recorded yet</h3><p>Start the timer for each mission run, then save the run. Every run adds to the measured results.</p></div>';
+
+    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="open-targets">' + icon('sliders', 16) + ' Set targets</button>';
+
+    return (
+      panelHead('02 / MISSION TESTS', 'Run tests', 'Measure each mission run with the timer. Record the actual time, the run result and every human intervention.', action) +
+      '<div class="runs-stack">' +
+        notices +
+        '<section class="targets-card" aria-label="Acceptance targets">' +
+          '<div class="targets-head"><h3>Acceptance targets</h3>' + (locked ? '<span class="recorded-chip">' + icon('lock', 14) + ' Frozen</span>' : '<span class="recorded-chip">' + (missing.length ? missing.length + ' not set' : 'All set') + '</span>') + '</div>' +
+          '<div class="targets-grid">' + targetCards + '</div>' +
+        '</section>' +
+        '<section class="runs-recorded" aria-label="Recorded test runs">' +
+          '<div class="runs-recorded-head"><h3>Recorded runs <span class="count-badge">' + runs.length + '</span></h3><a class="ready-link" href="#/p/' + esc(project.id) + '/results">View results' + icon('arrow-right', 14) + '</a></div>' +
+          runsHtml +
+        '</section>' +
+        timerBlock +
+      '</div>'
+    );
+  }
+
+  /* ================= Results ================= */
+
+  function renderResultsPanel(project) {
+    const res = S.computeResults(project);
+    const outcome = res.overall;
+    let badge = 'NOT READY';
+    let badgeSub = 'Set the missing acceptance targets.';
+    if (outcome === 'pass') { badge = 'PASS'; badgeSub = 'Every acceptance target is met.'; }
+    else if (outcome === 'fail') { badge = 'FAIL'; badgeSub = 'One or more acceptance targets are not met.'; }
+    else if (!res.runCount) { badgeSub = 'No test runs recorded yet.'; }
+
+    const metric = function (label, value, sub) {
+      return '<div class="result-metric"><span class="rm-label">' + esc(label) + '</span><span class="rm-value">' + esc(value) + '</span>' + (sub ? '<span class="rm-sub">' + esc(sub) + '</span>' : '') + '</div>';
+    };
+    const target = res.targets.cycleTime;
+    const metrics = (
+      '<div class="result-stats">' +
+        metric('Runs', String(res.runCount), res.targets.minRuns === null ? 'Minimum not set' : 'Minimum ' + res.targets.minRuns) +
+        metric('Mean cycle time', res.mean === null ? '-' : fmtSeconds(res.mean, 2) + ' s', target === null ? 'Target not set' : 'Target ' + fmtSeconds(target, 1) + ' s') +
+        metric('Median cycle time', res.median === null ? '-' : fmtSeconds(res.median, 2) + ' s', target === null ? 'Target not set' : 'Target ' + fmtSeconds(target, 1) + ' s') +
+        metric('Success rate', res.successRate === null ? '-' : fmtSeconds(res.successRate, 1) + '%', res.targets.minSuccessRate === null ? 'Minimum not set' : 'Minimum ' + fmtSeconds(res.targets.minSuccessRate, 1) + '%') +
+        metric('Interventions per hour', res.interventionsPerHour === null ? '-' : fmtSeconds(res.interventionsPerHour, 2) + ' / h', res.targets.maxInterventionsPerHour === null ? 'Maximum not set' : 'Maximum ' + fmtSeconds(res.targets.maxInterventionsPerHour, 1) + ' / h') +
+        metric('Total run time', res.runCount ? fmtSeconds(res.totalSeconds, 1) + ' s' : '-', res.runCount ? RO.fmtCount(res.totalInterventions, 'intervention', 'interventions') + ' in total' : 'No runs yet') +
+      '</div>'
+    );
+
+    const checks = res.checks.map(function (check) {
+      const state = check.missing ? 'missing' : (check.pass === null ? 'pending' : (check.pass ? 'pass' : 'fail'));
+      const stateLabel = state === 'missing' ? 'Target missing' : (state === 'pending' ? 'Not ready' : (state === 'pass' ? 'PASS' : 'FAIL'));
+      return (
+        '<li class="result-check" data-check="' + check.key + '" data-state="' + state + '">' +
+          '<div class="rc-main"><strong>' + esc(check.label) + '</strong><span class="rc-target">' + esc(check.targetText) + '</span><span class="rc-actual">' + esc(check.actualText) + '</span></div>' +
+          '<span class="rc-pill">' + stateLabel + '</span>' +
+          (state === 'missing' ? '<p class="rc-error">' + esc(check.missingText) + ' <a href="#/p/' + esc(project.id) + '/runs">Set targets</a></p>' : '') +
+        '</li>'
+      );
+    }).join('');
+
+    let notices = '';
+    if (res.missing.length) {
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Acceptance targets are missing.</strong> ' + esc(res.missing.join(', ')) + '. <a href="#/p/' + esc(project.id) + '/runs">Set targets</a></div></div>';
+    }
+    if (!res.runCount) {
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div><strong>No test runs recorded yet.</strong> Run at least one mission test to measure the targets. <a href="#/p/' + esc(project.id) + '/runs">Go to Run tests</a></div></div>';
+    }
+
+    const runRows = res.runCount
+      ? '<div class="results-runs"><h3>Recorded runs</h3><div class="results-table-wrap"><table class="results-table">' +
+          '<thead><tr><th>Mission</th><th>Target s</th><th>Actual s</th><th>Result</th><th>Interventions</th></tr></thead><tbody>' +
+          project.runs.map(function (run) {
+            return '<tr><td>' + esc(run.mission) + '</td><td class="mono">' + (run.targetSeconds === null || run.targetSeconds === undefined ? '-' : fmtSeconds(run.targetSeconds, 1)) + '</td><td class="mono">' + fmtSeconds(run.actualSeconds, 1) + '</td><td><span class="pill ' + (run.result === 'pass' ? 'run-pass-pill' : 'run-fail-pill') + '">' + (run.result === 'pass' ? 'Pass' : 'Fail') + '</span></td><td class="mono">' + run.interventions + '</td></tr>';
+          }).join('') +
+          '</tbody></table></div></div>'
+      : '';
+
+    return (
+      panelHead('03 / MEASURED RESULTS', 'Acceptance results', 'Measured results against the acceptance targets set for this project.', '<a class="btn btn-outline btn-sm" href="#/p/' + esc(project.id) + '/runs">' + icon('play', 15) + ' Run tests</a>') +
+      '<div class="results-stack">' +
+        notices +
+        '<section class="result-banner" data-outcome="' + outcome + '">' +
+          '<div class="result-badge" data-outcome="' + outcome + '" role="status">' + badge + '</div>' +
+          '<div class="result-banner-copy"><p class="eyebrow">OVERALL ACCEPTANCE</p><h3>' + badgeSub + '</h3><p>' + (res.runCount ? RO.fmtCount(res.runCount, 'test run', 'test runs') + ' recorded. ' : '') + 'Targets apply to cycle time, success rate, interventions per hour and number of runs.</p></div>' +
+        '</section>' +
+        metrics +
+        '<section class="result-checks-card" aria-label="Acceptance target checks"><h3>Against each acceptance target</h3><ul class="result-checks">' + checks + '</ul></section>' +
+        runRows +
+      '</div>'
     );
   }
 
@@ -1169,6 +1527,10 @@
             '<div><dt>Recorded</dt><dd>' + esc(RO.fmtDateTime(signoff.signedAt)) + '</dd></div>' +
           '</dl>' +
         '</div>' +
+        '<div class="signed-proof">' +
+          '<div class="proof-row"><p class="mini-label">RECORD ID</p><p class="record-id mono">' + esc(signoff.recordId || 'Not assigned') + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">SHA-256 RECORD HASH</p><p class="record-hash mono">' + esc(signoff.sha256 || 'Not recorded. Sign again to create a hash.') + '</p></div>' +
+        '</div>' +
         '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
         (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">CUSTOMER NOTE</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
         renderSignoffHistory(project) +
@@ -1378,7 +1740,8 @@
     const saved = commit();
     ui.signoffDraft = null;
     rerender();
-    toast(saved ? 'Sign-off recorded. The pack is ready to export.' : 'Sign-off recorded in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+    const record = project.signoff ? ' Record ' + project.signoff.recordId + ' is frozen and hashed.' : '';
+    toast(saved ? 'Sign-off recorded.' + record + ' The pack is ready to export.' : 'Sign-off recorded in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
   }
 
   /* ================= Export ================= */
@@ -1483,6 +1846,7 @@
             '<button type="button" class="btn btn-outline" data-action="export-csv">' + icon('download', 18) + ' Export checklist CSV</button>' +
             '<button type="button" class="btn btn-outline" data-action="copy-summary">' + icon('clipboard', 18) + ' Copy summary text</button>' +
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
+            '<button type="button" class="btn btn-outline" data-action="verify-file">' + icon('shield', 18) + ' Verify backup file</button>' +
           '</div>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
         '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
@@ -1597,6 +1961,26 @@
         lines.push(['C' + (index + 1), item.title, result, item.notes || ''].map(csvCell).join(','));
       });
     }
+    const res = S.computeResults(project);
+    lines.push('');
+    lines.push('Acceptance targets and measured results');
+    lines.push(['Item', 'Value'].map(csvCell).join(','));
+    lines.push(['Target cycle time (s)', project.targets && project.targets.cycleTime !== null ? project.targets.cycleTime : 'Not set'].map(csvCell).join(','));
+    lines.push(['Minimum success rate (%)', project.targets && project.targets.minSuccessRate !== null ? project.targets.minSuccessRate : 'Not set'].map(csvCell).join(','));
+    lines.push(['Maximum interventions per hour', project.targets && project.targets.maxInterventionsPerHour !== null ? project.targets.maxInterventionsPerHour : 'Not set'].map(csvCell).join(','));
+    lines.push(['Minimum runs', project.targets && project.targets.minRuns !== null ? project.targets.minRuns : 'Not set'].map(csvCell).join(','));
+    lines.push(['Runs recorded', res.runCount].map(csvCell).join(','));
+    lines.push(['Mean cycle time (s)', res.mean === null ? '' : res.mean].map(csvCell).join(','));
+    lines.push(['Median cycle time (s)', res.median === null ? '' : res.median].map(csvCell).join(','));
+    lines.push(['Success rate (%)', res.successRate === null ? '' : res.successRate].map(csvCell).join(','));
+    lines.push(['Interventions per hour', res.interventionsPerHour === null ? '' : res.interventionsPerHour].map(csvCell).join(','));
+    lines.push(['Overall result', res.overall === 'pass' ? 'PASS' : (res.overall === 'fail' ? 'FAIL' : 'NOT READY')].map(csvCell).join(','));
+    lines.push('');
+    lines.push('Test runs');
+    lines.push(['Run', 'Mission', 'Target seconds', 'Actual seconds', 'Result', 'Interventions', 'Note', 'Saved at'].map(csvCell).join(','));
+    (project.runs || []).forEach(function (run, index) {
+      lines.push(['R' + (index + 1), run.mission, run.targetSeconds === null ? '' : run.targetSeconds, run.actualSeconds, run.result === 'pass' ? 'Pass' : 'Fail', run.interventions, run.note || '', run.savedAt || ''].map(csvCell).join(','));
+    });
     lines.push('');
     lines.push('Issues');
     lines.push(['Ref', 'Severity', 'Status', 'Owner', 'Title', 'Description', 'Resolution note', 'Target date', 'Overdue'].map(csvCell).join(','));
@@ -1632,8 +2016,15 @@
         lines.push('  - ' + RO.shortIssueRef(issue) + ' [' + RO.SEVERITY_MAP[issue.severity].label + '] ' + issue.title + ' (owner: ' + issue.owner + (issue.dueDate ? ', target ' + RO.fmtDate(issue.dueDate) + (S.isIssueOverdue(issue) ? ', OVERDUE' : '') : '') + ')');
       });
     }
+    const results = S.computeResults(project);
+    lines.push('Test runs: ' + results.runCount + ' recorded' + (results.mean === null ? '' : ', mean ' + results.mean + ' s, median ' + results.median + ' s') + (results.successRate === null ? '' : ', success rate ' + results.successRate + '%') + (results.interventionsPerHour === null ? '' : ', ' + results.interventionsPerHour + ' interventions per hour'));
+    lines.push('Acceptance result: ' + (results.overall === 'pass' ? 'PASS' : (results.overall === 'fail' ? 'FAIL' : 'NOT READY')));
     lines.push('Settings recorded: ' + stats.settingsRecorded + ' of ' + RO.SETTINGS.length);
-    if (stats.signoffState === 'current') lines.push('Sign-off: signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date));
+    if (stats.signoffState === 'current') {
+      lines.push('Sign-off: signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date));
+      if (project.signoff.recordId) lines.push('Record ID: ' + project.signoff.recordId);
+      if (project.signoff.sha256) lines.push('SHA-256: ' + project.signoff.sha256);
+    }
     else if (stats.signoffState === 'stale') lines.push('Sign-off: signature out of date. Sign again.');
     else lines.push('Sign-off: not signed.');
     return lines.join('\n');
@@ -1768,6 +2159,65 @@
     }
   }
 
+  async function handleVerifyFile(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error('That backup file is larger than 20 MB.');
+      parsed = JSON.parse(await file.text());
+    } catch (error) {
+      messageDialog('Verify failed', error instanceof SyntaxError ? 'This file is not valid JSON.' : (error.message || 'The file could not be read.'));
+      return;
+    }
+    let list;
+    try {
+      list = S.normalizeBackup(parsed);
+    } catch (error) {
+      messageDialog('Verify failed', error.message || 'This file is not a RobotIQ project backup.');
+      return;
+    }
+    const results = list.map(function (project) { return { project: project, result: S.verifyProjectHash(project), computed: S.computeResults(project) }; });
+    const rows = results.map(function (entry) {
+      const r = entry.result;
+      const project = entry.project;
+      let state = 'none';
+      let label = 'NO HASH';
+      let detail = r.message || '';
+      if (r.state === 'valid') {
+        state = 'valid';
+        label = 'VALID';
+        detail = 'The record matches the signed SHA-256 hash.';
+      } else if (r.state === 'changed') {
+        state = 'changed';
+        label = 'CHANGED';
+        detail = 'The record does not match the signed hash. This file was changed after sign-off.';
+      } else if (r.state === 'unsigned') {
+        label = 'NOT SIGNED';
+      }
+      return (
+        '<li class="verify-item" data-state="' + state + '">' +
+          '<div class="verify-head"><strong>' + esc(project.customer) + '</strong><span class="verify-state">' + label + '</span></div>' +
+          '<p class="verify-detail">' + esc(detail) + '</p>' +
+          (r.recordId ? '<p class="verify-line"><span class="mini-label">RECORD ID</span><span class="mono">' + esc(r.recordId) + '</span></p>' : '') +
+          (r.stored ? '<p class="verify-line"><span class="mini-label">HASH IN FILE</span><span class="mono verify-hash">' + esc(r.stored) + '</span></p>' : '') +
+          (r.computed ? '<p class="verify-line"><span class="mini-label">HASH COMPUTED NOW</span><span class="mono verify-hash">' + esc(r.computed) + '</span></p>' : '') +
+          '<p class="verify-line"><span class="mini-label">MEASURED RESULT</span><span>' + (entry.computed.overall === 'pass' ? 'PASS' : (entry.computed.overall === 'fail' ? 'FAIL' : 'NOT READY')) + ' (' + RO.fmtCount(entry.computed.runCount, 'run', 'runs') + ')</span></p>' +
+        '</li>'
+      );
+    }).join('');
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">VERIFY BACKUP FILE</p><h2 id="modal-title">Record hash check</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<p class="modal-intro">Each signed project in the file has its SHA-256 hash recomputed from the record. A changed record does not match the hash.</p>' +
+        '<ul class="verify-list">' + rows + '</ul>' +
+      '</div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal">Close</button></div>'
+    );
+  }
+
   /* ================= Project and issue forms ================= */
 
   function openProjectModal(project) {
@@ -1874,7 +2324,7 @@
       '</div>' +
       '<form id="issue-form" class="modal-form" novalidate>' +
         '<div class="modal-body">' +
-          (linked ? '<div class="notice notice-info">' + icon('clipboard', 18) + '<div>Raised from check <strong>' + linked.code + '</strong>: ' + esc(linked.item.title) + '. Setting that check to Pass or N/A resolves this issue automatically.</div></div>' : '') +
+          (linked ? '<div class="notice notice-info">' + icon('clipboard', 18) + '<div>Raised from check <strong>' + linked.code + '</strong>: ' + esc(linked.title) + '. Setting that check to Pass or N/A resolves this issue automatically.</div></div>' : '') +
           '<div class="field"><label for="issue-title">Issue title <span class="req">*</span></label><input id="issue-title" name="title" type="text" maxlength="160" autocomplete="off" placeholder="What is wrong, and where?" value="' + esc(editing ? issue.title : '') + '"></div>' +
           '<div class="form-grid2">' +
             '<div class="field"><label for="issue-severity">Severity</label><select id="issue-severity" name="severity">' + severityOptions + '</select></div>' +
@@ -2167,6 +2617,95 @@
     });
   }
 
+  function openTargetsModal() {
+    const project = getCurrentProject();
+    if (!project) return;
+    if (isProjectLocked(project)) {
+      toast('This project is signed. Clear the sign-off to edit acceptance targets.', 'warn');
+      return;
+    }
+    const t = project.targets || {};
+    const val = function (key) { return t[key] === null || t[key] === undefined ? '' : String(t[key]); };
+    const field = function (id, label, unit, hint, value, placeholder, step) {
+      return (
+        '<div class="field"><label for="' + id + '">' + label + '</label>' +
+          '<div class="input-with-unit"><input id="' + id + '" name="' + id + '" type="number" inputmode="decimal" min="0" step="' + (step || '0.1') + '" placeholder="' + placeholder + '" value="' + esc(value) + '">' + (unit ? '<span class="unit-addon">' + unit + '</span>' : '') + '</div>' +
+          '<p class="hint">' + hint + '</p>' +
+        '</div>'
+      );
+    };
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">ACCEPTANCE TARGETS</p><h2 id="modal-title">Set acceptance targets</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<form id="targets-form" class="modal-form" novalidate>' +
+        '<div class="modal-body">' +
+          '<p class="modal-intro">Set the targets before you run the mission tests. The results tab compares the measured runs against these targets.</p>' +
+          '<div class="form-grid2">' +
+            field('target-cycle', 'Target cycle time <span class="req">*</span>', 's', 'Seconds per mission. Mean and median actual time must be at or below this.', val('cycleTime'), 'e.g. 60', '0.1') +
+            field('target-success', 'Minimum success rate <span class="req">*</span>', '%', 'Share of runs that must pass, from 0 to 100.', val('minSuccessRate'), 'e.g. 90', '0.1') +
+            field('target-interventions', 'Maximum interventions per hour <span class="req">*</span>', '/ h', 'Human interventions divided by total run time, per hour.', val('maxInterventionsPerHour'), 'e.g. 4', '0.1') +
+            field('target-runs', 'Minimum number of runs <span class="req">*</span>', '', 'Number of mission runs to record before acceptance.', val('minRuns'), 'e.g. 3', '1') +
+          '</div>' +
+          '<div id="target-error" class="form-error" role="alert" hidden></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>' +
+          '<button type="submit" class="btn btn-primary">Save targets</button>' +
+        '</div>' +
+      '</form>'
+    );
+    const form = modalRoot.querySelector('#targets-form');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const errorEl = modalRoot.querySelector('#target-error');
+      clearFormError(errorEl);
+      form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+      const current = getCurrentProject();
+      if (!current) return;
+      const inputs = {
+        cycleTime: form.elements['target-cycle'],
+        minSuccessRate: form.elements['target-success'],
+        maxInterventionsPerHour: form.elements['target-interventions'],
+        minRuns: form.elements['target-runs']
+      };
+      const labels = { cycleTime: 'Enter the target cycle time in seconds.', minSuccessRate: 'Enter the minimum success rate.', maxInterventionsPerHour: 'Enter the maximum interventions per hour.', minRuns: 'Enter the minimum number of runs.' };
+      let invalidKey = null;
+      Object.keys(inputs).forEach(function (key) {
+        if (!invalidKey && !String(inputs[key].value || '').trim()) invalidKey = key;
+      });
+      if (invalidKey) {
+        inputs[invalidKey].setAttribute('aria-invalid', 'true');
+        setFormError(errorEl, labels[invalidKey], inputs[invalidKey]);
+        return;
+      }
+      try {
+        S.setTargets(current, {
+          cycleTime: inputs.cycleTime.value,
+          minSuccessRate: inputs.minSuccessRate.value,
+          maxInterventionsPerHour: inputs.maxInterventionsPerHour.value,
+          minRuns: inputs.minRuns.value
+        });
+      } catch (error) {
+        const msg = error.message || 'Check the target values.';
+        let key = 'cycleTime';
+        if (/success/i.test(msg)) key = 'minSuccessRate';
+        else if (/interventions/i.test(msg)) key = 'maxInterventionsPerHour';
+        else if (/runs/i.test(msg)) key = 'minRuns';
+        inputs[key].setAttribute('aria-invalid', 'true');
+        setFormError(errorEl, msg, inputs[key]);
+        return;
+      }
+      stopRunTimer();
+      ui.runDraft = null;
+      const saved = commit();
+      closeModal();
+      rerender();
+      toast(saved ? 'Acceptance targets saved.' : 'Targets saved in this tab, but browser storage failed.', saved ? 'success' : 'error', 3600);
+    });
+  }
+
   /* ================= Photos ================= */
 
   function readFileAsDataUrl(file) {
@@ -2225,6 +2764,22 @@
     if (!file || !target) return;
     const project = getCurrentProject();
     if (!project) return;
+    if (target.runDraft) {
+      const button = appEl.querySelector('[data-action="pick-run-photo"]');
+      if (button) { button.disabled = true; button.classList.add('is-busy'); }
+      try {
+        const photo = await fileToPhoto(file);
+        if (ui.runDraft) {
+          ui.runDraft.photo = photo;
+          paintRunPhotoField();
+        }
+        toast('Photo attached to the test run.', 'success');
+      } catch (error) {
+        toast(error.message || 'Could not add the photo.', 'error', 5000);
+        if (button) { button.disabled = false; button.classList.remove('is-busy'); }
+      }
+      return;
+    }
     if (target.customId) {
       const list = project.customChecks || [];
       const item = list.find(function (c) { return c.id === target.customId; });
@@ -2279,6 +2834,14 @@
     if (file) handleImportFile(file);
   });
 
+  if (verifyInput) {
+    verifyInput.addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (file) handleVerifyFile(file);
+    });
+  }
+
   /* ================= Textarea auto-grow ================= */
 
   function autoGrow(textarea) {
@@ -2298,7 +2861,7 @@
     issue.status = previous.status;
     issue.resolvedAt = previous.resolvedAt || null;
     issue.updatedAt = stamp;
-    project.updatedAt = stamp;
+    S.touchProject(project, stamp);
     commit();
     rerender();
     toast('Issue status restored.', 'default', 2600);
@@ -2502,6 +3065,171 @@
       toast('Photo removed.', 'default', 2600);
     },
     'open-templates': function () { openTemplatesModal(); },
+    'open-targets': function () { openTargetsModal(); },
+    'verify-file': function () { if (verifyInput) { verifyInput.value = ''; verifyInput.click(); } },
+    'run-timer-toggle': function () {
+      const project = getCurrentProject();
+      const draft = ui.runDraft;
+      if (!project || !draft) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to edit test runs.', 'warn'); return; }
+      if (draft.running) {
+        draft.elapsedMs = currentRunElapsedMs();
+        draft.running = false;
+        stopRunTimer();
+        if (draft.elapsedMs < 50) draft.elapsedMs = 0;
+        finalizeTimerValue();
+      } else {
+        draft.running = true;
+        draft.startedPerf = performance.now();
+        if (!draft.startedAt) draft.startedAt = new Date().toISOString();
+        stopRunTimer();
+        runTimerHandle = setInterval(function () {
+          const el = document.getElementById('run-timer-value');
+          if (el && ui.runDraft) el.textContent = fmtStopwatch(currentRunElapsedMs());
+        }, 100);
+        syncRunFormDom();
+      }
+    },
+    'run-timer-reset': function () {
+      const draft = ui.runDraft;
+      if (!draft) return;
+      stopRunTimer();
+      draft.running = false;
+      draft.elapsedMs = 0;
+      draft.actual = '';
+      draft.startedAt = null;
+      if (!draft.resultTouched) draft.result = 'pass';
+      syncRunFormDom();
+    },
+    'run-intervention': function (target) {
+      const draft = ui.runDraft;
+      if (!draft) return;
+      const delta = target.dataset.delta === '-1' ? -1 : 1;
+      draft.interventions = Math.max(0, Math.min(9999, draft.interventions + delta));
+      syncRunFormDom();
+    },
+    'run-set-result': function (target) {
+      const draft = ui.runDraft;
+      if (!draft) return;
+      draft.result = target.dataset.result === 'fail' ? 'fail' : 'pass';
+      draft.resultTouched = true;
+      syncRunFormDom();
+    },
+    'pick-run-photo': function () {
+      ui.photoTarget = { runDraft: true };
+      photoInput.value = '';
+      photoInput.click();
+    },
+    'remove-run-photo': function () {
+      if (!ui.runDraft) return;
+      ui.runDraft.photo = null;
+      paintRunPhotoField();
+    },
+    'save-run': function () {
+      const project = getCurrentProject();
+      const draft = ui.runDraft;
+      if (!project || !draft) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to edit test runs.', 'warn'); return; }
+      const errorEl = document.getElementById('run-error');
+      clearFormError(errorEl);
+      if (draft.running) {
+        setFormError(errorEl, 'Stop the timer before you save this run.', document.getElementById('run-timer-toggle'));
+        return;
+      }
+      const missionInput = document.getElementById('run-mission');
+      const actualInput = document.getElementById('run-actual');
+      const data = {
+        mission: draft.mission,
+        targetSeconds: draft.targetSeconds,
+        actualSeconds: draft.actual,
+        result: draft.result,
+        interventions: draft.interventions,
+        note: draft.note,
+        photo: draft.photo,
+        startedAt: draft.startedAt
+      };
+      if (missionInput) missionInput.removeAttribute('aria-invalid');
+      if (actualInput) actualInput.removeAttribute('aria-invalid');
+      try {
+        if (draft.editingId) S.updateRun(project, draft.editingId, data);
+        else S.addRun(project, data);
+      } catch (error) {
+        const msg = error.message || 'The run could not be saved.';
+        if (/mission name/i.test(msg) && missionInput) {
+          missionInput.setAttribute('aria-invalid', 'true');
+          setFormError(errorEl, msg, missionInput);
+        } else if (actualInput) {
+          actualInput.setAttribute('aria-invalid', 'true');
+          setFormError(errorEl, msg, actualInput);
+        } else {
+          setFormError(errorEl, msg);
+        }
+        return;
+      }
+      const saved = commit();
+      const wasEditing = !!draft.editingId;
+      const target = draft.targetSeconds;
+      resetRunDraft(project);
+      rerender();
+      toast(saved ? (wasEditing ? 'Test run updated.' : 'Test run saved.' + (target === null ? ' Set a target cycle time for the results.' : '')) : 'Test run saved in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    },
+    'cancel-edit-run': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      resetRunDraft(project);
+      rerender();
+    },
+    'edit-run': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to edit test runs.', 'warn'); return; }
+      const run = (project.runs || []).find(function (item) { return item.id === target.dataset.id; });
+      if (!run) return;
+      stopRunTimer();
+      ui.runDraft = {
+        projectId: project.id,
+        editingId: run.id,
+        mission: run.mission,
+        running: false,
+        startedPerf: 0,
+        startedAt: run.startedAt,
+        elapsedMs: Math.round((run.actualSeconds || 0) * 1000),
+        interventions: run.interventions || 0,
+        note: run.note || '',
+        photo: run.photo || null,
+        actual: run.actualSeconds === null || run.actualSeconds === undefined ? '' : String(run.actualSeconds),
+        result: run.result === 'fail' ? 'fail' : 'pass',
+        resultTouched: true,
+        targetSeconds: run.targetSeconds !== null && run.targetSeconds !== undefined ? run.targetSeconds : targetSecondsFor(project)
+      };
+      rerender(0);
+      const form = document.getElementById('run-form');
+      if (form) {
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        form.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      }
+      toast('Editing test run. Change the fields and save.', 'default', 2600);
+    },
+    'delete-run': async function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to edit test runs.', 'warn'); return; }
+      const run = (project.runs || []).find(function (item) { return item.id === target.dataset.id; });
+      if (!run) return;
+      const ok = await confirmDialog({
+        kicker: 'DELETE TEST RUN',
+        title: 'Delete this test run?',
+        message: 'This removes "' + run.mission + '" (' + fmtSeconds(run.actualSeconds, 1) + ' s) from the measured results. This cannot be undone.',
+        confirmLabel: 'Delete run',
+        cancelLabel: 'Keep run'
+      });
+      if (!ok) return;
+      S.deleteRun(project, run.id);
+      if (ui.runDraft && ui.runDraft.editingId === run.id) resetRunDraft(project);
+      const saved = commit();
+      rerender();
+      toast(saved ? 'Test run deleted.' : 'Test run removed in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
+    },
     'bulk-set': function (target) {
       const project = getCurrentProject();
       if (!project) return;
@@ -2547,6 +3275,11 @@
         photo = issue && issue.photo;
         title = 'Issue photo';
         caption = issue ? RO.shortIssueRef(issue) + ' - ' + issue.title : '';
+      } else if (kind === 'run') {
+        const run = (project.runs || []).find(function (r) { return r.id === id; });
+        photo = run && run.photo;
+        title = 'Test run photo';
+        caption = run ? run.mission + ' - ' + fmtSeconds(run.actualSeconds, 1) + ' s' : '';
       }
       if (!photo) return;
       openModal(
@@ -2624,7 +3357,7 @@
           if (!p || p.issues.some(function (item) { return item.id === snapshot.id; })) return;
           const at = Math.max(0, Math.min(index, p.issues.length));
           p.issues.splice(at, 0, JSON.parse(JSON.stringify(snapshot)));
-          p.updatedAt = new Date().toISOString();
+          S.touchProject(p);
           commit();
           rerender();
           toast('Issue restored.', 'success', 2600);
@@ -2681,6 +3414,27 @@
   });
 
   appEl.addEventListener('input', function (event) {
+    const runMission = event.target.closest ? event.target.closest('#run-mission') : null;
+    if (runMission) {
+      if (ui.runDraft) ui.runDraft.mission = runMission.value;
+      return;
+    }
+    const runActual = event.target.closest ? event.target.closest('#run-actual') : null;
+    if (runActual) {
+      const draft = ui.runDraft;
+      if (draft) {
+        draft.actual = runActual.value;
+        const n = parseFloat(runActual.value);
+        if (!draft.resultTouched && draft.targetSeconds !== null && isFinite(n) && n > 0) draft.result = n > draft.targetSeconds ? 'fail' : 'pass';
+        syncRunFormDom();
+      }
+      return;
+    }
+    const runNote = event.target.closest ? event.target.closest('#run-note') : null;
+    if (runNote) {
+      if (ui.runDraft) ui.runDraft.note = runNote.value;
+      return;
+    }
     const searchInput = event.target.closest ? event.target.closest('#check-search') : null;
     if (searchInput) {
       ui.checkQuery = searchInput.value.slice(0, 80);
@@ -2724,6 +3478,7 @@
       event.preventDefault();
       handleSignoffSubmit(event.target);
     }
+    if (event.target && event.target.id === 'run-form') event.preventDefault();
   });
 
   modalRoot.addEventListener('click', function (event) {

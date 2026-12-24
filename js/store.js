@@ -10,6 +10,65 @@
 
   function nowISO() { return new Date().toISOString(); }
 
+  function touchProject(project, stamp) {
+    const at = stamp || nowISO();
+    project.updatedAt = at;
+    project.savedAt = at;
+    return at;
+  }
+
+  function defaultTargets() {
+    return { cycleTime: null, minSuccessRate: null, maxInterventionsPerHour: null, minRuns: null };
+  }
+
+  function cleanTargetNumber(value, options) {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const n = Number(value);
+    if (!isFinite(n)) return null;
+    if (options.integer && Math.floor(n) !== n) return null;
+    if (n < options.min || n > options.max) return null;
+    return n;
+  }
+
+  function normalizeTargets(raw) {
+    const src = isPlainObject(raw) ? raw : {};
+    return {
+      cycleTime: cleanTargetNumber(src.cycleTime, { min: 0.1, max: 86400 }),
+      minSuccessRate: cleanTargetNumber(src.minSuccessRate, { min: 0, max: 100 }),
+      maxInterventionsPerHour: cleanTargetNumber(src.maxInterventionsPerHour, { min: 0, max: 10000 }),
+      minRuns: cleanTargetNumber(src.minRuns, { min: 1, max: 1000, integer: true })
+    };
+  }
+
+  function normalizeRun(src, seenIds) {
+    if (!isPlainObject(src)) return null;
+    let id = typeof src.id === 'string' && /^[a-z0-9_]{4,40}$/i.test(src.id) ? src.id : RO.uid('run');
+    if (seenIds.has(id)) id = RO.uid('run');
+    seenIds.add(id);
+    const mission = RO.asString(src.mission, 160).trim().slice(0, 160) || 'Mission';
+    const targetSeconds = cleanTargetNumber(src.targetSeconds, { min: 0.1, max: 86400 });
+    const actualSeconds = cleanTargetNumber(src.actualSeconds, { min: 0, max: 86400 });
+    let result = src.result === 'fail' ? 'fail' : (src.result === 'pass' ? 'pass' : '');
+    if (!result) result = targetSeconds !== null && actualSeconds !== null && actualSeconds > targetSeconds ? 'fail' : 'pass';
+    let interventions = Number(src.interventions);
+    if (!isFinite(interventions) || interventions < 0) interventions = 0;
+    interventions = Math.min(9999, Math.round(interventions));
+    const savedAt = isDateish(src.savedAt) ? src.savedAt : (isDateish(src.updatedAt) ? src.updatedAt : nowISO());
+    return {
+      id: id,
+      mission: mission,
+      targetSeconds: targetSeconds,
+      actualSeconds: actualSeconds,
+      result: result,
+      interventions: interventions,
+      note: RO.asString(src.note, 2000),
+      photo: RO.cleanPhoto(src.photo),
+      startedAt: isDateish(src.startedAt) ? src.startedAt : savedAt,
+      savedAt: savedAt,
+      updatedAt: isDateish(src.updatedAt) ? src.updatedAt : savedAt
+    };
+  }
+
   function isDateish(value) {
     return typeof value === 'string' && value.length <= 40 && RO.parseDate(value) !== null;
   }
@@ -116,7 +175,9 @@
       reason: raw.reason === 'cleared' ? 'cleared' : 'replaced',
       note: RO.asString(raw.note, 1000),
       signature: signature && signature.length <= 160000 ? signature : '',
-      accepted: accepted
+      accepted: accepted,
+      recordId: typeof raw.recordId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.recordId) ? raw.recordId : '',
+      sha256: typeof raw.sha256 === 'string' && /^[0-9a-f]{64}$/.test(raw.sha256) ? raw.sha256 : ''
     };
   }
 
@@ -140,7 +201,9 @@
       reason: reason,
       note: signoff.note || '',
       signature: typeof signoff.signature === 'string' && signoff.signature.length <= 160000 ? signoff.signature : '',
-      accepted: accepted
+      accepted: accepted,
+      recordId: signoff.recordId || '',
+      sha256: signoff.sha256 || ''
     };
   }
 
@@ -169,7 +232,9 @@
       acceptedIssueIds: accepted,
       note: RO.asString(raw.note, 1000),
       signedAt: isDateish(raw.signedAt) ? raw.signedAt : nowISO(),
-      fingerprint: ''
+      fingerprint: '',
+      recordId: typeof raw.recordId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.recordId) ? raw.recordId : '',
+      sha256: typeof raw.sha256 === 'string' && /^[0-9a-f]{64}$/.test(raw.sha256) ? raw.sha256 : ''
     };
     project.signoff = signoff;
     if (typeof raw.fingerprint === 'string' && /^[0-9a-f]{8,32}$/.test(raw.fingerprint)) {
@@ -235,6 +300,7 @@
       id: id,
       createdAt: createdAt,
       updatedAt: isDateish(raw.updatedAt) ? raw.updatedAt : createdAt,
+      savedAt: isDateish(raw.savedAt) ? raw.savedAt : (isDateish(raw.updatedAt) ? raw.updatedAt : createdAt),
       lastBackupAt: isDateish(raw.lastBackupAt) ? raw.lastBackupAt : null,
       customer: fields.customer,
       site: fields.site,
@@ -246,15 +312,24 @@
       issues: [],
       settings: buildSettings(raw.settings),
       customChecks: [],
+      targets: normalizeTargets(raw.targets),
+      runs: [],
       signoff: null,
       signoffHistory: buildSignoffHistory(raw.signoffHistory)
     };
     const seen = new Set();
     const customSeen = new Set();
+    const runSeen = new Set();
     if (Array.isArray(raw.customChecks)) {
       raw.customChecks.slice(0, 200).forEach(function (item) {
         const clean = normalizeCustomCheck(item, customSeen);
         if (clean) project.customChecks.push(clean);
+      });
+    }
+    if (Array.isArray(raw.runs)) {
+      raw.runs.slice(0, 500).forEach(function (item) {
+        const clean = normalizeRun(item, runSeen);
+        if (clean) project.runs.push(clean);
       });
     }
     if (Array.isArray(raw.issues)) {
@@ -273,6 +348,7 @@
       id: RO.uid('prj'),
       createdAt: stamp,
       updatedAt: stamp,
+      savedAt: stamp,
       lastBackupAt: null,
       customer: fields.customer,
       site: fields.site,
@@ -284,6 +360,8 @@
       issues: [],
       settings: buildSettings({}),
       customChecks: [],
+      targets: defaultTargets(),
+      runs: [],
       signoff: null,
       signoffHistory: []
     };
@@ -332,6 +410,25 @@
         (rec.history || []).map(function (h) { return [h.from, h.to, h.changedBy, h.changedAt, h.note || '']; })
       ]);
     });
+    if (project.targets) {
+      const t = project.targets;
+      if (t.cycleTime !== null && t.cycleTime !== undefined || t.minSuccessRate !== null && t.minSuccessRate !== undefined || t.maxInterventionsPerHour !== null && t.maxInterventionsPerHour !== undefined || t.minRuns !== null && t.minRuns !== undefined) {
+        data.targets = [
+          t.cycleTime === undefined ? null : t.cycleTime,
+          t.minSuccessRate === undefined ? null : t.minSuccessRate,
+          t.maxInterventionsPerHour === undefined ? null : t.maxInterventionsPerHour,
+          t.minRuns === undefined ? null : t.minRuns
+        ];
+      }
+    }
+    if (Array.isArray(project.runs) && project.runs.length) {
+      data.runs = project.runs.map(function (run) {
+        return [
+          run.id, run.mission, run.targetSeconds, run.actualSeconds, run.result, run.interventions,
+          run.note || '', run.photo ? RO.hashString(run.photo.data) : null, run.savedAt || ''
+        ];
+      });
+    }
     if (project.signoff) {
       data.signoff = [
         project.signoff.customerName, project.signoff.typedName, project.signoff.date,
@@ -339,6 +436,152 @@
       ];
     }
     return RO.hashString(JSON.stringify(data));
+  }
+
+  /* ---------- Record hash (SHA-256 over canonical JSON) ---------- */
+
+  function signableRecord(project) {
+    const copy = JSON.parse(JSON.stringify(project));
+    delete copy.lastBackupAt;
+    if (copy.signoff && typeof copy.signoff === 'object') delete copy.signoff.sha256;
+    return copy;
+  }
+
+  function computeRecordHash(project) {
+    return RO.sha256(RO.canonicalJSON(signableRecord(project)));
+  }
+
+  function makeRecordId(stamp) {
+    const d = RO.parseDate(stamp) || new Date();
+    const datePart = d.getFullYear() + RO.pad2(d.getMonth() + 1) + RO.pad2(d.getDate());
+    const chars = '0123456789ABCDEF';
+    let rand = '';
+    for (let i = 0; i < 6; i += 1) rand += chars.charAt(Math.floor(Math.random() * 16));
+    return 'RCP-' + datePart + '-' + rand;
+  }
+
+  function verifyProjectHash(project) {
+    if (!project || !project.signoff) {
+      return { state: 'unsigned', message: 'This project is not signed, so it has no record hash.' };
+    }
+    if (!project.signoff.sha256) {
+      return { state: 'nohash', message: 'This signature was recorded before SHA-256 hashing. Sign again to create a record hash.' };
+    }
+    const computed = computeRecordHash(project);
+    const stored = project.signoff.sha256;
+    const hashValid = computed === stored;
+    return {
+      state: hashValid ? 'valid' : 'changed',
+      recordId: project.signoff.recordId || '',
+      stored: stored,
+      computed: computed,
+      hashValid: hashValid,
+      signatureCurrent: isSignoffCurrent(project),
+      signedAt: project.signoff.signedAt,
+      customer: project.customer
+    };
+  }
+
+  /* ---------- Measured results ---------- */
+
+  function roundTo(value, places) {
+    const f = Math.pow(10, places === undefined ? 2 : places);
+    return Math.round(value * f) / f;
+  }
+
+  function fmtNum(value) {
+    if (value === null || value === undefined) return '-';
+    return String(roundTo(Number(value), 2));
+  }
+
+  function computeResults(project) {
+    const targets = normalizeTargets(project && project.targets);
+    const runs = (Array.isArray(project && project.runs) ? project.runs : []).filter(function (run) {
+      return run && run.actualSeconds !== null && run.actualSeconds !== undefined && isFinite(Number(run.actualSeconds));
+    });
+    const count = runs.length;
+    const seconds = runs.map(function (run) { return Number(run.actualSeconds); });
+    const totalSeconds = roundTo(seconds.reduce(function (sum, n) { return sum + n; }, 0), 2);
+    const mean = count ? roundTo(totalSeconds / count, 2) : null;
+    let median = null;
+    if (count) {
+      const sorted = seconds.slice().sort(function (a, b) { return a - b; });
+      const mid = Math.floor(sorted.length / 2);
+      median = sorted.length % 2 === 1 ? roundTo(sorted[mid], 2) : roundTo((sorted[mid - 1] + sorted[mid]) / 2, 2);
+    }
+    const passed = runs.filter(function (run) { return run.result === 'pass'; }).length;
+    const successRate = count ? roundTo((passed / count) * 100, 1) : null;
+    const totalInterventions = runs.reduce(function (sum, run) { return sum + (Number(run.interventions) || 0); }, 0);
+    let interventionsPerHour = null;
+    if (count) interventionsPerHour = totalSeconds > 0 ? roundTo((totalInterventions * 3600) / totalSeconds, 2) : (totalInterventions > 0 ? null : 0);
+
+    const missing = [];
+    if (targets.cycleTime === null) missing.push('Target cycle time in seconds');
+    if (targets.minSuccessRate === null) missing.push('Minimum success rate in percent');
+    if (targets.maxInterventionsPerHour === null) missing.push('Maximum interventions per hour');
+    if (targets.minRuns === null) missing.push('Minimum number of runs');
+
+    const checks = [
+      {
+        key: 'cycle',
+        label: 'Cycle time',
+        target: targets.cycleTime,
+        missing: targets.cycleTime === null,
+        missingText: 'Set a target cycle time in seconds.',
+        targetText: targets.cycleTime === null ? 'Not set' : 'Mean and median at or below ' + fmtNum(targets.cycleTime) + ' s',
+        actualText: count ? 'Mean ' + fmtNum(mean) + ' s, median ' + fmtNum(median) + ' s' : 'No runs yet',
+        pass: targets.cycleTime === null || !count ? null : (mean <= targets.cycleTime && median <= targets.cycleTime)
+      },
+      {
+        key: 'success',
+        label: 'Success rate',
+        target: targets.minSuccessRate,
+        missing: targets.minSuccessRate === null,
+        missingText: 'Set a minimum success rate between 0 and 100 percent.',
+        targetText: targets.minSuccessRate === null ? 'Not set' : 'At least ' + fmtNum(targets.minSuccessRate) + '% of runs pass',
+        actualText: count ? fmtNum(successRate) + '% (' + passed + ' of ' + count + ' ' + (count === 1 ? 'run' : 'runs') + ' pass)' : 'No runs yet',
+        pass: targets.minSuccessRate === null || !count ? null : successRate >= targets.minSuccessRate
+      },
+      {
+        key: 'interventions',
+        label: 'Interventions per hour',
+        target: targets.maxInterventionsPerHour,
+        missing: targets.maxInterventionsPerHour === null,
+        missingText: 'Set a maximum number of human interventions per hour.',
+        targetText: targets.maxInterventionsPerHour === null ? 'Not set' : 'At most ' + fmtNum(targets.maxInterventionsPerHour) + ' per hour',
+        actualText: count ? (interventionsPerHour === null ? 'No run time recorded' : fmtNum(interventionsPerHour) + ' per hour (' + totalInterventions + ' in ' + fmtNum(totalSeconds) + ' s)') : 'No runs yet',
+        pass: targets.maxInterventionsPerHour === null || !count ? null : (interventionsPerHour !== null && interventionsPerHour <= targets.maxInterventionsPerHour)
+      },
+      {
+        key: 'runs',
+        label: 'Number of runs',
+        target: targets.minRuns,
+        missing: targets.minRuns === null,
+        missingText: 'Set the minimum number of mission runs.',
+        targetText: targets.minRuns === null ? 'Not set' : 'At least ' + fmtNum(targets.minRuns) + ' ' + (targets.minRuns === 1 ? 'run' : 'runs'),
+        actualText: count + ' ' + (count === 1 ? 'run' : 'runs'),
+        pass: targets.minRuns === null ? null : count >= targets.minRuns
+      }
+    ];
+
+    let overall = 'pass';
+    if (missing.length || !count) overall = 'incomplete';
+    else if (checks.some(function (check) { return check.pass === false; })) overall = 'fail';
+
+    return {
+      targets: targets,
+      runCount: count,
+      passed: passed,
+      mean: mean,
+      median: median,
+      successRate: successRate,
+      totalSeconds: totalSeconds,
+      totalInterventions: totalInterventions,
+      interventionsPerHour: interventionsPerHour,
+      missing: missing,
+      checks: checks,
+      overall: overall
+    };
   }
 
   function isOpenIssue(issue) {
@@ -521,7 +764,7 @@
     project.serial = String(fields.serial || '').trim().slice(0, 120);
     project.date = RO.isISODate(fields.date) ? fields.date : project.date;
     project.engineer = String(fields.engineer || '').trim().slice(0, 160);
-    project.updatedAt = nowISO();
+    touchProject(project);
     return project;
   }
 
@@ -537,7 +780,8 @@
     copy.id = RO.uid('prj');
     copy.customer = (copy.customer || '') + ' (copy)';
     copy.createdAt = nowISO();
-    copy.updatedAt = nowISO();
+    copy.updatedAt = copy.createdAt;
+    copy.savedAt = copy.createdAt;
     copy.lastBackupAt = null;
     copy.signoff = null;
     copy.signoffHistory = [];
@@ -671,6 +915,7 @@
           auto: true,
           createdAt: stamp,
           updatedAt: stamp,
+          dueDate: '',
           resolvedAt: null,
           resolutionNote: ''
         };
@@ -692,7 +937,7 @@
       }
       event = 'resolved';
     }
-    project.updatedAt = stamp;
+    touchProject(project, stamp);
     return { event: event, issue: issue };
   }
 
@@ -706,7 +951,7 @@
     if (!rec) return;
     rec.notes = String(notes || '').slice(0, 3000);
     rec.updatedAt = nowISO();
-    project.updatedAt = nowISO();
+    touchProject(project);
   }
 
   function setCheckPhoto(project, itemId, photo) {
@@ -714,7 +959,7 @@
     if (!rec) return;
     rec.photo = RO.cleanPhoto(photo);
     rec.updatedAt = nowISO();
-    project.updatedAt = nowISO();
+    touchProject(project);
   }
 
   /* ---------- Custom check operations ---------- */
@@ -731,7 +976,7 @@
     if (list.length >= 200) throw new Error('This project already has the maximum number of custom checks.');
     const item = { id: RO.uid('chk'), title: t, result: null, notes: '', photo: null, updatedAt: nowISO() };
     list.push(item);
-    project.updatedAt = nowISO();
+    touchProject(project);
     return item;
   }
 
@@ -748,7 +993,7 @@
     }
     item.title = title;
     item.updatedAt = nowISO();
-    project.updatedAt = nowISO();
+    touchProject(project);
     return item;
   }
 
@@ -764,7 +1009,7 @@
     if (!item) return;
     item.notes = String(notes || '').slice(0, 3000);
     item.updatedAt = nowISO();
-    project.updatedAt = nowISO();
+    touchProject(project);
   }
 
   function setCustomCheckPhoto(project, id, photo) {
@@ -773,7 +1018,7 @@
     if (!item) return;
     item.photo = RO.cleanPhoto(photo);
     item.updatedAt = nowISO();
-    project.updatedAt = nowISO();
+    touchProject(project);
   }
 
   function deleteCustomCheck(project, id) {
@@ -787,7 +1032,7 @@
         issue.updatedAt = nowISO();
       });
       list.splice(index, 1);
-      project.updatedAt = nowISO();
+      touchProject(project);
     }
   }
 
@@ -840,7 +1085,7 @@
       existing.add(key);
       added += 1;
     });
-    if (added) project.updatedAt = nowISO();
+    if (added) touchProject(project);
     return added;
   }
 
@@ -865,7 +1110,7 @@
         changes.push({ kind: 'custom', id: item.id, previous: null, result: result });
       }
     });
-    if (changes.length) project.updatedAt = nowISO();
+    if (changes.length) touchProject(project);
     return changes;
   }
 
@@ -890,7 +1135,7 @@
         }
       }
     });
-    if (restored) project.updatedAt = nowISO();
+    if (restored) touchProject(project);
     return restored;
   }
 
@@ -928,7 +1173,7 @@
       createdAt: stamp
     }, clean);
     project.issues.unshift(issue);
-    project.updatedAt = stamp;
+    touchProject(project, stamp);
     return issue;
   }
 
@@ -937,7 +1182,7 @@
     if (!issue) throw new Error('This issue no longer exists. Reload the page.');
     const clean = sanitizeIssueInput(issue, data);
     Object.assign(issue, clean);
-    project.updatedAt = nowISO();
+    touchProject(project);
     return issue;
   }
 
@@ -952,7 +1197,7 @@
       issue.resolvedAt = null;
     }
     issue.updatedAt = stamp;
-    project.updatedAt = stamp;
+    touchProject(project, stamp);
     return issue;
   }
 
@@ -960,7 +1205,7 @@
     const index = project.issues.findIndex(function (item) { return item.id === issueId; });
     if (index !== -1) {
       project.issues.splice(index, 1);
-      project.updatedAt = nowISO();
+      touchProject(project);
     }
   }
 
@@ -984,8 +1229,94 @@
     rec.changedBy = changedBy;
     rec.changedAt = changedAt;
     rec.note = note;
-    project.updatedAt = nowISO();
+    touchProject(project);
     return rec;
+  }
+
+  /* ---------- Acceptance targets and measured runs ---------- */
+
+  function setTargets(project, data) {
+    const src = isPlainObject(data) ? data : {};
+    const next = normalizeTargets({
+      cycleTime: src.cycleTime,
+      minSuccessRate: src.minSuccessRate,
+      maxInterventionsPerHour: src.maxInterventionsPerHour,
+      minRuns: src.minRuns
+    });
+    const rawValues = { cycleTime: src.cycleTime, minSuccessRate: src.minSuccessRate, maxInterventionsPerHour: src.maxInterventionsPerHour, minRuns: src.minRuns };
+    Object.keys(rawValues).forEach(function (key) {
+      const raw = rawValues[key];
+      if (raw === null || raw === undefined || String(raw).trim() === '') return;
+      if (next[key] !== null) return;
+      if (key === 'cycleTime') throw new Error('Target cycle time must be a number of 0.1 seconds or more.');
+      if (key === 'minSuccessRate') throw new Error('Minimum success rate must be a number between 0 and 100.');
+      if (key === 'maxInterventionsPerHour') throw new Error('Maximum interventions per hour must be a number of 0 or more.');
+      throw new Error('Minimum number of runs must be a whole number of 1 or more.');
+    });
+    project.targets = next;
+    touchProject(project);
+    return next;
+  }
+
+  function ensureRuns(project) {
+    if (!Array.isArray(project.runs)) project.runs = [];
+    return project.runs;
+  }
+
+  function sanitizeRunInput(data) {
+    const d = data || {};
+    const mission = String(d.mission || '').trim().slice(0, 160);
+    if (!mission) throw new Error('Enter a mission name.');
+    const targetSeconds = cleanTargetNumber(d.targetSeconds, { min: 0.1, max: 86400 });
+    const actualSeconds = cleanTargetNumber(d.actualSeconds, { min: 0, max: 86400 });
+    if (actualSeconds === null) throw new Error('Enter the actual time in seconds, or use the timer.');
+    if (actualSeconds <= 0) throw new Error('Actual time must be more than 0 seconds.');
+    let interventions = Math.round(Number(d.interventions));
+    if (!isFinite(interventions) || interventions < 0) interventions = 0;
+    interventions = Math.min(9999, interventions);
+    let result = d.result === 'fail' ? 'fail' : (d.result === 'pass' ? 'pass' : '');
+    if (!result) result = targetSeconds !== null && actualSeconds > targetSeconds ? 'fail' : 'pass';
+    return {
+      mission: mission,
+      targetSeconds: targetSeconds,
+      actualSeconds: actualSeconds,
+      result: result,
+      interventions: interventions,
+      note: String(d.note || '').slice(0, 2000),
+      photo: RO.cleanPhoto(d.photo),
+      startedAt: isDateish(d.startedAt) ? d.startedAt : nowISO()
+    };
+  }
+
+  function addRun(project, data) {
+    const clean = sanitizeRunInput(data);
+    const list = ensureRuns(project);
+    if (list.length >= 500) throw new Error('This project already has the maximum number of test runs.');
+    const stamp = nowISO();
+    const run = Object.assign({ id: RO.uid('run') }, clean, { savedAt: stamp, updatedAt: stamp });
+    list.push(run);
+    touchProject(project, stamp);
+    return run;
+  }
+
+  function updateRun(project, runId, data) {
+    const list = ensureRuns(project);
+    const run = list.find(function (entry) { return entry.id === runId; });
+    if (!run) throw new Error('This test run no longer exists. Reload the page.');
+    const clean = sanitizeRunInput(data);
+    const stamp = nowISO();
+    Object.assign(run, clean, { savedAt: stamp, updatedAt: stamp });
+    touchProject(project, stamp);
+    return run;
+  }
+
+  function deleteRun(project, runId) {
+    const list = ensureRuns(project);
+    const index = list.findIndex(function (entry) { return entry.id === runId; });
+    if (index !== -1) {
+      list.splice(index, 1);
+      touchProject(project);
+    }
   }
 
   /* ---------- Sign-off ---------- */
@@ -1024,7 +1355,9 @@
       acceptedIssueIds: accepted,
       note: note,
       signedAt: stamp,
-      fingerprint: ''
+      fingerprint: '',
+      recordId: '',
+      sha256: ''
     };
     project.signoff = candidate;
     candidate.fingerprint = computeFingerprint(project);
@@ -1032,15 +1365,21 @@
       project.signoff = previous;
       throw new Error('Could not record the sign-off. Try again.');
     }
+    candidate.recordId = makeRecordId(stamp);
+    touchProject(project, stamp);
+    candidate.sha256 = computeRecordHash(project);
+    if (!candidate.sha256) {
+      project.signoff = previous;
+      throw new Error('Could not record the sign-off. Try again.');
+    }
     if (previous) pushSignoffHistory(project, snapshotSignoff(project, previous, 'replaced', stamp));
-    project.updatedAt = stamp;
     return candidate;
   }
 
   function clearSignoff(project) {
     if (project.signoff) pushSignoffHistory(project, snapshotSignoff(project, project.signoff, 'cleared', nowISO()));
     project.signoff = null;
-    project.updatedAt = nowISO();
+    touchProject(project);
   }
 
   function signoffHistory(project) {
@@ -1052,6 +1391,7 @@
   function projectHasData(project) {
     if (project.signoff) return true;
     if (project.issues.length) return true;
+    if (Array.isArray(project.runs) && project.runs.length) return true;
     if (Array.isArray(project.customChecks) && project.customChecks.length) return true;
     if (project.updatedAt !== project.createdAt) return true;
     return RO.CHECKLIST.some(function (group) {
@@ -1158,7 +1498,7 @@
       engineer: 'Maya Okafor'
     });
     project.createdAt = toLocalISO(2, 8, 30);
-    project.updatedAt = nowISO();
+    touchProject(project);
 
     const images = window.ROBOPS_DEMO_IMAGES || {};
     function demoPhoto(key) {
@@ -1254,6 +1594,26 @@
     setInitial('wifi_ssid', 'NW-DESPATCH-ROBOT', 'Sam Patel (Site IT)', start, '5 GHz network for robots only.');
     setInitial('wifi_channel', '44 (5 GHz)', 'Sam Patel (Site IT)', start, '');
 
+    project.targets = { cycleTime: 60, minSuccessRate: 90, maxInterventionsPerHour: 8, minRuns: 3 };
+    const runStart = toLocalISO(1, 13, 0);
+    project.runs = [
+      {
+        id: RO.uid('run'), mission: 'Aisle A pickup to Despatch 1', targetSeconds: 60, actualSeconds: 52.4,
+        result: 'pass', interventions: 0, note: 'Clear aisle. Docked on first approach.', photo: null,
+        startedAt: runStart, savedAt: runStart, updatedAt: runStart
+      },
+      {
+        id: RO.uid('run'), mission: 'Aisle A pickup to Despatch 1', targetSeconds: 60, actualSeconds: 58.1,
+        result: 'pass', interventions: 0, note: 'Two short stops at Crossing B for pedestrians.', photo: null,
+        startedAt: runStart, savedAt: runStart, updatedAt: runStart
+      },
+      {
+        id: RO.uid('run'), mission: 'Returns bay to charger', targetSeconds: 60, actualSeconds: 55,
+        result: 'pass', interventions: 0, note: 'Return route and dock. No manual correction.', photo: null,
+        startedAt: runStart, savedAt: runStart, updatedAt: runStart
+      }
+    ];
+
     const signoff = {
       customerName: 'Northwind Furniture',
       typedName: 'Daniel Whitmore',
@@ -1262,11 +1622,16 @@
       acceptedIssueIds: [issueDock.id, issueWifi.id],
       note: 'Accepted with the open items listed. Manual docking procedure stays in place until the dock shroud is refitted on 22 Dec.',
       signedAt: nowISO(),
-      fingerprint: ''
+      fingerprint: '',
+      recordId: '',
+      sha256: ''
     };
     project.signoff = signoff;
     signoff.fingerprint = computeFingerprint(project);
+    signoff.recordId = makeRecordId(signoff.signedAt);
     project.updatedAt = signoff.signedAt;
+    project.savedAt = signoff.signedAt;
+    signoff.sha256 = computeRecordHash(project);
     return project;
   }
 
@@ -1314,6 +1679,14 @@
     setIssueStatus: setIssueStatus,
     deleteIssue: deleteIssue,
     updateSetting: updateSetting,
+    setTargets: setTargets,
+    addRun: addRun,
+    updateRun: updateRun,
+    deleteRun: deleteRun,
+    computeResults: computeResults,
+    computeRecordHash: computeRecordHash,
+    verifyProjectHash: verifyProjectHash,
+    touchProject: touchProject,
     signProject: signProject,
     clearSignoff: clearSignoff,
     signoffHistory: signoffHistory,

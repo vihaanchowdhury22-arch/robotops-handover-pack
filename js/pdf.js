@@ -291,10 +291,15 @@
         text(box.sub, x + 3.2, boxY + 23.4, { size: 6.6, color: C.muted });
       });
 
-      text('Inside: checklist results, issues log, settings record and customer sign-off.', M, 263.5, { size: 8.6, color: C.ink2 });
-      setFont(7.4, 'normal', C.muted);
+      text('Inside: checklist results, measured results, issues log, settings record and customer sign-off.', M, 261.5, { size: 8.6, color: C.ink2 });
       const fp = signoff ? signoff.fingerprint : RO.Store.computeFingerprint(project);
-      doc.text('Record fingerprint: ' + fp + '   /   Generated ' + RO.fmtDateTime(generatedAt), M, 270, {});
+      const recordId = signoff && signoff.recordId ? signoff.recordId : 'Not assigned';
+      const recordHash = signoff && signoff.sha256 ? signoff.sha256 : 'Not available until sign-off';
+      text('Record ID: ' + recordId + '   /   Record fingerprint: ' + fp, M, 267.6, { size: 7.4, color: C.muted });
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(C.muted[0], C.muted[1], C.muted[2]);
+      doc.text(pdfSafe('SHA-256: ' + recordHash + '   /   Generated ' + RO.fmtDateTime(generatedAt)), M, 272.4);
     }
 
     /* ---------------- Checklist ---------------- */
@@ -318,7 +323,9 @@
         const textH = titleLines.length * 4.25 + (noteLines.length ? 1.4 + noteLines.length * 3.65 : 0);
         const photoH = photo ? Math.min(23, photoW * photo.h / photo.w) : 0;
         const bodyH = Math.max(textH, photoH);
-        return { rec: rec, photo: photo, textW: textW, titleLines: titleLines, noteLines: noteLines, photoH: photoH, rowH: bodyH + 8.2 };
+        const stds = Array.isArray(item.standards) ? item.standards : [];
+        const stdH = stds.length ? stds.length * 3.7 : 0;
+        return { rec: rec, photo: photo, textW: textW, titleLines: titleLines, noteLines: noteLines, photoH: photoH, stds: stds, stdH: stdH, rowH: bodyH + 8.2 + stdH };
       }
 
       function drawItem(item, m, top) {
@@ -334,6 +341,13 @@
         doc.roundedRect(M, top + 0.5, 16, 5.5, 1.2, 1.2, 'F');
         text(label, M + 8, top + 4.3, { size: 6.7, style: 'bold', color: fg, align: 'center' });
         text(item.code, M, top + 9.9, { size: 6.9, style: 'normal', color: C.muted });
+        if (m.stds.length) {
+          let sy = top + 13.6;
+          m.stds.forEach(function (std) {
+            text(std, M, sy, { size: 5.8, style: 'bold', color: C.accentDark });
+            sy += 3.7;
+          });
+        }
 
         let ty = top + 4.1;
         m.titleLines.forEach(function (line) {
@@ -442,6 +456,191 @@
       }
     }
 
+    /* ---------------- Measured results ---------------- */
+
+    function drawResults() {
+      const res = RO.Store.computeResults(project);
+      const outcome = res.overall === 'pass' ? 'PASS' : (res.overall === 'fail' ? 'FAIL' : 'NOT READY');
+      const outcomeColor = res.overall === 'pass' ? C.ok : (res.overall === 'fail' ? C.bad : C.warn);
+      const outcomeSoft = res.overall === 'pass' ? C.okSoft : (res.overall === 'fail' ? C.badSoft : C.warnSoft);
+      let y = startSection(
+        'SECTION 02  /  MEASURED RESULTS',
+        'Measured acceptance results',
+        res.runCount + ' test ' + (res.runCount === 1 ? 'run' : 'runs') + ' recorded against per-project acceptance targets.'
+      );
+
+      function n(value, digits) {
+        if (value === null || value === undefined || !isFinite(Number(value))) return '-';
+        const f = Math.pow(10, digits === undefined ? 2 : digits);
+        return String(Math.round(Number(value) * f) / f);
+      }
+
+      fill(outcomeSoft);
+      doc.roundedRect(M, y, CW, 26, 3, 3, 'F');
+      fill(outcomeColor);
+      doc.roundedRect(M + 5, y + 5, 44, 16, 2.5, 2.5, 'F');
+      text(outcome, M + 27, y + 16.2, { size: outcome.length > 5 ? 10 : 15, style: 'bold', color: C.white, align: 'center' });
+      const verdict = res.overall === 'pass'
+        ? 'All acceptance targets are met.'
+        : (res.overall === 'fail' ? 'One or more acceptance targets are not met.' : (res.runCount ? 'Some acceptance targets are missing.' : 'No test runs recorded yet.'));
+      text(verdict, M + 54, y + 11.2, { size: 11, style: 'bold', color: C.ink });
+      const targetLine = 'Targets: cycle time <= ' + (res.targets.cycleTime === null ? 'not set' : n(res.targets.cycleTime, 1) + ' s')
+        + '   /   success rate >= ' + (res.targets.minSuccessRate === null ? 'not set' : n(res.targets.minSuccessRate, 1) + '%')
+        + '   /   interventions <= ' + (res.targets.maxInterventionsPerHour === null ? 'not set' : n(res.targets.maxInterventionsPerHour, 1) + ' per hour')
+        + '   /   runs >= ' + (res.targets.minRuns === null ? 'not set' : String(res.targets.minRuns));
+      text(fitText(targetLine, CW - 58, 7.4, 'normal'), M + 54, y + 17.6, { size: 7.4, color: C.ink2 });
+      y += 33;
+
+      const boxes = [
+        { label: 'RUNS RECORDED', value: String(res.runCount), sub: res.targets.minRuns === null ? 'Minimum not set' : 'Minimum ' + res.targets.minRuns },
+        { label: 'MEAN CYCLE TIME', value: res.mean === null ? '-' : n(res.mean) + ' s', sub: res.targets.cycleTime === null ? 'Target not set' : 'Target ' + n(res.targets.cycleTime, 1) + ' s' },
+        { label: 'MEDIAN CYCLE TIME', value: res.median === null ? '-' : n(res.median) + ' s', sub: res.targets.cycleTime === null ? 'Target not set' : 'Target ' + n(res.targets.cycleTime, 1) + ' s' },
+        { label: 'SUCCESS RATE', value: res.successRate === null ? '-' : n(res.successRate, 1) + '%', sub: res.targets.minSuccessRate === null ? 'Minimum not set' : 'Minimum ' + n(res.targets.minSuccessRate, 1) + '%' },
+        { label: 'INTERVENTIONS / HOUR', value: res.interventionsPerHour === null ? '-' : n(res.interventionsPerHour) + ' / h', sub: res.totalInterventions + ' in total' },
+        { label: 'TOTAL RUN TIME', value: res.runCount ? n(res.totalSeconds, 1) + ' s' : '-', sub: res.runCount ? 'Sum of actual times' : 'No runs yet' },
+        { label: 'TOTAL INTERVENTIONS', value: String(res.totalInterventions), sub: 'Human interventions' },
+        { label: 'TARGET CYCLE TIME', value: res.targets.cycleTime === null ? 'Not set' : n(res.targets.cycleTime, 1) + ' s', sub: 'Seconds per mission' }
+      ];
+      const boxGap = 4;
+      const boxW = (CW - boxGap * 3) / 4;
+      const boxH = 25;
+      for (let row = 0; row < 2; row += 1) {
+        for (let col = 0; col < 4; col += 1) {
+          const box = boxes[row * 4 + col];
+          const x = M + col * (boxW + boxGap);
+          const by = y + row * (boxH + 4);
+          fill(C.surface);
+          doc.roundedRect(x, by, boxW, boxH, 2, 2, 'F');
+          stroke(C.line);
+          doc.setLineWidth(0.25);
+          doc.roundedRect(x, by, boxW, boxH, 2, 2, 'S');
+          text(box.label, x + 3, by + 5.6, { size: 5.6, style: 'bold', color: C.muted });
+          text(fitText(box.value, boxW - 6, 14, 'bold'), x + 3, by + 14.4, { size: 14, style: 'bold', color: C.ink });
+          text(fitText(box.sub, boxW - 6, 6.2, 'normal'), x + 3, by + 20.6, { size: 6.2, color: C.muted });
+        }
+      }
+      y += boxH * 2 + 4 + 12;
+
+      const checkCols = [
+        { key: 'label', label: 'ACCEPTANCE TARGET', w: 38 },
+        { key: 'target', label: 'TARGET', w: 54 },
+        { key: 'actual', label: 'MEASURED', w: 58 },
+        { key: 'result', label: 'RESULT', w: 28 }
+      ];
+      function drawCheckHeader(top) {
+        fill(C.dark);
+        doc.rect(M, top, CW, 7.5, 'F');
+        let x = M;
+        checkCols.forEach(function (col) {
+          text(col.label, x + 2.2, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+          x += col.w;
+        });
+        return top + 7.5;
+      }
+      y = drawCheckHeader(y);
+      res.checks.forEach(function (check, index) {
+        const resultLabel = check.missing ? 'NOT SET' : (check.pass === null ? 'NO DATA' : (check.pass ? 'PASS' : 'FAIL'));
+        const resultColor = check.missing ? C.warn : (check.pass === null ? C.muted : (check.pass ? C.ok : C.bad));
+        const cells = {
+          label: wrap(check.label, checkCols[0].w - 4.4, 8.2, 'bold'),
+          target: wrap(check.targetText, checkCols[1].w - 4.4, 7.8, 'normal'),
+          actual: wrap(check.actualText, checkCols[2].w - 4.4, 7.8, 'normal'),
+          result: [resultLabel]
+        };
+        const lines = Math.max(cells.label.length, cells.target.length, cells.actual.length, 1);
+        const rowH = lines * 3.8 + 4.2;
+        if (y + rowH > BOTTOM) y = drawCheckHeader(newContentPage());
+        if (index % 2 === 1) {
+          fill(C.soft);
+          doc.rect(M, y, CW, rowH, 'F');
+        }
+        let x = M;
+        checkCols.forEach(function (col) {
+          const arr = cells[col.key];
+          arr.forEach(function (line, li) {
+            let style = 'normal';
+            let color = C.ink2;
+            let size = 7.8;
+            if (col.key === 'label') { style = 'bold'; color = C.ink; size = 8.2; }
+            if (col.key === 'result') { style = 'bold'; color = resultColor; size = 7.4; }
+            setFont(size, style, color);
+            doc.text(line, x + 2.2, y + 4.8 + li * 3.8);
+          });
+          x += col.w;
+        });
+        rule(M, y + rowH, RIGHT, C.lineSoft, 0.22);
+        y += rowH;
+      });
+      y += 12;
+
+      if (y + 20 > BOTTOM) y = newContentPage();
+      text('Recorded test runs', M, y, { size: 12, style: 'bold', color: C.ink });
+      y += 5.5;
+      if (!project.runs || !project.runs.length) {
+        fill(C.soft);
+        doc.roundedRect(M, y, CW, 18, 2.5, 2.5, 'F');
+        text('No test runs were recorded for this project.', M + 4.5, y + 8.4, { size: 8.8, color: C.muted });
+        text('Run the mission tests from the Run tests tab to measure the acceptance targets.', M + 4.5, y + 13.6, { size: 7.8, color: C.muted });
+        return;
+      }
+      const runCols = [
+        { key: 'mission', label: 'MISSION', w: 50 },
+        { key: 'target', label: 'TARGET S', w: 17 },
+        { key: 'actual', label: 'ACTUAL S', w: 17 },
+        { key: 'result', label: 'RESULT', w: 16 },
+        { key: 'interventions', label: 'INTERVENTIONS', w: 23 },
+        { key: 'savedAt', label: 'SAVED', w: 22 },
+        { key: 'note', label: 'NOTE', w: 33 }
+      ];
+      function drawRunHeader(top) {
+        fill(C.dark);
+        doc.rect(M, top, CW, 7.5, 'F');
+        let x = M;
+        runCols.forEach(function (col) {
+          text(col.label, x + 2, top + 5, { size: 6.2, style: 'bold', color: C.cream });
+          x += col.w;
+        });
+        return top + 7.5;
+      }
+      y += 6;
+      y = drawRunHeader(y);
+      project.runs.forEach(function (run, index) {
+        const cells = {
+          mission: wrap(run.mission, runCols[0].w - 4, 7.8, 'bold'),
+          target: [run.targetSeconds === null || run.targetSeconds === undefined ? '-' : n(run.targetSeconds, 1)],
+          actual: [n(run.actualSeconds, 1)],
+          result: [run.result === 'pass' ? 'PASS' : 'FAIL'],
+          interventions: [String(run.interventions)],
+          savedAt: wrap(run.savedAt ? RO.fmtDateTime(run.savedAt) : '-', runCols[5].w - 4, 6.8, 'normal'),
+          note: wrap(run.note || '-', runCols[6].w - 4, 6.9, 'normal')
+        };
+        const lines = Math.max(cells.mission.length, cells.savedAt.length, cells.note.length, 1);
+        const rowH = lines * 3.7 + 4.2;
+        if (y + rowH > BOTTOM) y = drawRunHeader(newContentPage());
+        if (index % 2 === 1) {
+          fill(C.soft);
+          doc.rect(M, y, CW, rowH, 'F');
+        }
+        let x = M;
+        runCols.forEach(function (col) {
+          const arr = cells[col.key];
+          arr.forEach(function (line, li) {
+            let style = 'normal';
+            let color = C.ink2;
+            let size = 7.4;
+            if (col.key === 'mission') { style = 'bold'; color = C.ink; size = 7.8; }
+            if (col.key === 'result') { style = 'bold'; color = run.result === 'pass' ? C.ok : C.bad; size = 7.2; }
+            if (col.key === 'savedAt' || col.key === 'note') { color = C.muted; size = 6.8; }
+            setFont(size, style, color);
+            doc.text(line, x + 2, y + 4.7 + li * 3.7);
+          });
+          x += col.w;
+        });
+        rule(M, y + rowH, RIGHT, C.lineSoft, 0.22);
+        y += rowH;
+      });
+    }
+
     /* ---------------- Issues ---------------- */
 
     function severityColors(severity) {
@@ -453,7 +652,7 @@
     function drawIssues() {
       const openCount = stats.open;
       let y = startSection(
-        'SECTION 02  /  ISSUES LOG',
+        'SECTION 03  /  ISSUES LOG',
         'Issues log',
         openCount + ' open   /   ' + stats.resolved + ' resolved   /   ' + stats.openBy.critical + ' critical open' + (signoff ? '   /   open issues accepted at sign-off are marked' : '')
       );
@@ -561,7 +760,7 @@
 
     function drawSettings() {
       let y = startSection(
-        'SECTION 03  /  SETTINGS RECORD',
+        'SECTION 04  /  SETTINGS RECORD',
         'Settings record',
         stats.settingsRecorded + ' of ' + RO.SETTINGS.length + ' key robot settings recorded. Each value shows who changed it and when.'
       );
@@ -671,7 +870,7 @@
 
     function drawSignoff() {
       let y = startSection(
-        'SECTION 04  /  ACCEPTANCE',
+        'SECTION 05  /  ACCEPTANCE',
         'Customer sign-off',
         'Customer acceptance of the completed checks and any open issues listed below.'
       );
@@ -847,22 +1046,33 @@
       }
 
       // Proof block.
-      ensureSpace(28, 'Customer sign-off  (continued)');
+      ensureSpace(48, 'Customer sign-off  (continued)');
       fill(C.neutralSoft);
-      doc.roundedRect(M, y, CW, 22, 2.2, 2.2, 'F');
-      text('RECORD FINGERPRINT', M + 4, y + 6.3, { size: 6.4, style: 'bold', color: C.muted });
-      setFont(8.4, 'bold', C.ink);
+      doc.roundedRect(M, y, CW, 42, 2.2, 2.2, 'F');
+      text('RECORD ID', M + 4, y + 6.3, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
-      doc.setFontSize(8.6);
-      doc.text(signoff.fingerprint, M + 4, y + 12);
-      setFont(7.7, 'normal', C.muted);
-      doc.text('Signed copy for ' + pdfSafe(project.customer) + '. Fingerprint changes if the project data changes, so a later edit needs a new signature.', M + 4, y + 18, { maxWidth: CW - 8 });
+      doc.setFontSize(9);
+      doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      doc.text(pdfSafe(signoff.recordId || 'Not assigned'), M + 4, y + 11.8);
+      text('RECORD FINGERPRINT', M + 4, y + 17.8, { size: 6.4, style: 'bold', color: C.muted });
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(8.4);
+      doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      doc.text(pdfSafe(signoff.fingerprint), M + 4, y + 23);
+      text('SHA-256 RECORD HASH', M + 4, y + 29, { size: 6.4, style: 'bold', color: C.muted });
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(7.6);
+      doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      doc.text(pdfSafe(signoff.sha256 || 'Not recorded. Sign again to create a hash.'), M + 4, y + 34.4);
+      setFont(7.4, 'normal', C.muted);
+      doc.text(pdfSafe('Signed copy for ' + project.customer + '. The SHA-256 hash covers the canonical JSON of the full record. Any later edit changes the hash and needs a new signature.'), M + 4, y + 39.2, { maxWidth: CW - 8 });
     }
 
     /* ---------------- Build and number pages ---------------- */
 
     drawCover();
     drawChecklist();
+    drawResults();
     drawIssues();
     drawSettings();
     drawSignoff();

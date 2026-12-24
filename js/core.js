@@ -4,8 +4,13 @@
 
   const RO = (window.RobotIQ = window.RobotIQ || {});
 
-  RO.VERSION = '1.9.1';
+  RO.VERSION = '2.0.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
+
+  RO.STANDARDS = {
+    ISO3691: 'ISO 3691-4',
+    ANSI: 'ANSI R15.08'
+  };
   RO.JSPDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 
   const rawGroups = [
@@ -18,7 +23,7 @@
         { id: 's1_width', title: 'Aisles and doorways meet the minimum clear width for the robot and its load.' },
         { id: 's1_ramps', title: 'Ramps and slopes are within the robot gradient limit.' },
         { id: 's1_light', title: 'Lighting is sufficient for navigation sensors at every operating hour.' },
-        { id: 's1_crossings', title: 'Blind corners and pedestrian crossings are identified and marked.' },
+        { id: 's1_crossings', title: 'Blind corners and pedestrian crossings are identified and marked.', standards: ['ANSI R15.08'] },
         { id: 's1_bay', title: 'The charging bay is marked, reserved and clear of stored goods.' }
       ]
     },
@@ -53,12 +58,12 @@
       code: 'SAFE',
       title: 'Safety',
       items: [
-        { id: 's4_estop', title: 'Emergency stop buttons stop the robot within the required distance.' },
-        { id: 's4_reset', title: 'E-stop reset procedure is tested and explained to site staff.' },
-        { id: 's4_bumpers', title: 'Front and rear bumpers stop the robot on contact.' },
-        { id: 's4_fields', title: 'Safety field sizes match the site risk assessment.' },
-        { id: 's4_reduced', title: 'Reduced speed is active in all shared and pedestrian zones.' },
-        { id: 's4_lights', title: 'Warning sounds and indicator lights work during motion and reversing.' }
+        { id: 's4_estop', title: 'Emergency stop buttons stop the robot within the required distance.', standards: ['ISO 3691-4'] },
+        { id: 's4_reset', title: 'E-stop reset procedure is tested and explained to site staff.', standards: ['ISO 3691-4'] },
+        { id: 's4_bumpers', title: 'Front and rear bumpers stop the robot on contact.', standards: ['ISO 3691-4'] },
+        { id: 's4_fields', title: 'Safety field sizes match the site risk assessment.', standards: ['ISO 3691-4'] },
+        { id: 's4_reduced', title: 'Reduced speed is active in all shared and pedestrian zones.', standards: ['ISO 3691-4', 'ANSI R15.08'] },
+        { id: 's4_lights', title: 'Warning sounds and indicator lights work during motion and reversing.', standards: ['ANSI R15.08'] }
       ]
     },
     {
@@ -81,7 +86,7 @@
         { id: 's6_cycle', title: 'Pickup and drop-off missions complete for every load type.' },
         { id: 's6_payload', title: 'Load handling is stable at the rated payload.' },
         { id: 's6_integrations', title: 'Door, lift and handshake integrations work at this site.' },
-        { id: 's6_blocked', title: 'Robot clears a blocked route and continues the mission.' },
+        { id: 's6_blocked', title: 'Robot clears a blocked route and continues the mission.', standards: ['ANSI R15.08'] },
         { id: 's6_queue', title: 'Queueing and traffic rules hold with two or more robots.' },
         { id: 's6_logs', title: 'Mission logs show no unresolved errors after the test run.' }
       ]
@@ -107,7 +112,9 @@
       code: group.code,
       title: group.title,
       items: group.items.map(function (item, itemIndex) {
-        return { id: item.id, code: 'S' + (groupIndex + 1) + '.' + (itemIndex + 1), title: item.title };
+        const entry = { id: item.id, code: 'S' + (groupIndex + 1) + '.' + (itemIndex + 1), title: item.title };
+        if (Array.isArray(item.standards) && item.standards.length) entry.standards = item.standards.slice();
+        return entry;
       })
     };
   });
@@ -266,6 +273,113 @@
     return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
   };
 
+  RO.sha256 = function (input) {
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    const bytes = [];
+    const text = String(input);
+    for (let i = 0; i < text.length; i += 1) {
+      let code = text.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+        const next = text.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+          i += 1;
+        }
+      }
+      if (code < 0x80) bytes.push(code);
+      else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+      else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+      else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    const hi = Math.floor(bitLen / 0x100000000);
+    const lo = bitLen >>> 0;
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+    bytes.push((lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+    let h0 = 0x6a09e667;
+    let h1 = 0xbb67ae85;
+    let h2 = 0x3c6ef372;
+    let h3 = 0xa54ff53a;
+    let h4 = 0x510e527f;
+    let h5 = 0x9b05688c;
+    let h6 = 0x1f83d9ab;
+    let h7 = 0x5be0cd19;
+    const w = new Array(64);
+    for (let offset = 0; offset < bytes.length; offset += 64) {
+      for (let i = 0; i < 16; i += 1) {
+        w[i] = ((bytes[offset + i * 4] << 24) | (bytes[offset + i * 4 + 1] << 16) | (bytes[offset + i * 4 + 2] << 8) | bytes[offset + i * 4 + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i += 1) {
+        const x = w[i - 15];
+        const y = w[i - 2];
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h0;
+      let b = h1;
+      let c = h2;
+      let d = h3;
+      let e = h4;
+      let f = h5;
+      let g = h6;
+      let h = h7;
+      for (let i = 0; i < 64; i += 1) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + t1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (t1 + t2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0;
+      h1 = (h1 + b) >>> 0;
+      h2 = (h2 + c) >>> 0;
+      h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0;
+      h5 = (h5 + f) >>> 0;
+      h6 = (h6 + g) >>> 0;
+      h7 = (h7 + h) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4, h5, h6, h7].map(function (v) { return (v >>> 0).toString(16).padStart(8, '0'); }).join('');
+  };
+
+  RO.canonicalJSON = function (value) {
+    if (value === null) return 'null';
+    const type = typeof value;
+    if (type === 'number') return isFinite(value) ? JSON.stringify(value) : 'null';
+    if (type === 'boolean' || type === 'string') return JSON.stringify(value);
+    if (Array.isArray(value)) {
+      return '[' + value.map(function (item) { return RO.canonicalJSON(item === undefined ? null : item); }).join(',') + ']';
+    }
+    if (type === 'object') {
+      const keys = Object.keys(value).filter(function (key) {
+        return value[key] !== undefined && typeof value[key] !== 'function';
+      }).sort();
+      return '{' + keys.map(function (key) { return JSON.stringify(key) + ':' + RO.canonicalJSON(value[key]); }).join(',') + '}';
+    }
+    return 'null';
+  };
+
   RO.asString = function (value, max) {
     return typeof value === 'string' ? value.slice(0, max || 500) : '';
   };
@@ -296,6 +410,7 @@
     const paths = {
       plus: '<path d="M12 5v14M5 12h14"/>',
       play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+      stop: '<rect x="6" y="6" width="12" height="12" rx="1.6" fill="currentColor" stroke="none"/>',
       'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
       'arrow-left': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
       check: '<path d="M4.5 12.5l5 5 10-11"/>',
