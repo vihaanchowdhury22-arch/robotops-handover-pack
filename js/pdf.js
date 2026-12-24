@@ -641,6 +641,173 @@
       });
     }
 
+    /* ---------------- Diagnostics and approved fixes ---------------- */
+
+    function drawDiagnostics() {
+      const snapshots = Array.isArray(project.snapshots) ? project.snapshots : [];
+      let y = startSection(
+        'SECTION 03  /  DIAGNOSTICS',
+        'Diagnostics and approved fixes',
+        snapshots.length + ' diagnostic ' + (snapshots.length === 1 ? 'snapshot' : 'snapshots') + ' recorded. Recommendation only: the app sends no command to a robot and never changes a robot setting by itself.'
+      );
+
+      if (!snapshots.length) {
+        fill(C.soft);
+        doc.roundedRect(M, y, CW, 24, 2.5, 2.5, 'F');
+        text('No diagnostic snapshots were recorded for this project.', M + 5, y + 10, { size: 10.5, style: 'bold', color: C.ink });
+        text('Snapshots come from the Diagnostics tab, a simulator stall, or an imported snapshot JSON file.', M + 5, y + 16.5, { size: 8.6, color: C.muted });
+        return;
+      }
+
+      function actionLabel(action) {
+        if (action === 'simulated_apply') return 'SIMULATED APPLY';
+        if (action === 'approval') return 'APPROVAL';
+        if (action === 'rejection') return 'REJECTION';
+        if (action === 'snapshot') return 'SNAPSHOT';
+        return String(action || '').toUpperCase();
+      }
+
+      function drawSnapFlow() {
+        function ensureSpace(need) {
+          if (y + need > BOTTOM) y = newContentPage() + 2;
+        }
+        function row(value, size, style, color, gap) {
+          const lines = wrap(value, CW - 9, size || 8.2, style || 'normal');
+          const lineH = (size || 8.2) * 0.48;
+          ensureSpace(lines.length * lineH + (gap === undefined ? 2.2 : gap) + 2);
+          lines.forEach(function (line) {
+            setFont(size || 8.2, style || 'normal', color || C.ink2);
+            doc.text(line, M + 5.5, y + (size || 8.2) * 0.34);
+            y += lineH;
+          });
+          y += gap === undefined ? 2.2 : gap;
+        }
+        snapshots.slice().reverse().forEach(function (snap) {
+          const p = snap.proposal || {};
+          ensureSpace(26);
+          const cardTop = y;
+          // Measure the card, then draw a soft background behind its rows.
+          const startY = y;
+          y += 3.4;
+          row(RO.Store.snapshotRef(snap) + '   /   ' + RO.fmtDateTime(snap.timestamp) + '   /   ' + snap.mission + '   /   ' + snap.mapZone, 9.2, 'bold', C.ink, 0.4);
+          row('Robot ' + (snap.robotModel || '-') + '  /  Serial ' + (snap.serial || '-') + '  /  Source ' + snap.source + (snap.project ? '  /  Project ' + snap.project : '') + (snap.linkedRunId ? '  /  Linked run ' + snap.linkedRunId : ''), 7.6, 'normal', C.muted, 1.4);
+          row('Cause: error codes ' + (snap.errorCodes || 'none') + '  /  zone ' + (snap.mapZone || '-') + '  /  Wi-Fi threshold ' + (snap.wifiHandoffThresholdDbm === null || snap.wifiHandoffThresholdDbm === undefined ? '-' : snap.wifiHandoffThresholdDbm + ' dBm') + '  /  handoffs ' + (snap.handoffCount10Min === null || snap.handoffCount10Min === undefined ? '-' : snap.handoffCount10Min) + '  /  speed ' + (snap.speedSetting === null || snap.speedSetting === undefined ? '-' : snap.speedSetting + ' m/s') + '  /  buffer ' + (snap.obstacleBufferCm === null || snap.obstacleBufferCm === undefined ? '-' : snap.obstacleBufferCm + ' cm') + '  /  battery ' + (snap.batteryPct === null || snap.batteryPct === undefined ? '-' : snap.batteryPct + '%') + '  /  charger ' + (snap.chargerState || 'unknown'), 7.8, 'normal', C.ink2, 0.8);
+          row('Rule ' + (p.ruleId || '-') + (p.description ? ': ' + p.description : ''), 7.8, 'normal', C.ink2, 1.6);
+          if (p.refused) {
+            row('Rule proposed ' + (p.originalFixLabel || p.originalFix || 'a fix') + ' ' + (p.originalValueText || '') + '. REFUSED: the value is outside the allowed range. Escalated to vendor without clamping.', 8.2, 'bold', C.bad, 1.2);
+            row('Proposed fix: Escalate to vendor   /   Confidence: low', 8.4, 'bold', C.ink, 1.0);
+            row('Reason: ' + (p.reason || ''), 7.9, 'normal', C.ink2, 1.4);
+          } else {
+            row('Proposed fix: ' + (p.fixLabel || p.fix || '-') + (p.valueText ? ' to ' + p.valueText : '') + '   /   Confidence: ' + (p.confidence || 'low') + (p.escalated ? '   /   ESCALATED TO VENDOR' : ''), 8.4, 'bold', p.escalated ? C.warn : C.ink, 1.0);
+            if (p.currentText || p.valueText) {
+              row('Current value: ' + (p.currentText || '-') + '   /   Proposed value: ' + (p.valueText || '-'), 7.9, 'normal', C.ink2, 1.0);
+            }
+            row('Reason: ' + (p.reason || ''), 7.9, 'normal', C.ink2, 1.4);
+          }
+          const decision = snap.decision || { status: 'pending' };
+          let statusLine;
+          let statusColor = C.muted;
+          if (decision.status === 'approved' && snap.applied) {
+            statusLine = 'Approved by ' + (decision.by || '-') + ' on ' + RO.fmtDateTime(decision.at) + '. SIMULATED APPLY by ' + (snap.applied.by || '-') + ' on ' + RO.fmtDateTime(snap.applied.at) + ' (simulator only, no robot command sent).';
+            statusColor = C.ok;
+          } else if (decision.status === 'approved') {
+            statusLine = 'Approved by ' + (decision.by || '-') + ' on ' + RO.fmtDateTime(decision.at) + '. Not yet applied in the simulator.';
+            statusColor = C.ok;
+          } else if (decision.status === 'rejected') {
+            statusLine = 'Rejected by ' + (decision.by || '-') + ' on ' + RO.fmtDateTime(decision.at) + '. No change was made.';
+            statusColor = C.bad;
+          } else if (p.escalated) {
+            statusLine = 'Escalated to vendor. No simulator apply is offered for this snapshot.';
+            statusColor = C.warn;
+          } else {
+            statusLine = 'Pending approval. No fix is applied until a person approves it and presses SIMULATED APPLY inside the simulator.';
+          }
+          row('Status: ' + statusLine, 7.9, 'bold', statusColor, 1.0);
+          if (snap.engineerNote) row('Engineer note: ' + snap.engineerNote, 7.6, 'normal', C.muted, 1.0);
+          y += 2.8;
+          // Card background drawn behind the rows would cover text, so use a left marker and a soft rule only.
+          fill(p.escalated ? C.warn : C.accent);
+          doc.rect(M, cardTop, 1.4, Math.max(6, y - cardTop - 3.2), 'F');
+          rule(M, y - 1, RIGHT, C.lineSoft, 0.22);
+          y += 3.2;
+        });
+      }
+      drawSnapFlow();
+    }
+
+    /* ---------------- Audit trail ---------------- */
+
+    function drawAudit() {
+      const entries = Array.isArray(project.audit) ? project.audit : [];
+      const chain = RO.Store.verifyAudit(project);
+      let y = startSection(
+        'SECTION 04  /  AUDIT TRAIL',
+        'Audit trail',
+        'A hash-chained entry is added for every snapshot, approval, rejection and simulated apply.'
+      );
+
+      fill(chain.ok ? C.okSoft : C.badSoft);
+      doc.roundedRect(M, y, CW, 17, 2.5, 2.5, 'F');
+      fill(chain.ok ? C.ok : C.bad);
+      doc.roundedRect(M + 4, y + 3.6, chain.ok ? 32 : 38, 9.8, 1.8, 1.8, 'F');
+      text(chain.ok ? 'CHAIN VALID' : 'CHAIN BROKEN', M + 4 + (chain.ok ? 16 : 19), y + 10.2, { size: 7.4, style: 'bold', color: C.white, align: 'center' });
+      text(fitText(chain.ok ? chain.message + ' Each entry hash covers the entry fields and the hash of the entry before it.' : chain.message, CW - 52, 8, 'normal'), M + (chain.ok ? 41 : 47), y + 10, { size: 8, style: chain.ok ? 'normal' : 'bold', color: chain.ok ? C.ink2 : C.bad });
+      y += 24;
+
+      if (!entries.length) {
+        fill(C.soft);
+        doc.roundedRect(M, y, CW, 20, 2.5, 2.5, 'F');
+        text('No audit entries were recorded for this project.', M + 5, y + 9, { size: 10, style: 'bold', color: C.ink });
+        text('Record a diagnostic snapshot or approve and apply a fix in the simulator to start the audit trail.', M + 5, y + 14.8, { size: 8.2, color: C.muted });
+        return;
+      }
+
+      function drawAuditHeader(top) {
+        fill(C.dark);
+        doc.rect(M, top, CW, 7.5, 'F');
+        text('ENTRY', M + 2.2, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+        text('TIME', M + 14, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+        text('ACTOR', M + 52, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+        text('ACTION', M + 86, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+        text('DETAIL AND HASH CHAIN', M + 122, top + 5, { size: 6.4, style: 'bold', color: C.cream });
+        return top + 7.5;
+      }
+
+      function actionLabel(action) {
+        if (action === 'simulated_apply') return 'SIMULATED APPLY';
+        return String(action || '').toUpperCase();
+      }
+
+      y = drawAuditHeader(y);
+      entries.forEach(function (entry, index) {
+        const detailLines = wrap(entry.detail || '-', CW - 125, 7.5, 'normal');
+          const hashText = entry.hash || '(missing)';
+        const rowH = 6.4 + detailLines.length * 3.5 + 7.6;
+        if (y + rowH > BOTTOM) y = drawAuditHeader(newContentPage());
+        if (index % 2 === 1) {
+          fill(C.soft);
+          doc.rect(M, y, CW, rowH, 'F');
+        }
+        text('#' + entry.seq, M + 2.2, y + 4.8, { size: 7.6, style: 'bold', color: C.ink });
+        text(RO.fmtDateTime(entry.at), M + 14, y + 4.8, { size: 6.9, style: 'normal', color: C.ink2 });
+        const actorLines = wrap(entry.actor || '-', 30, 7, 'bold');
+        actorLines.slice(0, 2).forEach(function (line, li) { text(line, M + 52, y + 4.8 + li * 3.3, { size: 7, style: 'bold', color: C.ink }); });
+        text(fitText(actionLabel(entry.action), 33, 6.8, 'bold'), M + 86, y + 4.8, { size: 6.8, style: 'bold', color: entry.action === 'simulated_apply' ? C.accentDark : C.ink2 });
+        detailLines.forEach(function (line, li) {
+          setFont(7.5, 'normal', C.ink2);
+          doc.text(line, M + 122, y + 4.8 + li * 3.5);
+        });
+        const hy = y + 6.4 + detailLines.length * 3.5 + 0.8;
+        doc.setFont('courier', 'normal');
+        doc.setFontSize(5.2);
+        doc.setTextColor(C.muted[0], C.muted[1], C.muted[2]);
+        doc.text(pdfSafe('Hash ' + hashText), M + 14, hy);
+        doc.text(pdfSafe('Prev ' + (entry.prevHash || '(missing)')), M + 14, hy + 2.9);
+        rule(M, y + rowH, RIGHT, C.lineSoft, 0.22);
+        y += rowH;
+      });
+    }
+
     /* ---------------- Issues ---------------- */
 
     function severityColors(severity) {
@@ -652,7 +819,7 @@
     function drawIssues() {
       const openCount = stats.open;
       let y = startSection(
-        'SECTION 03  /  ISSUES LOG',
+        'SECTION 05  /  ISSUES LOG',
         'Issues log',
         openCount + ' open   /   ' + stats.resolved + ' resolved   /   ' + stats.openBy.critical + ' critical open' + (signoff ? '   /   open issues accepted at sign-off are marked' : '')
       );
@@ -760,7 +927,7 @@
 
     function drawSettings() {
       let y = startSection(
-        'SECTION 04  /  SETTINGS RECORD',
+        'SECTION 06  /  SETTINGS RECORD',
         'Settings record',
         stats.settingsRecorded + ' of ' + RO.SETTINGS.length + ' key robot settings recorded. Each value shows who changed it and when.'
       );
@@ -870,7 +1037,7 @@
 
     function drawSignoff() {
       let y = startSection(
-        'SECTION 05  /  ACCEPTANCE',
+        'SECTION 07  /  ACCEPTANCE',
         'Customer sign-off',
         'Customer acceptance of the completed checks and any open issues listed below.'
       );
@@ -1073,6 +1240,8 @@
     drawCover();
     drawChecklist();
     drawResults();
+    drawDiagnostics();
+    drawAudit();
     drawIssues();
     drawSettings();
     drawSignoff();

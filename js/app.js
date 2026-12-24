@@ -18,11 +18,14 @@
   const photoInput = document.getElementById('photo-input');
   const importInput = document.getElementById('import-input');
   const verifyInput = document.getElementById('verify-input');
+  const snapshotInput = document.getElementById('snapshot-input');
 
   const TABS = [
     { id: 'checklist', label: 'Checklist', icon: 'clipboard' },
     { id: 'runs', label: 'Run tests', icon: 'play' },
     { id: 'results', label: 'Results', icon: 'check-circle' },
+    { id: 'diagnostics', label: 'Diagnostics', icon: 'pulse' },
+    { id: 'simulator', label: 'Simulator', icon: 'robot' },
     { id: 'issues', label: 'Issues', icon: 'alert' },
     { id: 'settings', label: 'Settings', icon: 'sliders' },
     { id: 'activity', label: 'Activity', icon: 'clock' },
@@ -45,6 +48,8 @@
     photoTarget: null,
     signoffDraft: null,
     runDraft: null,
+    snapDraft: null,
+    sim: null,
     activeModal: null,
     lastFocus: null,
     pdfBusy: false
@@ -52,6 +57,7 @@
 
   let saveTimer = null;
   let runTimerHandle = null;
+  let simTimerHandle = null;
 
   /* ================= Saving ================= */
 
@@ -250,7 +256,7 @@
   function parseRoute() {
     const hash = location.hash || '#/projects';
     if (hash === '#/projects' || hash === '#/' || hash === '#') return { view: 'projects', projectId: null, tab: null };
-    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|runs|results|issues|settings|activity|signoff|export))?\/?$/i);
+    const match = hash.match(/^#\/p\/([a-z0-9_-]+)(?:\/(checklist|runs|results|diagnostics|simulator|issues|settings|activity|signoff|export))?\/?$/i);
     if (match) {
       const project = S.getProject(match[1]);
       if (project) {
@@ -283,6 +289,21 @@
       ui.issueFilter = 'all';
       ui.issueQuery = '';
       ui.issueSeverity = 'all';
+    }
+    const stayingOnSim = route.view === 'workspace' && route.tab === 'simulator' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'simulator';
+    if (!stayingOnSim) {
+      stopSimLoop();
+      if (ui.sim) {
+        if (route.projectId !== ui.sim.projectId) {
+          ui.sim = null;
+        } else {
+          ui.sim.token += 1;
+          ui.sim.demoRunning = false;
+        }
+      }
+    }
+    if (!(route.view === 'workspace' && route.tab === 'diagnostics' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'diagnostics')) {
+      ui.snapDraft = null;
     }
     ui.route = route;
     if (route.view === 'projects') {
@@ -328,6 +349,12 @@
     }
 
     if (document.getElementById('signoff-form')) initSignaturePad();
+
+    if (document.getElementById('sim-canvas')) {
+      updateSimDom();
+      drawSimCanvas();
+      startSimLoop();
+    }
 
     if (document.getElementById('run-timer-value') && ui.runDraft) {
       if (ui.runDraft.running && !runTimerHandle) {
@@ -581,6 +608,8 @@
     let panel = '';
     if (tab === 'runs') panel = renderRunsPanel(project, stats);
     else if (tab === 'results') panel = renderResultsPanel(project, stats);
+    else if (tab === 'diagnostics') panel = renderDiagnosticsPanel(project, stats);
+    else if (tab === 'simulator') panel = renderSimulatorPanel(project, stats);
     else if (tab === 'issues') panel = renderIssuesPanel(project, stats);
     else if (tab === 'settings') panel = renderSettingsPanel(project, stats);
     else if (tab === 'activity') panel = renderActivityPanel(project, stats);
@@ -1163,6 +1192,791 @@
         runRows +
       '</div>'
     );
+  }
+
+  /* ================= Diagnostics ================= */
+
+  function snapshotPhotoMarkup(photo) {
+    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-snapshot-photo">' + icon('camera', 18) + ' Add photo</button>';
+    return (
+      '<div class="modal-photo">' +
+        '<img src="' + esc(photo.data) + '" alt="Snapshot photo preview">' +
+        '<div class="modal-photo-actions">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-snapshot-photo">Replace photo</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-snapshot-photo">Remove</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function paintSnapPhotoField() {
+    const el = document.getElementById('snap-photo-field');
+    if (el) el.innerHTML = snapshotPhotoMarkup(ui.snapDraft ? ui.snapDraft.photo : null);
+  }
+
+  function snapshotFormHtml(project) {
+    const zones = RO.Sim ? RO.Sim.ZONE_NAMES : ['Aisle 1', 'Aisle 2', 'Aisle 3', 'Aisle 4', 'Dock 1', 'Dock 2', 'Drop zone'];
+    const zoneOptions = zones.map(function (zone) { return '<option value="' + esc(zone) + '">' + esc(zone) + '</option>'; }).join('');
+    const runOptions = '<option value="">None</option>' + (project.runs || []).slice().reverse().map(function (run) {
+      return '<option value="' + esc(run.id) + '">' + esc(run.mission) + ' (' + fmtSeconds(run.actualSeconds, 1) + ' s, ' + (run.result === 'pass' ? 'pass' : 'fail') + ')</option>';
+    }).join('');
+    const chargerOptions = [['idle', 'Idle, not on charger'], ['docked', 'Docked'], ['charging', 'Charging'], ['fault', 'Charger fault'], ['unknown', 'Unknown']].map(function (pair) {
+      return '<option value="' + pair[0] + '">' + pair[1] + '</option>';
+    }).join('');
+    const numField = function (id, label, unit, value, hint, step) {
+      return '<div class="field"><label for="' + id + '">' + label + '</label><div class="input-with-unit"><input id="' + id + '" name="' + id + '" type="number" inputmode="decimal" step="' + (step || '0.1') + '" value="' + esc(value) + '">' + (unit ? '<span class="unit-addon">' + unit + '</span>' : '') + '</div><p class="hint">' + hint + '</p></div>';
+    };
+    const photo = ui.snapDraft ? ui.snapDraft.photo : null;
+    return (
+      '<form id="snapshot-form" class="snap-form-card" novalidate>' +
+        '<div class="snap-form-head"><div><p class="eyebrow">NEW SNAPSHOT</p><h3>Record a diagnostic snapshot</h3></div><span class="recorded-chip">' + icon('robot', 14) + ' Recommendation only</span></div>' +
+        '<p class="modal-intro">Project, robot model and serial come from this project: <strong>' + esc(project.customer) + '</strong> / ' + esc(project.robotModel) + ' / ' + esc(project.serial) + '.</p>' +
+        '<div class="form-grid2">' +
+          '<div class="field"><label for="snap-mission">Mission <span class="req">*</span></label><input id="snap-mission" name="snap-mission" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Aisle A pickup to Despatch 1"></div>' +
+          '<div class="field"><label for="snap-zone">Map zone <span class="req">*</span></label><select id="snap-zone" name="snap-zone">' + zoneOptions + '</select></div>' +
+        '</div>' +
+        '<div class="form-grid3">' +
+          numField('snap-speed', 'Speed setting', 'm/s', '1.2', 'Current robot speed setting.', '0.1') +
+          numField('snap-buffer', 'Obstacle buffer', 'cm', '12', 'Distance kept around obstacles.', '1') +
+          numField('snap-wifi', 'Wi-Fi handoff threshold', 'dBm', '-72', 'Signal level where the robot roams to the next access point.', '1') +
+        '</div>' +
+        '<div class="form-grid3">' +
+          numField('snap-handoffs', 'Handoffs last 10 minutes', '', '0', 'Count of Wi-Fi handoffs.', '1') +
+          numField('snap-battery', 'Battery', '%', '85', 'Battery level at the snapshot.', '1') +
+          '<div class="field"><label for="snap-charger">Charger state</label><select id="snap-charger" name="snap-charger">' + chargerOptions + '</select></div>' +
+        '</div>' +
+        '<div class="form-grid2">' +
+          '<div class="field"><label for="snap-errors">Error codes (free text)</label><input id="snap-errors" name="snap-errors" type="text" maxlength="300" autocomplete="off" placeholder="e.g. WIFI-DEAD-ZONE, LOW-WIFI"></div>' +
+          '<div class="field"><label for="snap-run">Linked test run (optional)</label><select id="snap-run" name="snap-run">' + runOptions + '</select></div>' +
+        '</div>' +
+        '<div class="field"><label for="snap-note">Engineer note (optional)</label><textarea id="snap-note" name="snap-note" rows="2" maxlength="1500" placeholder="What did you see, and where?"></textarea></div>' +
+        '<div class="field"><span class="run-field-label">Photo (optional)</span><div id="snap-photo-field" class="issue-photo-field">' + snapshotPhotoMarkup(photo) + '</div></div>' +
+        '<div id="snapshot-error" class="form-error" role="alert" hidden></div>' +
+        '<div class="snap-form-actions"><button type="submit" class="btn btn-primary btn-lg">' + icon('pulse', 18) + ' Save snapshot and run rules</button><button type="button" class="btn btn-outline" data-action="import-snapshot">' + icon('upload', 17) + ' Import snapshot JSON</button></div>' +
+      '</form>'
+    );
+  }
+
+  function renderSnapshotCard(snap, options) {
+    const opts = options || {};
+    const project = getCurrentProject();
+    const locked = isProjectLocked(project);
+    const p = snap.proposal || {};
+    const decision = snap.decision || { status: 'pending', by: '', at: '' };
+    const ref = S.snapshotRef(snap);
+    const facts = [
+      ['MISSION', snap.mission],
+      ['ZONE', snap.mapZone],
+      ['WI-FI THRESHOLD', snap.wifiHandoffThresholdDbm === null || snap.wifiHandoffThresholdDbm === undefined ? '-' : snap.wifiHandoffThresholdDbm + ' dBm'],
+      ['HANDOFFS 10 MIN', snap.handoffCount10Min === null || snap.handoffCount10Min === undefined ? '-' : String(snap.handoffCount10Min)],
+      ['SPEED', snap.speedSetting === null || snap.speedSetting === undefined ? '-' : snap.speedSetting + ' m/s'],
+      ['OBSTACLE BUFFER', snap.obstacleBufferCm === null || snap.obstacleBufferCm === undefined ? '-' : snap.obstacleBufferCm + ' cm'],
+      ['BATTERY', snap.batteryPct === null || snap.batteryPct === undefined ? '-' : snap.batteryPct + '%'],
+      ['CHARGER', snap.chargerState || 'unknown'],
+      ['SOURCE', snap.source || 'manual'],
+      ['RECORDED', RO.fmtDateTime(snap.timestamp)]
+    ].map(function (pair) { return '<div><dt>' + esc(pair[0]) + '</dt><dd>' + esc(pair[1]) + '</dd></div>'; }).join('');
+
+    let proposalHtml;
+    if (p.refused) {
+      proposalHtml = (
+        '<div class="snap-refused"><span class="snap-refused-pill">REFUSED - OUT OF RANGE</span>' +
+        '<p><strong>Rule ' + esc(p.ruleId) + '</strong> proposed ' + esc(p.originalFixLabel || p.originalFix || 'a fix') + ' ' + esc(p.originalValueText || '') + '. That value is outside its allowed range. The app did not clamp it.</p></div>' +
+        '<div class="snap-proposal-grid">' +
+          '<div><span class="mini-label">PROPOSED FIX</span><strong class="snap-fix-escalated">Escalate to vendor</strong></div>' +
+          '<div><span class="mini-label">CURRENT VALUE</span><span>' + esc(p.currentText || '-') + '</span></div>' +
+          '<div><span class="mini-label">PROPOSED VALUE</span><span class="mono">' + esc(p.originalValueText || '-') + ' (refused)</span></div>' +
+        '</div>' +
+        '<p class="snap-reason"><strong>Reason:</strong> ' + esc(p.reason) + '</p>'
+      );
+    } else {
+      proposalHtml = (
+        '<div class="snap-proposal-grid">' +
+          '<div><span class="mini-label">PROPOSED FIX</span><strong class="snap-fix">' + esc(p.fixLabel || p.fix || '-') + (p.valueText ? ' to ' + esc(p.valueText) : '') + '</strong>' + (p.escalated ? '<span class="pill snap-escalate-pill">ESCALATED TO VENDOR</span>' : '') + '</div>' +
+          '<div><span class="mini-label">CURRENT VALUE</span><span>' + esc(p.currentText || '-') + '</span></div>' +
+          '<div><span class="mini-label">PROPOSED VALUE</span><span class="mono">' + esc(p.valueText || '-') + '</span></div>' +
+          '<div><span class="mini-label">CONFIDENCE</span><span class="snap-confidence" data-confidence="' + esc(p.confidence || 'low') + '">' + esc(RO.Rules.confidenceLabel(p.confidence)) + '</span></div>' +
+        '</div>' +
+        '<p class="snap-reason"><strong>Reason:</strong> ' + esc(p.reason) + '</p>'
+      );
+    }
+
+    let decisionHtml;
+    if (decision.status === 'pending') {
+      decisionHtml = locked
+        ? '<p class="snap-decision">Pending. This project is signed, so the snapshot is frozen.</p>'
+        : '<div class="snap-decision-row">' +
+            '<div class="field"><label for="snap-approver-' + esc(snap.id) + '">Approver name</label><input id="snap-approver-' + esc(snap.id) + '" class="snap-approver" type="text" maxlength="120" autocomplete="off" placeholder="Who approves or rejects this fix?" value="' + esc(project.engineer || '') + '"></div>' +
+            '<div class="snap-decision-actions">' +
+              '<button type="button" class="btn btn-primary" data-action="snapshot-approve" data-id="' + esc(snap.id) + '">' + icon('check', 17) + ' Approve</button>' +
+              '<button type="button" class="btn btn-outline" data-action="snapshot-reject" data-id="' + esc(snap.id) + '">' + icon('x', 17) + ' Reject</button>' +
+            '</div>' +
+          '</div>';
+    } else if (decision.status === 'approved') {
+      decisionHtml = '<p class="snap-decision is-approved"><strong>Approved</strong> by ' + esc(decision.by || '-') + ' on ' + esc(RO.fmtDateTime(decision.at)) + '.</p>';
+    } else {
+      decisionHtml = '<p class="snap-decision is-rejected"><strong>Rejected</strong> by ' + esc(decision.by || '-') + ' on ' + esc(RO.fmtDateTime(decision.at)) + '. No change was made.</p>';
+    }
+
+    let applyHtml = '';
+    if (snap.applied) {
+      applyHtml = '<p class="snap-applied"><strong>SIMULATED APPLY</strong> by ' + esc(snap.applied.by || '-') + ' on ' + esc(RO.fmtDateTime(snap.applied.at)) + '. Simulator only. No robot was contacted.</p>';
+    } else if (opts.inSimulator && decision.status === 'approved' && !p.escalated && !locked) {
+      applyHtml = '<div class="sim-apply-box"><button type="button" class="btn btn-simulated-apply" data-action="sim-apply" data-id="' + esc(snap.id) + '">' + icon('play', 20) + ' SIMULATED APPLY</button><p class="sim-apply-note"><strong>Simulator only.</strong> This changes a simulator parameter and writes a simulated audit entry. No command is sent to a robot.</p></div>';
+    } else if (decision.status === 'approved' && p.escalated) {
+      applyHtml = '<p class="snap-decision is-escalated">Escalated to the vendor. No simulator apply is offered for this snapshot.</p>';
+    }
+
+    return (
+      '<article class="snapshot-card' + (p.escalated ? ' is-escalated' : '') + (p.refused ? ' is-refused' : '') + '" data-snapshot-id="' + esc(snap.id) + '" data-fix="' + esc(p.fix || '') + '" data-escalated="' + (p.escalated ? '1' : '0') + '" data-decision="' + esc(decision.status) + '" data-applied="' + (snap.applied ? '1' : '0') + '">' +
+        '<div class="snap-head"><div><span class="snap-ref mono">' + esc(ref) + '</span><h3>' + esc(snap.mission) + '</h3></div><span class="snap-source-pill">' + esc(snap.source || 'manual') + '</span></div>' +
+        '<p class="snap-cause"><strong>Cause:</strong> ' + (snap.errorCodes ? 'Error codes ' + esc(snap.errorCodes) : 'No error codes') + ' in ' + esc(snap.mapZone || 'unknown zone') + '. Rule <span class="mono">' + esc(p.ruleId || '-') + '</span>: ' + esc(p.description || '') + '</p>' +
+        '<dl class="snap-facts">' + facts + '</dl>' +
+        proposalHtml +
+        (snap.engineerNote ? '<p class="snap-note"><strong>Engineer note:</strong> ' + esc(snap.engineerNote) + '</p>' : '') +
+        (snap.photo ? '<div class="run-item-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="snapshot" data-photo-id="' + esc(snap.id) + '" aria-label="View snapshot photo"><img src="' + esc(snap.photo.data) + '" alt="Photo attached to diagnostic snapshot"></button></div>' : '') +
+        decisionHtml + applyHtml +
+      '</article>'
+    );
+  }
+
+  function renderAuditSection(project) {
+    const audit = S.verifyAudit(project);
+    const entries = Array.isArray(project.audit) ? project.audit.slice().reverse() : [];
+    const items = entries.length
+      ? entries.map(function (entry) {
+          return (
+            '<li class="audit-entry" data-seq="' + esc(entry.seq) + '" data-action-name="' + esc(entry.action) + '">' +
+              '<div class="audit-top"><span class="audit-seq mono">#' + esc(entry.seq) + '</span><span class="audit-action" data-action-name="' + esc(entry.action) + '">' + esc(entry.action === 'simulated_apply' ? 'SIMULATED APPLY' : entry.action.toUpperCase()) + '</span><span class="audit-actor">' + esc(entry.actor) + '</span><span class="audit-time">' + esc(RO.fmtDateTime(entry.at)) + '</span></div>' +
+              '<p class="audit-detail">' + esc(entry.detail) + '</p>' +
+              '<p class="audit-hashes"><span class="mini-label">HASH</span><span class="mono audit-hash">' + esc(entry.hash) + '</span><span class="mini-label">PREV</span><span class="mono audit-prev">' + esc(entry.prevHash) + '</span></p>' +
+            '</li>'
+          );
+        }).join('')
+      : '<li class="audit-empty">No audit entries yet. Save a snapshot, approve or reject it, or run the simulator demo to start the chain.</li>';
+    return (
+      '<section id="audit-section" class="audit-card" aria-labelledby="audit-title">' +
+        '<div class="audit-head"><div><p class="eyebrow">AUDIT TRAIL</p><h3 id="audit-title">Hash-chained audit trail</h3></div>' +
+          '<div class="audit-head-actions"><span id="audit-status" class="audit-status" data-audit-state="' + (audit.ok ? 'valid' : 'broken') + '">' + (audit.ok ? 'CHAIN VALID' : 'CHAIN BROKEN') + '</span><button type="button" class="btn btn-outline btn-sm" data-action="verify-audit">' + icon('shield', 16) + ' Verify audit chain</button></div>' +
+        '</div>' +
+        '<p class="audit-message" id="audit-message" data-audit-state="' + (audit.ok ? 'valid' : 'broken') + '">' + esc(audit.message) + '</p>' +
+        '<ol class="audit-list">' + items + '</ol>' +
+      '</section>'
+    );
+  }
+
+  function renderDiagnosticsPanel(project) {
+    const locked = isProjectLocked(project);
+    const snapshots = Array.isArray(project.snapshots) ? project.snapshots : [];
+    const audit = S.verifyAudit(project);
+    const rules = RO.Rules.getRules();
+    const ruleItems = rules.rules.map(function (rule) {
+      const allow = rules.allowlist[rule.fix] || {};
+      const value = rule.valueFrom ? 'from ' + rule.valueFrom : (rule.value !== null && rule.value !== undefined ? String(rule.value) + (allow.unit ? ' ' + allow.unit : '') : 'action');
+      const range = allow.kind === 'number' ? ' <span class="rule-range">range ' + allow.min + ' to ' + allow.max + ' ' + allow.unit + '</span>' : '';
+      return '<li class="rule-item"><div class="rule-line"><span class="mono rule-id">' + esc(rule.id) + '</span><span class="rule-fix">' + esc(allow.label || rule.fix) + ' <span class="mono">' + esc(value) + '</span>' + range + '</span><span class="snap-confidence" data-confidence="' + esc(rule.confidence) + '">' + esc(RO.Rules.confidenceLabel(rule.confidence)) + '</span></div><p class="rule-desc">' + esc(rule.description) + '</p><p class="rule-reason">' + esc(rule.reason) + '</p></li>';
+    }).join('');
+    const allowItems = Object.keys(rules.allowlist).map(function (key) {
+      const def = rules.allowlist[key];
+      const range = def.kind === 'number' ? def.min + ' to ' + def.max + ' ' + def.unit : (def.kind === 'zone' ? 'a map zone name' : 'no value');
+      return '<li><span class="mono">' + esc(key) + '</span> - ' + esc(def.label) + ' (' + esc(range) + ')</li>';
+    }).join('');
+
+    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' Import snapshot JSON</button>';
+    let notices = '';
+    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> Diagnostic snapshots and audit entries are frozen. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
+    if (!audit.ok) notices += '<div class="notice notice-bad" role="alert">' + icon('alert', 18) + '<div><strong>Audit trail broken.</strong> ' + esc(audit.message) + '</div></div>';
+
+    const snapshotHtml = snapshots.length
+      ? '<div class="snapshot-list" id="snapshot-list">' + snapshots.slice().reverse().map(function (snap) { return renderSnapshotCard(snap, { inSimulator: false }); }).join('') + '</div>'
+      : '<div class="empty-panel snap-empty"><div class="empty-icon">' + icon('pulse', 28) + '</div><h3>No diagnostic snapshots yet</h3><p>Record a snapshot above, import a snapshot JSON file, or run a mission in the Simulator. The rule engine proposes one fix from the allowlist and never sends a command to a robot.</p></div>';
+
+    return (
+      panelHead('04 / DIAGNOSTICS', 'Diagnostics', 'Snapshots and rule-based recommendations. The app is recommendation only: it never sends a command to a robot and never changes a robot setting by itself.', action) +
+      '<div class="diag-stack">' +
+        notices +
+        '<div class="diag-grid">' +
+          (locked ? '' : snapshotFormHtml(project)) +
+          '<section class="rules-card" aria-labelledby="rules-title">' +
+            '<details open><summary><span><p class="eyebrow">RULES FILE</p><h3 id="rules-title">rules.json <span class="count-badge">' + rules.rules.length + ' rules</span></h3></span><span class="rules-toggle">Show or hide</span></summary>' +
+              '<p class="hint">Readable JSON file at <span class="mono">rules.json</span>. One matching rule per snapshot. An out-of-range value or no match returns <span class="mono">escalate_to_vendor</span>; values are never clamped.</p>' +
+              '<div class="allowlist"><span class="mini-label">ALLOWLIST</span><ul>' + allowItems + '</ul></div>' +
+              '<ol class="rule-list">' + ruleItems + '</ol>' +
+            '</details>' +
+          '</section>' +
+        '</div>' +
+        '<section class="snapshots-section" aria-labelledby="snapshots-title"><div class="runs-recorded-head"><h3 id="snapshots-title">Snapshots <span class="count-badge">' + snapshots.length + '</span></h3>' + (locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' Import snapshot JSON</button>') + '</div>' + snapshotHtml + '</section>' +
+        renderAuditSection(project) +
+      '</div>'
+    );
+  }
+
+  /* ================= Simulator ================= */
+
+  function stopSimLoop() {
+    if (simTimerHandle) {
+      clearInterval(simTimerHandle);
+      simTimerHandle = null;
+    }
+  }
+
+  function createSimEngine() {
+    return RO.Sim.create({
+      onRunEnd: function (run) { handleSimRunEnd(run); },
+      onStall: function (diag) { return handleSimStall(diag); }
+    });
+  }
+
+  function ensureSim(project) {
+    if (!ui.sim || ui.sim.projectId !== project.id) {
+      stopSimLoop();
+      ui.sim = {
+        projectId: project.id,
+        engine: null,
+        multiplier: 10,
+        token: 0,
+        demoRunning: false,
+        missionInput: '',
+        caption: 'No mission is running. Press Start mission for a clean simulated run, or Run demo scenario to play the full story. The simulator never contacts a robot.'
+      };
+      ui.sim.engine = createSimEngine();
+    }
+    if (!ui.sim.engine) ui.sim.engine = createSimEngine();
+    return ui.sim;
+  }
+
+  function setSimCaption(text) {
+    if (!ui.sim) return;
+    ui.sim.caption = text;
+    const el = document.getElementById('sim-caption');
+    if (el) el.textContent = text;
+  }
+
+  function handleSimRunEnd(run) {
+    const project = getCurrentProject();
+    const sim = ui.sim;
+    if (!project || !sim || sim.projectId !== project.id) return;
+    if (isProjectLocked(project)) return;
+    try {
+      S.addRun(project, {
+        mission: run.mission,
+        targetSeconds: run.targetSeconds,
+        actualSeconds: run.actualSeconds,
+        result: run.result,
+        interventions: run.interventions,
+        note: run.note,
+        startedAt: run.startedAt
+      });
+      commit();
+    } catch (error) {
+      toast(error.message || 'The simulated run could not be recorded.', 'error', 5000);
+    }
+    rerender();
+  }
+
+  function handleSimStall(diag) {
+    const project = getCurrentProject();
+    const sim = ui.sim;
+    if (!project || !sim || sim.projectId !== project.id) return null;
+    if (isProjectLocked(project)) return null;
+    try {
+      const snapshot = S.addSnapshot(project, Object.assign({}, diag, {
+        robotModel: project.robotModel,
+        serial: project.serial,
+        project: project.customer + ' / ' + project.site
+      }), { actor: sim.demoRunning ? 'Demo scenario' : (project.engineer || 'Simulator'), source: 'simulator' });
+      commit();
+      rerender();
+      return snapshot;
+    } catch (error) {
+      toast(error.message || 'The diagnostic snapshot could not be saved.', 'error', 5000);
+      return null;
+    }
+  }
+
+  function renderSimulatorPanel(project) {
+    const locked = isProjectLocked(project);
+    const sim = ensureSim(project);
+    const target = targetSecondsFor(project);
+    const missionValue = sim.missionInput || ((project.runs || []).length ? project.runs[project.runs.length - 1].mission : 'Simulated mission');
+    const infeasible = !target;
+    const demoDisabled = locked || infeasible || sim.demoRunning;
+    const multipliers = [1, 2, 4, 8, 10, 20].map(function (value) {
+      return '<option value="' + value + '"' + (sim.multiplier === value ? ' selected' : '') + '>' + value + 'x</option>';
+    }).join('');
+    const faultButtons = RO.Sim.FAULTS.map(function (fault) {
+      return '<button type="button" class="sim-fault-btn" data-action="sim-fault" data-fault="' + esc(fault.id) + '" aria-pressed="false"' + (locked || sim.demoRunning ? ' disabled' : '') + '><span class="sim-fault-name">' + esc(fault.label) + '</span><span class="sim-fault-hint">' + esc(fault.hint) + '</span></button>';
+    }).join('');
+    const stat = function (id, label) {
+      return '<div class="sim-stat"><span class="sim-stat-label">' + esc(label) + '</span><span class="sim-stat-value mono" id="' + id + '">-</span></div>';
+    };
+    let notices = '';
+    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> The record is frozen, so the simulator cannot record runs or snapshots. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
+    if (infeasible) notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Target cycle time is not set.</strong> Set a target cycle time in <a href="#/p/' + esc(project.id) + '/runs">Run tests</a>. The simulator records each mission against that target.</div></div>';
+    const relevant = (project.snapshots || []).slice().reverse().filter(function (snap) {
+      const p = snap.proposal || {};
+      return snap.source === 'simulator' || snap.source === 'demo' || (snap.decision && snap.decision.status === 'approved' && !snap.applied && !p.escalated);
+    }).slice(0, 4);
+    const snapHtml = relevant.length
+      ? '<div class="snapshot-list" id="sim-snapshot-list">' + relevant.map(function (snap) { return renderSnapshotCard(snap, { inSimulator: true }); }).join('') + '</div>'
+      : '<p class="hint sim-snap-empty">Snapshots created by a simulator stall appear here. Approve a snapshot to turn on SIMULATED APPLY.</p>';
+
+    return (
+      panelHead('05 / SIMULATOR', 'Robot simulator', 'A built-in top-down warehouse with no hardware and no network. Faults, fixes and SIMULATED APPLY only change this simulator.', '') +
+      '<div class="sim-stack">' +
+        notices +
+        '<section class="sim-card" aria-label="Simulator">' +
+          '<p id="sim-caption" class="sim-caption" role="status" aria-live="polite">' + esc(sim.caption) + '</p>' +
+          '<div class="sim-stage"><canvas id="sim-canvas" class="sim-canvas" width="900" height="540" role="img" aria-label="Top-down warehouse with four aisles, two charging docks, one drop zone and the simulated robot"></canvas></div>' +
+          '<div class="sim-stats">' +
+            stat('sim-state', 'State') + stat('sim-zone', 'Zone') + stat('sim-speed', 'Speed') + stat('sim-battery', 'Battery') + stat('sim-wifi', 'Wi-Fi strength') +
+            stat('sim-threshold', 'Handoff threshold') + stat('sim-buffer', 'Obstacle buffer') + stat('sim-elapsed', 'Cycle time') + stat('sim-target', 'Target') + stat('sim-interventions', 'Interventions') +
+          '</div>' +
+          '<div class="sim-controls">' +
+            '<div class="field sim-mission-field"><label for="sim-mission">Mission name</label><input id="sim-mission" type="text" maxlength="160" autocomplete="off" value="' + esc(missionValue) + '"' + (locked ? ' disabled' : '') + '></div>' +
+            '<div class="field sim-mult-field"><label for="sim-multiplier">Speed multiplier</label><select id="sim-multiplier"' + (locked ? ' disabled' : '') + '>' + multipliers + '</select></div>' +
+          '</div>' +
+          '<div class="sim-actions">' +
+            '<button type="button" class="btn btn-primary btn-lg" data-action="sim-start"' + (locked || infeasible || sim.demoRunning ? ' disabled' : '') + '>' + icon('play', 20) + ' Start mission</button>' +
+            '<button type="button" class="btn btn-outline btn-lg" data-action="sim-intervention"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('plus', 20) + ' Log intervention</button>' +
+            '<button type="button" class="btn btn-outline" data-action="sim-abort"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('stop', 17) + ' Abort mission</button>' +
+            '<button type="button" class="btn btn-outline" data-action="sim-reset"' + (sim.demoRunning ? ' disabled' : '') + '>' + icon('refresh', 17) + ' Reset</button>' +
+            '<button type="button" class="btn btn-demo" data-action="sim-demo"' + (demoDisabled ? ' disabled' : '') + '>' + icon('play', 18) + ' Run demo scenario</button>' +
+          '</div>' +
+        '</section>' +
+        '<section class="sim-faults-card" aria-labelledby="sim-faults-title">' +
+          '<div class="runs-recorded-head"><h3 id="sim-faults-title">Fault injection</h3><span class="hint">Press a fault to turn it on or off. The simulator never touches real equipment.</span></div>' +
+          '<div class="sim-faults">' + faultButtons + '</div>' +
+        '</section>' +
+        '<section class="sim-snapshots-card" aria-labelledby="sim-snapshots-title">' +
+          '<div class="runs-recorded-head"><h3 id="sim-snapshots-title">Diagnostics from the simulator</h3><span class="hint">Approve a snapshot, then press SIMULATED APPLY.</span></div>' +
+          snapHtml +
+        '</section>' +
+        '<section class="sim-events-card" aria-labelledby="sim-events-title">' +
+          '<div class="runs-recorded-head"><h3 id="sim-events-title">Event log</h3><span class="hint">Newest event first. A mission tick runs 10 times a second.</span></div>' +
+          '<ol class="sim-events" id="sim-events"><li class="sim-event-empty">No events yet. Start a mission.</li></ol>' +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  function updateSimDom() {
+    const sim = ui.sim;
+    const engine = sim && sim.engine;
+    if (!engine) return;
+    const st = engine.getState();
+    const set = function (id, text) {
+      const el = document.getElementById(id);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    const stateLabels = { idle: 'Idle', moving: 'Moving', waiting: 'Waiting', charging: 'Charging', faulted: 'Faulted' };
+    set('sim-state', stateLabels[st.state] || st.state);
+    set('sim-zone', st.zone);
+    set('sim-speed', Number(st.speedSetting).toFixed(2) + ' m/s' + (st.zoneSpeedPct !== null ? ' / zone limit ' + st.zoneSpeedPct + '%' : ''));
+    set('sim-battery', Math.round(st.battery) + '%');
+    set('sim-wifi', Math.round(st.wifiStrength) + ' dBm');
+    set('sim-threshold', st.wifiThreshold + ' dBm');
+    set('sim-buffer', st.obstacleBufferCm + ' cm');
+    set('sim-elapsed', st.elapsedSeconds.toFixed(1) + ' s');
+    set('sim-target', st.targetSeconds === null || st.targetSeconds === undefined ? 'Not set' : st.targetSeconds + ' s');
+    set('sim-interventions', String(st.interventions));
+    const cap = document.getElementById('sim-caption');
+    if (cap && cap.textContent !== sim.caption) cap.textContent = sim.caption;
+    Array.prototype.forEach.call(document.querySelectorAll('.sim-fault-btn[data-fault]'), function (btn) {
+      const on = !!st.faults[btn.dataset.fault];
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const eventsEl = document.getElementById('sim-events');
+    if (eventsEl) {
+      const html = st.events.length
+        ? st.events.slice(-25).reverse().map(function (event) {
+            return '<li class="sim-event" data-event-type="' + esc(event.type) + '"><span class="sim-event-time mono">' + event.elapsed.toFixed(1) + ' s</span><span class="sim-event-type">' + esc(event.type) + '</span><span class="sim-event-text">' + esc(event.text) + '</span></li>';
+          }).join('')
+        : '<li class="sim-event-empty">No events yet. Start a mission.</li>';
+      const lastEvent = st.events.length ? st.events[st.events.length - 1] : null;
+      const sig = st.events.length + '|' + (lastEvent ? lastEvent.at + '|' + lastEvent.type + '|' + lastEvent.elapsed : '');
+      if (eventsEl.dataset.sig !== sig) {
+        eventsEl.dataset.sig = sig;
+        eventsEl.innerHTML = html;
+      }
+    }
+    drawSimCanvas();
+  }
+
+  function drawSimCanvas() {
+    const canvas = document.getElementById('sim-canvas');
+    const sim = ui.sim;
+    const engine = sim && sim.engine;
+    if (!canvas || !canvas.getContext || !engine) return;
+    const ctx = canvas.getContext('2d');
+    const st = engine.getState();
+    const scale = canvas.width / 100;
+    const px = function (v) { return v * scale; };
+    const rect = function (x, y, w, h, fillColor, strokeColor, lineWidth) {
+      if (fillColor) { ctx.fillStyle = fillColor; ctx.fillRect(px(x), px(y), px(w), px(h)); }
+      if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth || 1.5; ctx.strokeRect(px(x), px(y), px(w), px(h)); }
+    };
+    const label = function (text, x, y, color, size, align) {
+      ctx.fillStyle = color || '#5a6660';
+      ctx.font = 'bold ' + (size || 12) + 'px Arial, sans-serif';
+      ctx.textAlign = align || 'left';
+      ctx.fillText(text, px(x), px(y));
+      ctx.textAlign = 'left';
+    };
+    const aisleIds = ['Aisle 1', 'Aisle 2', 'Aisle 3', 'Aisle 4'];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f6f3ea';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Warehouse zones.
+    RO.Sim.ZONES.forEach(function (zone) {
+      let color = '#f1eee5';
+      if (aisleIds.indexOf(zone.id) !== -1) color = '#fbfaf4';
+      else if (zone.id === 'Drop zone') color = '#e7f0e6';
+      else if (zone.id === 'Dock 1' || zone.id === 'Dock 2') color = '#efe8d9';
+      rect(zone.x, zone.y, zone.w, zone.h, color, '#c9c2b0', 1.5);
+    });
+
+    // Shelf rows between the aisles.
+    [17.5, 27.5, 37.5, 47.5].forEach(function (rowY) {
+      for (let i = 0; i < 4; i += 1) {
+        const bx = 30 + i * 9.8;
+        rect(bx, rowY, 8.8, 3, '#d8c7ad', '#a8946f', 1.2);
+        ctx.strokeStyle = 'rgba(120, 100, 70, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px(bx + 2.9), px(rowY));
+        ctx.lineTo(px(bx + 2.9), px(rowY + 3));
+        ctx.moveTo(px(bx + 5.9), px(rowY));
+        ctx.lineTo(px(bx + 5.9), px(rowY + 3));
+        ctx.stroke();
+      }
+    });
+
+    // Zone labels.
+    RO.Sim.ZONES.forEach(function (zone) {
+      if (aisleIds.indexOf(zone.id) !== -1) {
+        label(zone.label, zone.x + 1.4, zone.y + 1.9, '#7b857f', 11);
+      } else {
+        label(zone.label, zone.x + zone.w / 2, zone.y + (zone.id === 'Drop zone' ? 3 : 2.2), '#5a6660', 11, 'center');
+      }
+    });
+    // Dock and drop zone markers.
+    rect(5, 9, 5, 4, '#1c7558', null);
+    label('CHARGER', 10.2, 12.2, '#1c7558', 9);
+    rect(5, 45, 5, 4, '#1c7558', null);
+    label('CHARGER', 10.2, 48.2, '#1c7558', 9);
+    rect(85, 39.5, 6, 4.5, '#c8a26a', '#8a6a3a', 1.2);
+    ctx.strokeStyle = '#8a6a3a';
+    ctx.beginPath(); ctx.moveTo(px(85), px(39.5)); ctx.lineTo(px(91), px(44)); ctx.stroke();
+
+    // Mission route.
+    ctx.strokeStyle = '#bdb6a6';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    RO.Sim.ROUTE.forEach(function (point, index) {
+      if (index === 0) ctx.moveTo(px(point.x), px(point.y));
+      else ctx.lineTo(px(point.x), px(point.y));
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#b0a996';
+    RO.Sim.ROUTE.forEach(function (point) {
+      ctx.beginPath();
+      ctx.arc(px(point.x), px(point.y), 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const zoneById = {};
+    RO.Sim.ZONES.forEach(function (zone) { zoneById[zone.id] = zone; });
+    function overlay(zoneId, color, text, textColor) {
+      const zone = zoneById[zoneId];
+      if (!zone) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(px(zone.x), px(zone.y), px(zone.w), px(zone.h));
+      if (text) label(text, zone.x + zone.w - 1.4, zone.y + zone.h - 1.3, textColor, 10, 'right');
+    }
+    if (st.faults.wifi_dead_zone) {
+      overlay('Aisle 4', 'rgba(176, 53, 42, 0.17)', st.wifiThreshold >= -65 ? 'DEAD ZONE - HANDOFF OK' : 'WI-FI DEAD ZONE', st.wifiThreshold >= -65 ? '#1c7558' : '#b0352a');
+    }
+    if (st.faults.slow_zone) overlay('Aisle 3', 'rgba(181, 112, 8, 0.17)', 'SLOW ZONE - HALF SPEED', '#8a5a00');
+    if (st.faults.blocked_aisle) {
+      rect(47, 22.1, 5.4, 3.8, '#d24a24', '#7d2a12', 1.8);
+      label('OBSTACLE', 49.7, 24.7, '#fffdf8', 9, 'center');
+    }
+    if (st.faults.map_mismatch) {
+      ctx.fillStyle = 'rgba(176, 53, 42, 0.85)';
+      ctx.fillRect(px(51), px(31), px(1.3), px(6));
+      label('MAP WALL (NOT ON SITE)', 53.2, 33.4, '#b0352a', 10);
+    }
+    if (st.faults.stuck_charging) {
+      label('CHARGER FAULT', 11.2, 52.6, '#b0352a', 10, 'center');
+    }
+    if (st.faults.low_battery || st.battery <= 15) {
+      label('LOW BATTERY ' + Math.round(st.battery) + '%', 98, 5.2, '#b0352a', 12, 'right');
+    }
+    if (st.faults.wifi_dead_zone && st.wifiThreshold >= -65 && !st.faults.stuck_charging) {
+      label('Threshold ' + st.wifiThreshold + ' dBm', 23.2, 46.2, '#1c7558', 10);
+    }
+    if (st.stalledBySnapshotId && st.state === 'faulted') {
+      label('STALLED - SNAPSHOT CREATED', st.x + 2.4, st.y + 5.2, '#b0352a', 11);
+    }
+
+    // Robot.
+    const rx = px(st.x);
+    const ry = px(st.y);
+    const radius = 13;
+    ctx.beginPath();
+    ctx.arc(rx, ry + 3, radius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(21, 33, 30, 0.16)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(rx, ry, radius, 0, Math.PI * 2);
+    ctx.fillStyle = st.state === 'charging' ? '#1c7558' : (st.state === 'faulted' ? '#b0352a' : '#d24a24');
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fffdf8';
+    ctx.stroke();
+    const next = RO.Sim.ROUTE[Math.min(st.routeIndex + 1, RO.Sim.ROUTE.length - 1)];
+    const angle = Math.atan2(next.y - st.y, next.x - st.x);
+    ctx.strokeStyle = '#fffdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx + Math.cos(angle) * 9, ry + Math.sin(angle) * 9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#fffdf8';
+    ctx.fill();
+    if (st.state === 'faulted') {
+      const pulse = 17 + Math.round((Date.now() % 900) / 120);
+      ctx.beginPath();
+      ctx.arc(rx, ry, pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(176, 53, 42, 0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+
+  function simTick() {
+    const sim = ui.sim;
+    if (!sim || !sim.engine) return;
+    if (ui.route.view !== 'workspace' || ui.route.tab !== 'simulator') return;
+    sim.engine.tick(0.1 * sim.multiplier);
+    updateSimDom();
+  }
+
+  function startSimLoop() {
+    if (simTimerHandle) return;
+    simTimerHandle = setInterval(simTick, 100);
+  }
+
+  function simWait(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function waitForSim(condition, timeoutMs) {
+    return new Promise(function (resolve) {
+      const started = Date.now();
+      (function check() {
+        let ok = false;
+        try { ok = condition(); } catch (error) { ok = false; }
+        if (ok || Date.now() - started >= timeoutMs) { resolve(ok); return; }
+        setTimeout(check, 50);
+      })();
+    });
+  }
+
+  function findSnapshotById(project, id) {
+    return (project && Array.isArray(project.snapshots) ? project.snapshots : []).find(function (snap) { return snap.id === id; }) || null;
+  }
+
+  async function runDemoScenario() {
+    const project = getCurrentProject();
+    if (!project) return;
+    if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to run the simulator.', 'warn'); return; }
+    const target = targetSecondsFor(project);
+    if (!target) { toast('Set a target cycle time in Run tests before you run the simulator.', 'warn'); return; }
+    const sim = ensureSim(project);
+    if (sim.demoRunning) return;
+    const engine = sim.engine;
+    const actor = 'Demo scenario';
+    const myToken = sim.token + 1;
+    sim.token = myToken;
+    sim.demoRunning = true;
+    const alive = function () { return ui.sim === sim && sim.token === myToken && ui.route.projectId === sim.projectId; };
+    const mission = (sim.missionInput || 'Simulated mission').trim() || 'Simulated mission';
+    engine.reset();
+    if (sim.multiplier < 10) sim.multiplier = 10;
+    try {
+      sim.caption = 'Step 1 of 6: Clean run. No faults are injected. The robot should finish within the ' + target + ' s target.';
+      rerender();
+      engine.startMission({ mission: mission, targetSeconds: target });
+      await waitForSim(function () { const s = engine.getState(); return !s.active && !!s.lastRun; }, 30000);
+      if (!alive()) return;
+      const clean = engine.getState().lastRun;
+      setSimCaption('Step 1 done: clean run ' + (clean && clean.result === 'pass' ? 'passed' : 'finished as FAIL') + ' in ' + (clean ? clean.actualSeconds : '-') + ' s against the ' + target + ' s target.');
+      rerender();
+      await simWait(900);
+      if (!alive()) return;
+
+      setSimCaption('Step 2 of 6: Inject the Wi-Fi dead zone in Aisle 4 and start a second run. The link should drop and the robot should stop.');
+      engine.setFault('wifi_dead_zone', true);
+      rerender();
+      engine.startMission({ mission: mission, targetSeconds: target });
+      const stalled = await waitForSim(function () { const s = engine.getState(); return s.state === 'faulted' && s.stalledBy === 'wifi_dead_zone'; }, 30000);
+      if (!alive()) return;
+      if (!stalled) { toast('The demo could not reach the Wi-Fi dead zone. Reset and try again.', 'error', 5000); return; }
+      const stalledSnap = (project.snapshots || []).slice().reverse().find(function (s) { return s.source === 'simulator' && s.proposal && s.proposal.ruleId === 'wifi_dead_zone_handoff' && s.decision && s.decision.status === 'pending'; }) || null;
+      engine.abortMission();
+      setSimCaption('Step 2 done: run 2 failed because the robot stalled in Aisle 4 and the Wi-Fi link dropped. A diagnostic snapshot was created automatically. Rule wifi_dead_zone_handoff proposes raising the handoff threshold to -62 dBm, inside the allowed -80 to -60 dBm range.');
+      rerender();
+      await simWait(1100);
+      if (!alive()) return;
+
+      setSimCaption('Step 3 of 6: Boundary check. A snapshot with a Wi-Fi threshold of -78 dBm is tested. The matching rule proposes -52 dBm, outside the -80 to -60 dBm range. The app must refuse it and escalate to the vendor, without clamping.');
+      rerender();
+      await simWait(1300);
+      if (!alive()) return;
+      try {
+        S.addSnapshot(project, {
+          mission: mission + ' (boundary check)', mapZone: 'Aisle 4', speedSetting: 1.2, obstacleBufferCm: 12,
+          wifiHandoffThresholdDbm: -78, handoffCount10Min: 6, batteryPct: 84, chargerState: 'idle',
+          errorCodes: 'WIFI-DEAD-ZONE, LOW-WIFI', engineerNote: 'Demo: out-of-range value check.',
+          robotModel: project.robotModel, serial: project.serial, project: project.customer + ' / ' + project.site
+        }, { actor: actor, source: 'demo' });
+        commit();
+      } catch (error) { toast(error.message || 'The boundary snapshot could not be saved.', 'error', 5000); }
+      setSimCaption('Step 3 done: -52 dBm was refused as out of range and escalated to vendor. The value was not clamped.');
+      rerender();
+      await simWait(1400);
+      if (!alive()) return;
+
+      setSimCaption('Step 4 of 6: Approve the Wi-Fi handoff fix. The rule proposes raising the handoff threshold from -72 dBm to -62 dBm. Approval records the approver name and the time in the audit trail.');
+      let wifiSnap = stalledSnap ? findSnapshotById(project, stalledSnap.id) : null;
+      if (!wifiSnap) wifiSnap = (project.snapshots || []).slice().reverse().find(function (s) { return s.proposal && s.proposal.ruleId === 'wifi_dead_zone_handoff' && (!s.decision || s.decision.status === 'pending'); }) || null;
+      if (wifiSnap && wifiSnap.decision.status === 'pending') {
+        try { S.approveSnapshot(project, wifiSnap.id, { by: actor }); commit(); } catch (error) { toast(error.message || 'Approval failed.', 'error', 5000); }
+      }
+      rerender();
+      await simWait(1000);
+      if (!alive()) return;
+
+      setSimCaption('Step 5 of 6: Press SIMULATED APPLY. This changes the simulator threshold to -62 dBm. No command is sent to a robot.');
+      rerender();
+      await simWait(1300);
+      if (!alive()) return;
+      wifiSnap = wifiSnap ? findSnapshotById(project, wifiSnap.id) : null;
+      if (wifiSnap && wifiSnap.decision.status === 'approved' && !wifiSnap.applied) {
+        try {
+          S.recordSimulatedApply(project, wifiSnap.id, { by: actor });
+          engine.applyFix(wifiSnap.proposal.fix, wifiSnap.proposal.proposedValue, { snapshotId: wifiSnap.id });
+          commit();
+        } catch (error) { toast(error.message || 'SIMULATED APPLY failed.', 'error', 5000); }
+      }
+      rerender();
+      setSimCaption('Step 5 done: SIMULATED APPLY set the simulator handoff threshold to -62 dBm. The Wi-Fi dead zone now hands off before the link drops.');
+      await simWait(1000);
+      if (!alive()) return;
+
+      setSimCaption('Step 6 of 6: Rerun the same mission with the dead zone still injected.');
+      engine.startMission({ mission: mission, targetSeconds: target });
+      await waitForSim(function () { const s = engine.getState(); return !s.active && !!s.lastRun; }, 30000);
+      if (!alive()) return;
+      const rerun = engine.getState().lastRun;
+      sim.demoRunning = false;
+      setSimCaption('Rerun ' + (rerun && rerun.result === 'pass' ? 'passed' : 'finished as FAIL') + ' in ' + (rerun ? rerun.actualSeconds : '-') + ' s against the ' + target + ' s target with the dead zone still injected. The cause, the fix and the hash-chained audit trail are on the Diagnostics tab, and in the PDF.');
+      rerender();
+    } catch (error) {
+      toast(error.message || 'The demo scenario stopped.', 'error', 5000);
+    } finally {
+      if (ui.sim === sim) sim.demoRunning = false;
+      if (alive()) rerender();
+    }
+  }
+
+  function handleSnapshotFormSubmit(form) {
+    const project = getCurrentProject();
+    if (!project || !form) return;
+    if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to record a snapshot.', 'warn'); return; }
+    const errorEl = document.getElementById('snapshot-error');
+    clearFormError(errorEl);
+    form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
+    const val = function (id) { const el = form.querySelector('#' + id); return el ? el.value : ''; };
+    const data = {
+      mission: val('snap-mission'), mapZone: val('snap-zone'), speedSetting: val('snap-speed'), obstacleBufferCm: val('snap-buffer'),
+      wifiHandoffThresholdDbm: val('snap-wifi'), handoffCount10Min: val('snap-handoffs'), batteryPct: val('snap-battery'),
+      chargerState: val('snap-charger'), errorCodes: val('snap-errors'), engineerNote: val('snap-note'), linkedRunId: val('snap-run'),
+      photo: ui.snapDraft ? ui.snapDraft.photo : null
+    };
+    let snap;
+    try {
+      snap = S.addSnapshot(project, data, { actor: project.engineer || 'Engineer', source: 'manual' });
+    } catch (error) {
+      const msg = error.message || 'The snapshot could not be saved.';
+      let fieldId = 'snap-mission';
+      if (/zone/i.test(msg)) fieldId = 'snap-zone';
+      else if (/speed/i.test(msg)) fieldId = 'snap-speed';
+      else if (/buffer/i.test(msg)) fieldId = 'snap-buffer';
+      else if (/wi-?fi|threshold/i.test(msg)) fieldId = 'snap-wifi';
+      else if (/handoff/i.test(msg)) fieldId = 'snap-handoffs';
+      else if (/battery/i.test(msg)) fieldId = 'snap-battery';
+      else if (/charger/i.test(msg)) fieldId = 'snap-charger';
+      const field = form.querySelector('#' + fieldId);
+      if (field) field.setAttribute('aria-invalid', 'true');
+      setFormError(errorEl, msg, field || undefined);
+      return;
+    }
+    commit();
+    ui.snapDraft = null;
+    rerender();
+    const p = snap.proposal;
+    const message = p.refused
+      ? 'Snapshot saved. The rule value was refused as out of range and escalated to vendor.'
+      : (p.escalated ? 'Snapshot saved. Escalated to vendor.' : 'Snapshot saved. Proposed fix: ' + p.fixLabel + (p.valueText ? ' to ' + p.valueText : '') + '.');
+    toast(message, p.refused || p.escalated ? 'warn' : 'success', 5200);
+  }
+
+  async function handleSnapshotImportFile(file) {
+    if (!file) return;
+    const project = getCurrentProject();
+    if (!project) return;
+    if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to import a snapshot.', 'warn'); return; }
+    let parsed;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('That snapshot file is larger than 10 MB.');
+      parsed = JSON.parse(await file.text());
+    } catch (error) {
+      messageDialog('Snapshot import failed', error instanceof SyntaxError ? 'This file is not valid JSON.' : (error.message || 'The file could not be read.'));
+      return;
+    }
+    let raw = parsed;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.snapshot && typeof raw.snapshot === 'object' && !Array.isArray(raw.snapshot)) raw = raw.snapshot;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      messageDialog('Snapshot import failed', 'This file does not contain a snapshot object.');
+      return;
+    }
+    const data = Object.assign({}, raw);
+    if (data.project && typeof data.project === 'object') {
+      data.project = [data.project.customer, data.project.site].filter(Boolean).join(' / ');
+    }
+    let snap;
+    try {
+      snap = S.addSnapshot(project, data, { actor: 'Snapshot import', source: 'import' });
+    } catch (error) {
+      messageDialog('Snapshot import failed', error.message || 'The snapshot could not be imported.');
+      return;
+    }
+    commit();
+    rerender();
+    const p = snap.proposal;
+    const message = p.refused
+      ? 'Snapshot imported. The rule value was refused as out of range and escalated to vendor.'
+      : (p.escalated ? 'Snapshot imported. Escalated to vendor.' : 'Snapshot imported. Proposed fix: ' + p.fixLabel + (p.valueText ? ' to ' + p.valueText : '') + '.');
+    toast(message, p.refused || p.escalated ? 'warn' : 'success', 5200);
   }
 
   /* ================= Issues ================= */
@@ -2176,7 +2990,7 @@
       messageDialog('Verify failed', error.message || 'This file is not a RobotIQ project backup.');
       return;
     }
-    const results = list.map(function (project) { return { project: project, result: S.verifyProjectHash(project), computed: S.computeResults(project) }; });
+    const results = list.map(function (project) { return { project: project, result: S.verifyProjectHash(project), computed: S.computeResults(project), audit: S.verifyAudit(project) }; });
     const rows = results.map(function (entry) {
       const r = entry.result;
       const project = entry.project;
@@ -2202,6 +3016,7 @@
           (r.stored ? '<p class="verify-line"><span class="mini-label">HASH IN FILE</span><span class="mono verify-hash">' + esc(r.stored) + '</span></p>' : '') +
           (r.computed ? '<p class="verify-line"><span class="mini-label">HASH COMPUTED NOW</span><span class="mono verify-hash">' + esc(r.computed) + '</span></p>' : '') +
           '<p class="verify-line"><span class="mini-label">MEASURED RESULT</span><span>' + (entry.computed.overall === 'pass' ? 'PASS' : (entry.computed.overall === 'fail' ? 'FAIL' : 'NOT READY')) + ' (' + RO.fmtCount(entry.computed.runCount, 'run', 'runs') + ')</span></p>' +
+          '<p class="verify-line verify-audit" data-audit-state="' + (entry.audit.ok ? 'valid' : 'broken') + '"><span class="mini-label">AUDIT CHAIN</span><span>' + esc(entry.audit.ok ? 'VALID (' + entry.audit.count + ' ' + (entry.audit.count === 1 ? 'entry' : 'entries') + ')' : entry.audit.message) + '</span></p>' +
         '</li>'
       );
     }).join('');
@@ -2211,7 +3026,7 @@
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body">' +
-        '<p class="modal-intro">Each signed project in the file has its SHA-256 hash recomputed from the record. A changed record does not match the hash.</p>' +
+        '<p class="modal-intro">Each signed project in the file has its SHA-256 hash recomputed from the record, and its audit trail is checked link by link. A changed record does not match the hash, and a broken audit chain is shown.</p>' +
         '<ul class="verify-list">' + rows + '</ul>' +
       '</div>' +
       '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal">Close</button></div>'
@@ -2764,6 +3579,21 @@
     if (!file || !target) return;
     const project = getCurrentProject();
     if (!project) return;
+    if (target.snapshotDraft) {
+      const button = document.getElementById('snap-photo-field') ? document.querySelector('[data-action="pick-snapshot-photo"]') : null;
+      if (button) { button.disabled = true; button.classList.add('is-busy'); }
+      try {
+        const photo = await fileToPhoto(file);
+        if (!ui.snapDraft) ui.snapDraft = { photo: null };
+        ui.snapDraft.photo = photo;
+        paintSnapPhotoField();
+        toast('Photo attached to the snapshot.', 'success');
+      } catch (error) {
+        toast(error.message || 'Could not add the photo.', 'error', 5000);
+        if (button) { button.disabled = false; button.classList.remove('is-busy'); }
+      }
+      return;
+    }
     if (target.runDraft) {
       const button = appEl.querySelector('[data-action="pick-run-photo"]');
       if (button) { button.disabled = true; button.classList.add('is-busy'); }
@@ -2842,6 +3672,14 @@
     });
   }
 
+  if (snapshotInput) {
+    snapshotInput.addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (file) handleSnapshotImportFile(file);
+    });
+  }
+
   /* ================= Textarea auto-grow ================= */
 
   function autoGrow(textarea) {
@@ -2865,6 +3703,34 @@
     commit();
     rerender();
     toast('Issue status restored.', 'default', 2600);
+  }
+
+  function activeFaultLabels(st) {
+    const names = RO.Sim.FAULTS.filter(function (fault) { return st.faults[fault.id]; }).map(function (fault) { return fault.label; });
+    return names.length ? names.join(', ') : 'none';
+  }
+
+  function snapshotDecision(target, kind) {
+    const project = getCurrentProject();
+    if (!project) return;
+    if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off first.', 'warn'); return; }
+    const card = target.closest ? target.closest('.snapshot-card') : null;
+    const input = card ? card.querySelector('.snap-approver') : null;
+    const by = input ? input.value.trim() : '';
+    if (!by) {
+      if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
+      toast(kind === 'approve' ? 'Enter the approver name before you approve.' : 'Enter your name before you reject.', 'warn', 3600);
+      return;
+    }
+    try {
+      if (kind === 'approve') S.approveSnapshot(project, target.dataset.id, { by: by });
+      else S.rejectSnapshot(project, target.dataset.id, { by: by });
+      commit();
+      rerender();
+      toast(kind === 'approve' ? 'Snapshot approved by ' + by + '. Use SIMULATED APPLY inside the simulator.' : 'Snapshot rejected by ' + by + '. No change was made.', kind === 'approve' ? 'success' : 'default', 4200);
+    } catch (error) {
+      toast(error.message || 'The decision could not be saved.', 'error', 4600);
+    }
   }
 
   const ACTIONS = {
@@ -3280,6 +4146,11 @@
         photo = run && run.photo;
         title = 'Test run photo';
         caption = run ? run.mission + ' - ' + fmtSeconds(run.actualSeconds, 1) + ' s' : '';
+      } else if (kind === 'snapshot') {
+        const snap = findSnapshotById(project, id);
+        photo = snap && snap.photo;
+        title = 'Snapshot photo';
+        caption = snap ? S.snapshotRef(snap) + ' - ' + snap.mission : '';
       }
       if (!photo) return;
       openModal(
@@ -3387,6 +4258,108 @@
       rerender();
       toast(saved ? 'Sign-off cleared. You can sign again.' : 'Sign-off cleared in this tab, but browser storage failed.', saved ? 'success' : 'error', 4200);
     },
+    'verify-audit': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      const audit = S.verifyAudit(project);
+      const statusEl = document.getElementById('audit-status');
+      const msgEl = document.getElementById('audit-message');
+      if (statusEl) { statusEl.dataset.auditState = audit.ok ? 'valid' : 'broken'; statusEl.textContent = audit.ok ? 'CHAIN VALID' : 'CHAIN BROKEN'; }
+      if (msgEl) { msgEl.dataset.auditState = audit.ok ? 'valid' : 'broken'; msgEl.textContent = audit.message; }
+      toast(audit.message, audit.ok ? 'success' : 'error', 4200);
+    },
+    'snapshot-approve': function (target) { snapshotDecision(target, 'approve'); },
+    'snapshot-reject': function (target) { snapshotDecision(target, 'reject'); },
+    'pick-snapshot-photo': function () {
+      ui.photoTarget = { snapshotDraft: true };
+      photoInput.value = '';
+      photoInput.click();
+    },
+    'remove-snapshot-photo': function () {
+      if (ui.snapDraft) ui.snapDraft.photo = null;
+      paintSnapPhotoField();
+    },
+    'import-snapshot': function () {
+      if (!snapshotInput) return;
+      const project = getCurrentProject();
+      if (project && isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to import a snapshot.', 'warn'); return; }
+      snapshotInput.value = '';
+      snapshotInput.click();
+    },
+    'sim-fault': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      sim.engine.toggleFault(target.dataset.fault);
+      rerender();
+    },
+    'sim-start': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
+      const targetSeconds = targetSecondsFor(project);
+      if (!targetSeconds) { toast('Set a target cycle time in Run tests before you start the simulator.', 'warn', 4200); return; }
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      const input = document.getElementById('sim-mission');
+      if (input) sim.missionInput = input.value.trim();
+      const mission = sim.missionInput || 'Simulated mission';
+      sim.engine.startMission({ mission: mission, targetSeconds: targetSeconds });
+      setSimCaption('Mission started: ' + mission + '. Target ' + targetSeconds + ' s. Faults active: ' + activeFaultLabels(sim.engine.getState()) + '.');
+      rerender();
+    },
+    'sim-intervention': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      sim.engine.logIntervention();
+      updateSimDom();
+    },
+    'sim-abort': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      const run = sim.engine.abortMission();
+      if (run) setSimCaption('Mission aborted and recorded as FAIL: ' + run.actualSeconds + ' s against the ' + (run.targetSeconds === null ? 'set' : run.targetSeconds + ' s') + ' target.');
+      rerender();
+    },
+    'sim-reset': function () {
+      const project = getCurrentProject();
+      if (!project) return;
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      sim.engine.reset();
+      setSimCaption('Simulator reset. Robot at Dock 1, faults cleared, battery 100%. Recorded runs, snapshots and audit entries are kept.');
+      rerender();
+    },
+    'sim-demo': function () { runDemoScenario(); },
+    'sim-apply': function (target) {
+      const project = getCurrentProject();
+      if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
+      const sim = ensureSim(project);
+      if (sim.demoRunning) return;
+      const snap = findSnapshotById(project, target.dataset.id);
+      if (!snap) return;
+      let result;
+      try {
+        S.recordSimulatedApply(project, snap.id, { by: (snap.decision && snap.decision.by) || project.engineer || 'Engineer' });
+        result = sim.engine.applyFix(snap.proposal.fix, snap.proposal.proposedValue, { snapshotId: snap.id });
+        commit();
+      } catch (error) {
+        toast(error.message || 'SIMULATED APPLY failed.', 'error', 5000);
+        return;
+      }
+      setSimCaption('SIMULATED APPLY: ' + snap.proposal.fixLabel + (snap.proposal.valueText ? ' to ' + snap.proposal.valueText : '') + '. ' + (result && result.message ? result.message : '') + ' No robot was contacted.');
+      rerender();
+      toast((result && result.message) ? result.message : 'Simulated fix applied.', 'success', 4600);
+    },
     'export-pdf': function (target) { handleExportPdf(target); },
     'export-json': function () { handleExportJson(); },
     'copy-summary': function () { handleCopySummary(); },
@@ -3411,9 +4384,20 @@
       rerender();
       return;
     }
+    const multSelect = event.target && event.target.closest ? event.target.closest('#sim-multiplier') : null;
+    if (multSelect && ui.sim) {
+      const value = Number(multSelect.value);
+      if (isFinite(value) && value >= 1 && value <= 20) ui.sim.multiplier = value;
+      return;
+    }
   });
 
   appEl.addEventListener('input', function (event) {
+    const simMission = event.target.closest ? event.target.closest('#sim-mission') : null;
+    if (simMission) {
+      if (ui.sim) ui.sim.missionInput = simMission.value;
+      return;
+    }
     const runMission = event.target.closest ? event.target.closest('#run-mission') : null;
     if (runMission) {
       if (ui.runDraft) ui.runDraft.mission = runMission.value;
@@ -3479,6 +4463,10 @@
       handleSignoffSubmit(event.target);
     }
     if (event.target && event.target.id === 'run-form') event.preventDefault();
+    if (event.target && event.target.id === 'snapshot-form') {
+      event.preventDefault();
+      handleSnapshotFormSubmit(event.target);
+    }
   });
 
   modalRoot.addEventListener('click', function (event) {

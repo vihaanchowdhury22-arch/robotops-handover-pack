@@ -245,6 +245,98 @@
     return signoff;
   }
 
+  function cleanProposal(src) {
+    if (!isPlainObject(src)) return null;
+    const fix = RO.asString(src.fix, 60);
+    if (!fix) return null;
+    return {
+      ruleId: RO.asString(src.ruleId, 80) || 'fallback',
+      description: RO.asString(src.description, 400),
+      fix: fix,
+      fixLabel: RO.asString(src.fixLabel, 120) || fix,
+      currentField: RO.asString(src.currentField, 60),
+      currentValue: (typeof src.currentValue === 'number' && isFinite(src.currentValue)) || typeof src.currentValue === 'string' ? src.currentValue : null,
+      currentText: RO.asString(src.currentText, 120),
+      proposedValue: typeof src.proposedValue === 'number' && isFinite(src.proposedValue) ? src.proposedValue : (typeof src.proposedValue === 'string' ? RO.asString(src.proposedValue, 120) : null),
+      valueText: RO.asString(src.valueText, 160),
+      unit: RO.asString(src.unit, 40),
+      confidence: ['low', 'medium', 'high'].indexOf(src.confidence) !== -1 ? src.confidence : 'low',
+      reason: RO.asString(src.reason, 600),
+      escalated: Boolean(src.escalated),
+      refused: Boolean(src.refused),
+      refusedReason: RO.asString(src.refusedReason, 600),
+      originalRuleId: RO.asString(src.originalRuleId, 80),
+      originalFix: RO.asString(src.originalFix, 60),
+      originalFixLabel: RO.asString(src.originalFixLabel, 120),
+      originalValue: typeof src.originalValue === 'number' && isFinite(src.originalValue) ? src.originalValue : null,
+      originalValueText: RO.asString(src.originalValueText, 160),
+      actionText: RO.asString(src.actionText, 200)
+    };
+  }
+
+  function normalizeSnapshot(src, seenIds) {
+    if (!isPlainObject(src)) return null;
+    let id = typeof src.id === 'string' && /^[a-z0-9_]{4,40}$/i.test(src.id) ? src.id : RO.uid('snap');
+    if (seenIds.has(id)) id = RO.uid('snap');
+    seenIds.add(id);
+    const timestamp = isDateish(src.timestamp) ? src.timestamp : nowISO();
+    const out = {
+      id: id,
+      createdAt: isDateish(src.createdAt) ? src.createdAt : timestamp,
+      timestamp: timestamp,
+      source: ['manual', 'import', 'simulator', 'demo'].indexOf(src.source) !== -1 ? src.source : 'manual',
+      project: RO.asString(src.project, 160).trim(),
+      robotModel: RO.asString(src.robotModel, 120).trim(),
+      serial: RO.asString(src.serial, 120).trim(),
+      mission: RO.asString(src.mission, 160).trim() || 'Diagnostic snapshot',
+      mapZone: RO.asString(src.mapZone, 60).trim(),
+      speedSetting: cleanTargetNumber(src.speedSetting, { min: 0, max: 20 }),
+      obstacleBufferCm: cleanTargetNumber(src.obstacleBufferCm, { min: 0, max: 500 }),
+      wifiHandoffThresholdDbm: cleanTargetNumber(src.wifiHandoffThresholdDbm, { min: -120, max: 0 }),
+      handoffCount10Min: cleanTargetNumber(src.handoffCount10Min, { min: 0, max: 10000, integer: true }),
+      batteryPct: cleanTargetNumber(src.batteryPct, { min: 0, max: 100 }),
+      chargerState: ['idle', 'docked', 'charging', 'fault', 'unknown'].indexOf(src.chargerState) !== -1 ? src.chargerState : 'unknown',
+      errorCodes: RO.asString(src.errorCodes, 300),
+      engineerNote: RO.asString(src.engineerNote, 1500),
+      photo: RO.cleanPhoto(src.photo),
+      linkedRunId: typeof src.linkedRunId === 'string' && /^[a-z0-9_]{4,40}$/i.test(src.linkedRunId) ? src.linkedRunId : '',
+      proposal: null,
+      decision: { status: 'pending', by: '', at: '' },
+      applied: null
+    };
+    if (isPlainObject(src.decision) && (src.decision.status === 'approved' || src.decision.status === 'rejected')) {
+      out.decision = { status: src.decision.status, by: RO.asString(src.decision.by, 120).trim(), at: isDateish(src.decision.at) ? src.decision.at : '' };
+    }
+    if (isPlainObject(src.applied) && isDateish(src.applied.at)) {
+      out.applied = {
+        at: src.applied.at,
+        by: RO.asString(src.applied.by, 120).trim() || 'Unknown',
+        simulated: true,
+        fix: RO.asString(src.applied.fix, 60),
+        value: typeof src.applied.value === 'number' && isFinite(src.applied.value) ? src.applied.value : (typeof src.applied.value === 'string' ? RO.asString(src.applied.value, 120) : null)
+      };
+    }
+    out.proposal = cleanProposal(src.proposal) || (RO.Rules && RO.Rules.evaluate ? RO.Rules.evaluate(out) : null);
+    return out;
+  }
+
+  function normalizeAuditEntries(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 2000).map(function (entry) {
+      if (!isPlainObject(entry)) return null;
+      const seqNum = Number(entry.seq);
+      return {
+        seq: isFinite(seqNum) ? Math.max(0, Math.floor(seqNum)) : 0,
+        at: isDateish(entry.at) ? entry.at : '',
+        actor: RO.asString(entry.actor, 120).trim() || 'Unknown',
+        action: RO.asString(entry.action, 40).trim() || 'unknown',
+        detail: RO.asString(entry.detail, 1200),
+        prevHash: RO.asString(entry.prevHash, 64),
+        hash: RO.asString(entry.hash, 64)
+      };
+    }).filter(Boolean);
+  }
+
   function normalizeTemplate(src, seenIds) {
     if (!isPlainObject(src)) return null;
     const name = RO.asString(src.name, 120).trim();
@@ -338,6 +430,17 @@
         if (clean) project.issues.push(clean);
       });
     }
+    if (Array.isArray(raw.snapshots) && raw.snapshots.length) {
+      project.snapshots = [];
+      const snapSeen = new Set();
+      raw.snapshots.slice(0, 500).forEach(function (item) {
+        const clean = normalizeSnapshot(item, snapSeen);
+        if (clean) project.snapshots.push(clean);
+      });
+    }
+    if (Array.isArray(raw.audit) && raw.audit.length) {
+      project.audit = normalizeAuditEntries(raw.audit);
+    }
     normalizeSignoff(raw.signoff, project);
     return project;
   }
@@ -428,6 +531,18 @@
           run.note || '', run.photo ? RO.hashString(run.photo.data) : null, run.savedAt || ''
         ];
       });
+    }
+    if (Array.isArray(project.snapshots) && project.snapshots.length) {
+      data.snapshots = project.snapshots.map(function (snap) {
+        const p = snap.proposal || {};
+        return [
+          snap.id, p.ruleId || '', p.fix || '', p.proposedValue === null || p.proposedValue === undefined ? '' : String(p.proposedValue), Boolean(p.escalated),
+          snap.decision ? snap.decision.status : '', snap.decision ? snap.decision.by : '', snap.decision ? snap.decision.at : '', snap.applied ? snap.applied.at : ''
+        ];
+      });
+    }
+    if (Array.isArray(project.audit) && project.audit.length) {
+      data.audit = project.audit.map(function (entry) { return [entry.seq, entry.at, entry.actor, entry.action, entry.detail, entry.hash]; });
     }
     if (project.signoff) {
       data.signoff = [
@@ -1319,6 +1434,182 @@
     }
   }
 
+  /* ---------- Diagnostic snapshots and audit trail ---------- */
+
+  const AUDIT_GENESIS = '0000000000000000000000000000000000000000000000000000000000000000';
+
+  function ensureAudit(project) {
+    if (!Array.isArray(project.audit)) project.audit = [];
+    return project.audit;
+  }
+
+  function ensureSnapshots(project) {
+    if (!Array.isArray(project.snapshots)) project.snapshots = [];
+    return project.snapshots;
+  }
+
+  function auditEntryHash(entry) {
+    return RO.sha256(RO.canonicalJSON({
+      seq: entry.seq, at: entry.at, actor: entry.actor, action: entry.action, detail: entry.detail, prevHash: entry.prevHash
+    }));
+  }
+
+  function appendAudit(project, actor, action, detail, stamp) {
+    const list = ensureAudit(project);
+    const last = list.length ? list[list.length - 1] : null;
+    const entry = {
+      seq: list.length + 1,
+      at: stamp || nowISO(),
+      actor: String(actor || '').trim().slice(0, 120) || 'Unknown',
+      action: String(action || 'unknown').trim().slice(0, 40) || 'unknown',
+      detail: String(detail || '').slice(0, 1200),
+      prevHash: last && typeof last.hash === 'string' && last.hash ? last.hash : AUDIT_GENESIS
+    };
+    entry.hash = auditEntryHash(entry);
+    list.push(entry);
+    return entry;
+  }
+
+  function verifyAudit(project) {
+    const list = project && Array.isArray(project.audit) ? project.audit : [];
+    let prev = AUDIT_GENESIS;
+    for (let i = 0; i < list.length; i += 1) {
+      const entry = list[i];
+      const at = i + 1;
+      if (!entry || entry.seq !== at) {
+        return { ok: false, count: list.length, brokenAt: at, message: 'Audit chain broken at entry #' + at + ': the entry number is not ' + at + '.' };
+      }
+      if (entry.prevHash !== prev) {
+        return { ok: false, count: list.length, brokenAt: at, message: 'Audit chain broken at entry #' + at + ': the link to the previous entry does not match.' };
+      }
+      if (auditEntryHash(entry) !== entry.hash) {
+        return { ok: false, count: list.length, brokenAt: at, message: 'Audit chain broken at entry #' + at + ': the entry contents do not match its hash.' };
+      }
+      prev = entry.hash;
+    }
+    return {
+      ok: true,
+      count: list.length,
+      brokenAt: null,
+      message: list.length ? 'Audit chain is valid. ' + list.length + (list.length === 1 ? ' entry.' : ' entries, each hash linked to the one before.') : 'No audit entries yet.'
+    };
+  }
+
+  function snapshotRef(snapshot) {
+    const raw = String(snapshot && snapshot.id ? snapshot.id : '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+    return 'SNAP-' + (raw.slice(-4) || '0000');
+  }
+
+  function sanitizeSnapshotInput(data, project) {
+    const d = data || {};
+    const mission = String(d.mission || '').trim().slice(0, 160);
+    if (!mission) throw new Error('Enter a mission name for the snapshot.');
+    const mapZone = String(d.mapZone || '').trim().slice(0, 60);
+    if (!mapZone) throw new Error('Select or enter the map zone.');
+    function num(raw, label, min, max, integer) {
+      if (raw === null || raw === undefined || String(raw).trim() === '') throw new Error('Enter ' + label + '.');
+      const n = Number(raw);
+      const upper = label.charAt(0).toUpperCase() + label.slice(1);
+      if (!isFinite(n)) throw new Error(upper + ' must be a number.');
+      if (integer && Math.floor(n) !== n) throw new Error(upper + ' must be a whole number.');
+      if (n < min || n > max) throw new Error(upper + ' must be between ' + min + ' and ' + max + '.');
+      return n;
+    }
+    const chargerState = String(d.chargerState || 'idle');
+    if (['idle', 'docked', 'charging', 'fault', 'unknown'].indexOf(chargerState) === -1) throw new Error('Select a valid charger state.');
+    return {
+      timestamp: isDateish(d.timestamp) ? d.timestamp : nowISO(),
+      project: String(d.project || '').trim().slice(0, 160) || (project ? project.customer + ' / ' + project.site : ''),
+      robotModel: String(d.robotModel || '').trim().slice(0, 120) || (project ? project.robotModel : ''),
+      serial: String(d.serial || '').trim().slice(0, 120) || (project ? project.serial : ''),
+      mission: mission,
+      mapZone: mapZone,
+      speedSetting: num(d.speedSetting, 'the speed setting in m/s', 0.1, 20),
+      obstacleBufferCm: num(d.obstacleBufferCm, 'the obstacle buffer in cm', 0, 500),
+      wifiHandoffThresholdDbm: num(d.wifiHandoffThresholdDbm, 'the Wi-Fi handoff threshold in dBm', -120, 0),
+      handoffCount10Min: num(d.handoffCount10Min, 'the handoff count in the last 10 minutes', 0, 10000, true),
+      batteryPct: num(d.batteryPct, 'the battery level in percent', 0, 100),
+      chargerState: chargerState,
+      errorCodes: String(d.errorCodes || '').slice(0, 300),
+      engineerNote: String(d.engineerNote || '').slice(0, 1500),
+      photo: RO.cleanPhoto(d.photo),
+      linkedRunId: typeof d.linkedRunId === 'string' && /^[a-z0-9_]{4,40}$/i.test(d.linkedRunId) ? d.linkedRunId : ''
+    };
+  }
+
+  function addSnapshot(project, data, options) {
+    const opts = options || {};
+    const clean = sanitizeSnapshotInput(data, project);
+    const list = ensureSnapshots(project);
+    if (list.length >= 500) throw new Error('This project already has the maximum number of diagnostic snapshots.');
+    const stamp = nowISO();
+    const snapshot = Object.assign({
+      id: RO.uid('snap'),
+      createdAt: stamp,
+      source: ['manual', 'import', 'simulator', 'demo'].indexOf(opts.source) !== -1 ? opts.source : 'manual'
+    }, clean);
+    snapshot.proposal = RO.Rules.evaluate(snapshot);
+    snapshot.decision = { status: 'pending', by: '', at: '' };
+    snapshot.applied = null;
+    list.push(snapshot);
+    touchProject(project, stamp);
+    const p = snapshot.proposal;
+    appendAudit(
+      project,
+      opts.actor || project.engineer || 'Engineer',
+      'snapshot',
+      'Snapshot ' + snapshotRef(snapshot) + ' recorded (' + snapshot.mission + ', ' + snapshot.mapZone + '). Rule: ' + p.ruleId + '. Proposed fix: ' + p.fixLabel + (p.escalated ? ' (escalated to vendor)' : (p.valueText ? ' to ' + p.valueText : '')) + '.',
+      stamp
+    );
+    touchProject(project, stamp);
+    return snapshot;
+  }
+
+  function findSnapshot(project, snapshotId) {
+    const snapshot = ensureSnapshots(project).find(function (item) { return item.id === snapshotId; });
+    if (!snapshot) throw new Error('This snapshot no longer exists. Reload the page.');
+    return snapshot;
+  }
+
+  function approveSnapshot(project, snapshotId, options) {
+    const snapshot = findSnapshot(project, snapshotId);
+    if (snapshot.decision && snapshot.decision.status !== 'pending') throw new Error('This snapshot already has a decision.');
+    const by = String(options && options.by || '').trim().slice(0, 120);
+    if (!by) throw new Error('Enter the approver name before you approve.');
+    const stamp = nowISO();
+    snapshot.decision = { status: 'approved', by: by, at: stamp };
+    const p = snapshot.proposal;
+    appendAudit(project, by, 'approval', 'Snapshot ' + snapshotRef(snapshot) + ' approved. Fix: ' + p.fixLabel + (p.escalated ? ' (escalated to vendor, no simulator fix).' : (p.valueText ? ' to ' + p.valueText + '.' : '.')), stamp);
+    touchProject(project, stamp);
+    return snapshot;
+  }
+
+  function rejectSnapshot(project, snapshotId, options) {
+    const snapshot = findSnapshot(project, snapshotId);
+    if (snapshot.decision && snapshot.decision.status !== 'pending') throw new Error('This snapshot already has a decision.');
+    const by = String(options && options.by || '').trim().slice(0, 120);
+    if (!by) throw new Error('Enter your name before you reject.');
+    const stamp = nowISO();
+    snapshot.decision = { status: 'rejected', by: by, at: stamp };
+    appendAudit(project, by, 'rejection', 'Snapshot ' + snapshotRef(snapshot) + ' rejected. Fix proposed by rule ' + snapshot.proposal.ruleId + ' was not approved. No change made.', stamp);
+    touchProject(project, stamp);
+    return snapshot;
+  }
+
+  function recordSimulatedApply(project, snapshotId, options) {
+    const snapshot = findSnapshot(project, snapshotId);
+    if (!snapshot.decision || snapshot.decision.status !== 'approved') throw new Error('Approve the snapshot before a simulated apply.');
+    if (snapshot.proposal.escalated) throw new Error('This snapshot was escalated to the vendor. There is no simulator fix to apply.');
+    if (snapshot.applied) throw new Error('This fix was already applied in the simulator.');
+    const by = String(options && options.by || snapshot.decision.by || 'Engineer').trim().slice(0, 120) || 'Engineer';
+    const stamp = nowISO();
+    const p = snapshot.proposal;
+    snapshot.applied = { at: stamp, by: by, simulated: true, fix: p.fix, value: p.proposedValue === null || p.proposedValue === undefined ? null : p.proposedValue };
+    appendAudit(project, by, 'simulated_apply', 'SIMULATED APPLY (simulator only, no robot contacted, no command sent): snapshot ' + snapshotRef(snapshot) + ', ' + p.fixLabel + (p.valueText ? ' set to ' + p.valueText : '') + '.', stamp);
+    touchProject(project, stamp);
+    return snapshot;
+  }
+
   /* ---------- Sign-off ---------- */
 
   function signProject(project, draft) {
@@ -1392,6 +1683,8 @@
     if (project.signoff) return true;
     if (project.issues.length) return true;
     if (Array.isArray(project.runs) && project.runs.length) return true;
+    if (Array.isArray(project.snapshots) && project.snapshots.length) return true;
+    if (Array.isArray(project.audit) && project.audit.length) return true;
     if (Array.isArray(project.customChecks) && project.customChecks.length) return true;
     if (project.updatedAt !== project.createdAt) return true;
     return RO.CHECKLIST.some(function (group) {
@@ -1686,6 +1979,14 @@
     computeResults: computeResults,
     computeRecordHash: computeRecordHash,
     verifyProjectHash: verifyProjectHash,
+    auditEntryHash: auditEntryHash,
+    appendAudit: appendAudit,
+    verifyAudit: verifyAudit,
+    snapshotRef: snapshotRef,
+    addSnapshot: addSnapshot,
+    approveSnapshot: approveSnapshot,
+    rejectSnapshot: rejectSnapshot,
+    recordSimulatedApply: recordSimulatedApply,
     touchProject: touchProject,
     signProject: signProject,
     clearSignoff: clearSignoff,

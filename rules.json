@@ -1,0 +1,184 @@
+{
+  "version": "1.0",
+  "description": "Recommendation-only rules for RobotOps diagnostic snapshots. The app never sends a command to a robot and never changes a robot setting by itself. Each snapshot matches at most one rule. A proposed value outside its allowed range, or a snapshot with no matching rule, returns escalate_to_vendor. Values are never clamped.",
+  "allowlist": {
+    "raise_wifi_handoff": {
+      "label": "Raise Wi-Fi handoff threshold",
+      "field": "wifiHandoffThresholdDbm",
+      "unit": "dBm",
+      "kind": "number",
+      "min": -80,
+      "max": -60
+    },
+    "lower_zone_speed": {
+      "label": "Lower zone speed",
+      "field": "speedSetting",
+      "unit": "% of current",
+      "kind": "number",
+      "min": 50,
+      "max": 98
+    },
+    "widen_obstacle_buffer": {
+      "label": "Widen obstacle buffer",
+      "field": "obstacleBufferCm",
+      "unit": "cm",
+      "kind": "number",
+      "min": 5,
+      "max": 50
+    },
+    "trim_map_zone": {
+      "label": "Trim map zone",
+      "field": "mapZone",
+      "kind": "zone"
+    },
+    "pause_and_resume_mission": {
+      "label": "Pause and resume mission",
+      "kind": "action"
+    },
+    "rollback_to_last_verified_build": {
+      "label": "Roll back to last verified build",
+      "kind": "action"
+    },
+    "escalate_to_vendor": {
+      "label": "Escalate to vendor",
+      "kind": "escalate"
+    }
+  },
+  "fallback": {
+    "fix": "escalate_to_vendor",
+    "value": null,
+    "confidence": "low",
+    "reason": "No rule matches this snapshot. Escalate to the vendor with the snapshot details."
+  },
+  "rules": [
+    {
+      "id": "wifi_deep_fade_out_of_range",
+      "description": "Error codes include WIFI-DEAD-ZONE and the Wi-Fi handoff threshold is -78 dBm or lower. This rule proposes a value above the allowed limit, so the engine refuses it.",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "WIFI-DEAD-ZONE" },
+        { "field": "wifiHandoffThresholdDbm", "op": "lte", "value": -78 }
+      ],
+      "fix": "raise_wifi_handoff",
+      "value": -52,
+      "confidence": "medium",
+      "reason": "A deep fade at this signal level needs a handoff threshold above the -60 dBm limit, so the value is refused and the case goes to the vendor."
+    },
+    {
+      "id": "wifi_dead_zone_handoff",
+      "description": "Error codes include WIFI-DEAD-ZONE and the Wi-Fi handoff threshold is -70 dBm or lower.",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "WIFI-DEAD-ZONE" },
+        { "field": "wifiHandoffThresholdDbm", "op": "lte", "value": -70 }
+      ],
+      "fix": "raise_wifi_handoff",
+      "value": -62,
+      "confidence": "high",
+      "reason": "Raise the Wi-Fi handoff threshold to -62 dBm so the robot roams to the next access point before the link drops in the dead zone."
+    },
+    {
+      "id": "wifi_roam_drops",
+      "description": "At least 4 handoffs were logged in the last 10 minutes and the Wi-Fi handoff threshold is -68 dBm or lower.",
+      "when": [
+        { "field": "handoffCount10Min", "op": "gte", "value": 4 },
+        { "field": "wifiHandoffThresholdDbm", "op": "lte", "value": -68 }
+      ],
+      "fix": "raise_wifi_handoff",
+      "value": -64,
+      "confidence": "medium",
+      "reason": "Raise the Wi-Fi handoff threshold to -64 dBm to reduce repeated roaming drops between access points."
+    },
+    {
+      "id": "obstacle_deep_block_out_of_range",
+      "description": "Error codes include OBS-BLOCKED and the obstacle buffer is already 40 cm or more. This rule proposes a value above the allowed limit, so the engine refuses it.",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "OBS-BLOCKED" },
+        { "field": "obstacleBufferCm", "op": "gte", "value": 40 }
+      ],
+      "fix": "widen_obstacle_buffer",
+      "value": 80,
+      "confidence": "low",
+      "reason": "A blocked aisle with a buffer of 40 cm or more needs a value above the 50 cm limit, so the value is refused and the case goes to the vendor."
+    },
+    {
+      "id": "obstacle_blocked_aisle",
+      "description": "Error codes include OBS-BLOCKED (the route is blocked and the robot stops).",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "OBS-BLOCKED" }
+      ],
+      "fix": "widen_obstacle_buffer",
+      "value": 25,
+      "confidence": "high",
+      "reason": "Widen the obstacle buffer to 25 cm so the robot sees the blocked aisle earlier and can plan around it."
+    },
+    {
+      "id": "zone_speed_limit_out_of_range",
+      "description": "Error codes include OVERSPEED and the speed setting is 0.5 m/s or lower. This rule proposes a value below the allowed limit, so the engine refuses it.",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "OVERSPEED" },
+        { "field": "speedSetting", "op": "lte", "value": 0.5 }
+      ],
+      "fix": "lower_zone_speed",
+      "value": 40,
+      "confidence": "low",
+      "reason": "A zone speed at 40% of the current setting is below the 50% limit, so the value is refused and the case goes to the vendor."
+    },
+    {
+      "id": "zone_speed_too_high",
+      "description": "Error codes include OVERSPEED (measured zone speed is above the site limit).",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "OVERSPEED" }
+      ],
+      "fix": "lower_zone_speed",
+      "value": 80,
+      "confidence": "medium",
+      "reason": "Lower the zone speed to 80% of the current setting to bring the robot back under the site speed limit."
+    },
+    {
+      "id": "map_wall_mismatch",
+      "description": "Error codes include MAP-MISMATCH and a map zone is recorded (the robot sees a wall that is not on site).",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "MAP-MISMATCH" },
+        { "field": "mapZone", "op": "neq", "value": "" }
+      ],
+      "fix": "trim_map_zone",
+      "valueFrom": "mapZone",
+      "confidence": "medium",
+      "reason": "Trim the recorded map zone to remove the wall that is not on site, then run the mission again."
+    },
+    {
+      "id": "charger_stuck",
+      "description": "Charger state is fault (charging does not start at the dock).",
+      "when": [
+        { "field": "chargerState", "op": "eq", "value": "fault" }
+      ],
+      "fix": "pause_and_resume_mission",
+      "value": null,
+      "confidence": "medium",
+      "reason": "Pause the mission and resume it so the dock handshake runs again without a manual restart."
+    },
+    {
+      "id": "firmware_build_fault",
+      "description": "Error codes include FW-CRASH (the robot software faulted during the mission).",
+      "when": [
+        { "field": "errorCodes", "op": "contains", "value": "FW-CRASH" }
+      ],
+      "fix": "rollback_to_last_verified_build",
+      "value": null,
+      "confidence": "high",
+      "reason": "Roll the robot back to the last verified build before the mission is run again."
+    },
+    {
+      "id": "low_battery_dock",
+      "description": "Battery is 15% or lower and the robot is not on the charger.",
+      "when": [
+        { "field": "batteryPct", "op": "lte", "value": 15 },
+        { "field": "chargerState", "op": "neq", "value": "charging" },
+        { "field": "chargerState", "op": "neq", "value": "docked" }
+      ],
+      "fix": "escalate_to_vendor",
+      "value": null,
+      "confidence": "low",
+      "reason": "Battery is too low for a reliable rerun. Escalate to the vendor to check the battery and the charger."
+    }
+  ]
+}

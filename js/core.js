@@ -4,7 +4,7 @@
 
   const RO = (window.RobotIQ = window.RobotIQ || {});
 
-  RO.VERSION = '2.0.0';
+  RO.VERSION = '2.1.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
 
   RO.STANDARDS = {
@@ -436,6 +436,8 @@
       wifi: '<path d="M4 9a12 12 0 0116 0M7 12.5a7.5 7.5 0 0110 0M10 16a3.3 3.3 0 014 0M12 19h.01"/>',
       search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
       clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
+      pulse: '<path d="M3 12h4l2.5-7 4.5 14 3-7h4"/>',
+      robot: '<rect x="5" y="8" width="14" height="10" rx="2.5"/><path d="M12 4v4M9 12.5h.01M15 12.5h.01M9 15.5h6"/>',
       chevron: '<path d="M6 9l6 6 6-6"/>'
     };
     const s = size || 18;

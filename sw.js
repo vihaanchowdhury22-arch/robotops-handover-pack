@@ -1,20 +1,24 @@
 /* RobotIQ Handover Pack - offline shell.
    Refresh this file when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'robotops-shell-v15';
+const VERSION = 'robotops-shell-v16';
 const CDN_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './diagnostics.css',
   './manifest.webmanifest',
   './assets/favicon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',
+  './rules.json',
   './js/demo-assets.js',
   './js/core.js',
+  './js/rules.js',
   './js/store.js',
   './js/pdf.js',
+  './js/sim.js',
   './js/app.js'
 ];
 
