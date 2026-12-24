@@ -1658,12 +1658,18 @@
     }
     candidate.recordId = makeRecordId(stamp);
     touchProject(project, stamp);
+    // The history is part of the hashed record, so it must be added before hashing.
+    const history = project.signoffHistory;
+    if (previous) {
+      project.signoffHistory = Array.isArray(history) ? history.slice() : [];
+      pushSignoffHistory(project, snapshotSignoff(project, previous, 'replaced', stamp));
+    }
     candidate.sha256 = computeRecordHash(project);
     if (!candidate.sha256) {
       project.signoff = previous;
+      project.signoffHistory = history;
       throw new Error('Could not record the sign-off. Try again.');
     }
-    if (previous) pushSignoffHistory(project, snapshotSignoff(project, previous, 'replaced', stamp));
     return candidate;
   }
 

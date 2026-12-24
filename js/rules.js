@@ -305,9 +305,16 @@
     if (def && def.kind === 'number') {
       const num = Number(rawValue);
       const validNumber = rawValue !== null && rawValue !== undefined && rawValue !== '' && isFinite(num);
-      if (!validNumber || num < def.min || num > def.max) {
+      const outOfRange = !validNumber || num < def.min || num > def.max;
+      // "Raise" and "widen" fixes must never lower the value the robot already has.
+      const increases = rule.fix === 'raise_wifi_handoff' || rule.fix === 'widen_obstacle_buffer';
+      const notHigher = increases && currentValue !== null && currentValue !== '' && num <= Number(currentValue);
+      if (outOfRange || notHigher) {
         const shown = rawValue === null || rawValue === undefined || rawValue === '' ? 'missing' : String(rawValue);
-        const reason = 'Refused ' + label + ' value ' + shown + (validNumber ? ' ' + def.unit : '') + ': it is outside the allowed range ' + def.min + ' to ' + def.max + ' ' + def.unit + '. Escalated to vendor without clamping.';
+        const why = outOfRange
+          ? 'it is outside the allowed range ' + def.min + ' to ' + def.max + ' ' + def.unit
+          : 'it is not above the current setting of ' + currentValue + ' ' + def.unit;
+        const reason = 'Refused ' + label + ' value ' + shown + (validNumber ? ' ' + def.unit : '') + ': ' + why + '. Escalated to vendor without clamping.';
         return escalateProposal(null, reason, {
           ruleId: rule.id,
           description: rule.description,
