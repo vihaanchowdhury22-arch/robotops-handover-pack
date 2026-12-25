@@ -1,4 +1,4 @@
-# RobotIQ Handover Pack
+# RobotOps Handover Pack
 
 A browser-only commissioning record for mobile robot (AMR) site deployments. A commissioning engineer can run the checklist, log issues, record robot settings, capture the customer's acceptance and signature, and export a signed handover pack as a PDF, using a phone, tablet or laptop.
 
@@ -63,6 +63,26 @@ python3 -m http.server 8000
 Then open http://localhost:8000 in the browser. This also enables the service worker, so after one online load the app works offline.
 
 On first use the browser needs internet access once to fetch jsPDF from cdnjs. After that it is cached by the service worker.
+
+## Tests
+
+The app needs nothing installed to run. The browser tests use Playwright and pdf-parse as dev dependencies only.
+
+```sh
+npm install
+npx playwright install chromium
+python3 -m http.server 8000
+```
+
+In a second terminal:
+
+```sh
+node tests/rules.test.cjs        # rule engine and name checks
+node tests/fixes-e2e.cjs         # browser checks for the fixes and old records
+node .local-tests/e2e.cjs        # full 72-step browser regression suite
+```
+
+The browser tests read `BASE_URL` (default `http://127.0.0.1:8000/`).
 
 ## Deploy
 
@@ -146,6 +166,10 @@ js/sim.js               built-in robot simulator model (no hardware, no network)
 js/pdf.js               PDF layout and export
 js/app.js               screens, forms, modals, simulator canvas and actions
 js/demo-assets.js       embedded demo photos
+tests/rules.test.cjs    focused rule-engine and name checks
+tests/fixes-e2e.cjs     browser checks for the fixes, names, tabs, PDF box and old records
+.local-tests/e2e.cjs    full 72-step browser regression suite
+package.json            test scripts and dev dependencies (none for the app runtime)
 sw.js                   offline cache
 manifest.webmanifest    installable app metadata
 assets/                 icons

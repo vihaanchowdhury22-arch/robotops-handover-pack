@@ -1,4 +1,4 @@
-/* RobotIQ Handover Pack - diagnostic rule engine (recommendation only).
+/* RobotOps Handover Pack - diagnostic rule engine (recommendation only).
    The readable rules file is rules.json. A copy is embedded below so the app also
    works from file:// where fetch() is blocked. No robot commands and no robot network code. */
 (function () {
@@ -25,6 +25,19 @@
       reason: 'No rule matches this snapshot. Escalate to the vendor with the snapshot details.'
     },
     rules: [
+      {
+        id: 'low_battery_dock',
+        description: 'Battery is 15% or lower and the robot is not on the charger.',
+        when: [
+          { field: 'batteryPct', op: 'lte', value: 15 },
+          { field: 'chargerState', op: 'neq', value: 'charging' },
+          { field: 'chargerState', op: 'neq', value: 'docked' }
+        ],
+        fix: 'escalate_to_vendor',
+        value: null,
+        confidence: 'low',
+        reason: 'Battery is too low for a reliable rerun. Escalate to the vendor to check the battery and the charger.'
+      },
       {
         id: 'wifi_deep_fade_out_of_range',
         description: 'Error codes include WIFI-DEAD-ZONE and the Wi-Fi handoff threshold is -78 dBm or lower. This rule proposes a value above the allowed limit, so the engine refuses it.',
@@ -140,19 +153,6 @@
         value: null,
         confidence: 'high',
         reason: 'Roll the robot back to the last verified build before the mission is run again.'
-      },
-      {
-        id: 'low_battery_dock',
-        description: 'Battery is 15% or lower and the robot is not on the charger.',
-        when: [
-          { field: 'batteryPct', op: 'lte', value: 15 },
-          { field: 'chargerState', op: 'neq', value: 'charging' },
-          { field: 'chargerState', op: 'neq', value: 'docked' }
-        ],
-        fix: 'escalate_to_vendor',
-        value: null,
-        confidence: 'low',
-        reason: 'Battery is too low for a reliable rerun. Escalate to the vendor to check the battery and the charger.'
       }
     ]
   };
@@ -191,6 +191,16 @@
     return Math.round(value * f) / f;
   }
 
+  function codeListIncludes(actual, expected) {
+    const tokens = String(actual).split(/[\s,;]+/).filter(Boolean);
+    const needle = String(expected).trim().toUpperCase();
+    if (!needle) return false;
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (tokens[i].toUpperCase() === needle) return true;
+    }
+    return false;
+  }
+
   function conditionMatches(conditions, snapshot) {
     for (let i = 0; i < conditions.length; i += 1) {
       const cond = conditions[i];
@@ -199,16 +209,22 @@
       const expected = cond.value;
       switch (cond.op) {
         case 'contains':
-          if (String(actual).toLowerCase().indexOf(String(expected).toLowerCase()) === -1) return false;
+          if (cond.field === 'errorCodes') {
+            if (!codeListIncludes(actual, expected)) return false;
+          } else if (String(actual).toLowerCase().indexOf(String(expected).toLowerCase()) === -1) return false;
           break;
         case 'not_contains':
-          if (String(actual).toLowerCase().indexOf(String(expected).toLowerCase()) !== -1) return false;
+          if (cond.field === 'errorCodes') {
+            if (codeListIncludes(actual, expected)) return false;
+          } else if (String(actual).toLowerCase().indexOf(String(expected).toLowerCase()) !== -1) return false;
           break;
         case 'eq':
           if (actual === '' || String(actual) !== String(expected)) return false;
           break;
         case 'neq':
-          if (actual === '' || String(actual) === String(expected)) return false;
+          // A missing value is not equal to a non-empty value, so low battery still matches
+          // when the charger state is missing. Map zone still requires a value to be recorded.
+          if (String(actual) === String(expected)) return false;
           break;
         case 'in':
           if (!Array.isArray(expected) || expected.map(String).indexOf(String(actual)) === -1) return false;
@@ -303,6 +319,20 @@
     }
 
     if (def && def.kind === 'number') {
+      const currentMissing = currentValue === null || currentValue === undefined || currentValue === '' || !isFinite(Number(currentValue));
+      const speedInvalid = rule.fix === 'lower_zone_speed' && !currentMissing && Number(currentValue) <= 0;
+      if (currentMissing || speedInvalid) {
+        const reason = rule.fix === 'lower_zone_speed'
+          ? 'No speed setting is recorded in this snapshot, so the lower zone speed fix cannot be calculated or proposed. Escalate to the vendor with the snapshot details.'
+          : 'No current value for ' + label + ' is recorded in this snapshot, so the fix cannot be proposed. Escalate to the vendor with the snapshot details.';
+        return escalateProposal(null, reason, {
+          ruleId: rule.id,
+          description: rule.description,
+          currentField: def.field || '',
+          currentValue: currentValue,
+          currentText: currentText
+        });
+      }
       const num = Number(rawValue);
       const validNumber = rawValue !== null && rawValue !== undefined && rawValue !== '' && isFinite(num);
       if (!validNumber || num < def.min || num > def.max) {
@@ -412,10 +442,31 @@
   function evaluate(snapshot, file) {
     const rules = validate(file) ? file : rulesFile;
     const list = rules.rules || [];
+    const matched = [];
     for (let i = 0; i < list.length; i += 1) {
-      if (conditionMatches(list[i].when, snapshot)) {
-        return buildProposal(list[i], snapshot, rules);
+      if (conditionMatches(list[i].when, snapshot)) matched.push(list[i]);
+    }
+    if (matched.length) {
+      const first = matched[0];
+      // Low battery and other direct escalations take priority over other rules.
+      if (first.fix !== 'escalate_to_vendor') {
+        const fixes = [];
+        for (let i = 0; i < matched.length; i += 1) {
+          if (fixes.indexOf(matched[i].fix) === -1) fixes.push(matched[i].fix);
+        }
+        // Two different fixes mean more than one fault is present. Never pick one over the other.
+        if (fixes.length > 1) {
+          const labels = fixes.map(function (fix) {
+            const def = rules.allowlist && rules.allowlist[fix];
+            return def ? def.label : fix;
+          });
+          return escalateProposal(null, 'More than one fault is present in this snapshot (' + labels.join('; ') + '). A single proposed fix is not safe. Escalate to the vendor with the snapshot details.', {
+            ruleId: 'multiple_faults',
+            description: 'More than one fault is present in this snapshot. Escalate instead of proposing one fix for two faults.'
+          });
+        }
       }
+      return buildProposal(first, snapshot, rules);
     }
     const fallback = rules.fallback || FALLBACK_RULES.fallback;
     return escalateProposal(null, fallback.reason, {

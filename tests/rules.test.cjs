@@ -1,0 +1,134 @@
+/* Focused rule-engine checks for RobotOps Handover Pack.
+   Run with: node tests/rules.test.cjs */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const ctx = { window: {}, console };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'rules.js'), 'utf8'), ctx);
+const R = ctx.window.RobotIQ.Rules;
+const rulesFile = R.getRules();
+const jsonFile = JSON.parse(fs.readFileSync(path.join(ROOT, 'rules.json'), 'utf8'));
+
+const results = [];
+function check(name, fn) {
+  try {
+    const detail = fn();
+    results.push({ name, ok: true, detail: detail || '' });
+    console.log('PASS  ' + name + (detail ? ' -> ' + detail : ''));
+  } catch (error) {
+    results.push({ name, ok: false, detail: error.message });
+    console.log('FAIL  ' + name + ' -> ' + error.message);
+  }
+}
+function ok(cond, message) {
+  if (!cond) throw new Error(message);
+}
+const base = {
+  mission: 'Test mission', mapZone: 'Aisle 4', speedSetting: 1.2, obstacleBufferCm: 12,
+  wifiHandoffThresholdDbm: -72, handoffCount10Min: 0, batteryPct: 80, chargerState: 'idle', errorCodes: ''
+};
+const ev = function (over, file) {
+  return R.evaluate(Object.assign({}, base, over), file);
+};
+
+check('rules.json and js/rules.js embedded copy are identical', function () {
+  ok(JSON.stringify(rulesFile) === JSON.stringify(jsonFile), 'The two rule copies differ');
+  return rulesFile.rules.length + ' rules, identical JSON';
+});
+
+check('1. Two or more faults escalate to the vendor', function () {
+  const p1 = ev({ errorCodes: 'FW-CRASH, OBS-BLOCKED' });
+  ok(p1.fix === 'escalate_to_vendor' && p1.escalated === true, 'FW-CRASH + OBS-BLOCKED gave ' + p1.ruleId + ' / ' + p1.fix);
+  ok(p1.ruleId === 'multiple_faults', 'Expected multiple_faults, got ' + p1.ruleId);
+  const p2 = ev({ errorCodes: 'FW-CRASH, OBS-BLOCKED', obstacleBufferCm: 45 });
+  ok(p2.fix === 'escalate_to_vendor' && p2.escalated === true, 'FW-CRASH + OBS-BLOCKED (buffer 45) did not escalate');
+  const p3 = ev({ errorCodes: 'FW-CRASH', chargerState: 'fault' });
+  ok(p3.fix === 'escalate_to_vendor' && p3.escalated === true, 'FW-CRASH + charger fault did not escalate');
+  const single = ev({ errorCodes: 'FW-CRASH' });
+  ok(single.fix === 'rollback_to_last_verified_build' && single.escalated === false, 'Single FW-CRASH should still roll back');
+  return p1.reason;
+});
+
+check('2. Low battery is checked first, even when charger state is missing', function () {
+  const p1 = ev({ batteryPct: 5, errorCodes: 'OVERSPEED' });
+  ok(p1.ruleId === 'low_battery_dock' && p1.fix === 'escalate_to_vendor' && p1.escalated === true, '5% + OVERSPEED gave ' + p1.ruleId);
+  const p2 = ev({ batteryPct: 5, errorCodes: 'OVERSPEED', chargerState: '' });
+  ok(p2.ruleId === 'low_battery_dock' && p2.fix === 'escalate_to_vendor', '5% + OVERSPEED with empty charger state gave ' + p2.ruleId);
+  const p3 = ev({ batteryPct: 15, errorCodes: 'OVERSPEED', chargerState: undefined });
+  ok(p3.ruleId === 'low_battery_dock' && p3.fix === 'escalate_to_vendor', '15% + OVERSPEED with missing charger state gave ' + p3.ruleId);
+  const docked = ev({ batteryPct: 5, errorCodes: 'OVERSPEED', chargerState: 'docked' });
+  ok(docked.ruleId === 'zone_speed_too_high', 'Charging/docked low battery should not trigger low_battery_dock, got ' + docked.ruleId);
+  const charging = ev({ batteryPct: 5, errorCodes: 'OVERSPEED', chargerState: 'charging' });
+  ok(charging.ruleId === 'zone_speed_too_high', 'Charging low battery should not trigger low_battery_dock, got ' + charging.ruleId);
+  const over = ev({ batteryPct: 16, errorCodes: 'OVERSPEED' });
+  ok(over.ruleId === 'zone_speed_too_high', '16% should not trigger low_battery_dock, got ' + over.ruleId);
+  return '5% + OVERSPEED -> ' + p1.ruleId + '; empty charger state -> ' + p2.ruleId;
+});
+
+check('3. A missing value needed for a fix escalates (speed)', function () {
+  for (const speed of [null, undefined, '']) {
+    const p = ev({ errorCodes: 'OVERSPEED', speedSetting: speed });
+    ok(p.fix === 'escalate_to_vendor' && p.escalated === true && p.proposedValue === null, 'Missing speed ' + JSON.stringify(speed) + ' did not escalate: ' + p.fix);
+    ok(/speed/i.test(p.reason), 'Reason does not mention speed: ' + p.reason);
+  }
+  const good = ev({ errorCodes: 'OVERSPEED', speedSetting: 1.2 });
+  ok(good.fix === 'lower_zone_speed' && good.proposedValue === 80, 'Recorded speed should still propose 80%');
+  const custom = JSON.parse(JSON.stringify(jsonFile));
+  custom.rules = [{ id: 'wifi_missing_current', description: 'test', when: [{ field: 'errorCodes', op: 'contains', value: 'TEST-WIFI' }], fix: 'raise_wifi_handoff', value: -62, confidence: 'high', reason: 'test reason' }];
+  const pCustom = ev({ errorCodes: 'TEST-WIFI', wifiHandoffThresholdDbm: null }, custom);
+  ok(pCustom.fix === 'escalate_to_vendor' && pCustom.escalated === true, 'Any numeric fix with a missing current value should escalate, got ' + pCustom.fix);
+  return 'missing speed -> ' + pCustom.ruleId;
+});
+
+check('4. Error codes match whole codes only (NO-OVERSPEED is not OVERSPEED)', function () {
+  const p1 = ev({ errorCodes: 'NO-OVERSPEED' });
+  ok(p1.fix !== 'lower_zone_speed' && p1.fix === 'escalate_to_vendor', 'NO-OVERSPEED triggered ' + p1.fix + ' from ' + p1.ruleId);
+  const p2 = ev({ errorCodes: 'OVERSPEED' });
+  ok(p2.fix === 'lower_zone_speed' && p2.proposedValue === 80, 'OVERSPEED should still lower speed');
+  const p3 = ev({ errorCodes: 'NO-OVERSPEED, OVERSPEED' });
+  ok(p3.fix === 'lower_zone_speed' && p3.proposedValue === 80, 'Exact OVERSPEED code in a list should still match');
+  const p4 = ev({ errorCodes: 'OBS-BLOCKED, NO-OBS-BLOCKED' });
+  ok(p4.fix === 'widen_obstacle_buffer' && p4.proposedValue === 25, 'Exact OBS-BLOCKED code in a list should still match');
+  const p5 = ev({ errorCodes: 'NO-OBS-BLOCKED' });
+  ok(p5.fix === 'escalate_to_vendor' && p5.ruleId === 'fallback', 'NO-OBS-BLOCKED must not match OBS-BLOCKED, got ' + p5.ruleId);
+  const p6 = ev({ errorCodes: 'WIFI-DEAD-ZONE, LOW-WIFI', handoffCount10Min: 4 });
+  ok(p6.ruleId === 'wifi_dead_zone_handoff' && p6.fix === 'raise_wifi_handoff' && p6.proposedValue === -62, 'WIFI-DEAD-ZONE with LOW-WIFI should still match, got ' + p6.ruleId);
+  return 'NO-OVERSPEED -> fallback escalate; OVERSPEED -> ' + p2.fix + ' ' + p2.proposedValue;
+});
+
+check('Out-of-range values are still refused without clamping', function () {
+  const p = ev({ errorCodes: 'WIFI-DEAD-ZONE', wifiHandoffThresholdDbm: -78, handoffCount10Min: 6 });
+  ok(p.fix === 'escalate_to_vendor' && p.escalated === true && p.refused === true, 'Out-of-range value did not refuse');
+  ok(p.proposedValue === -52 && p.originalValue === -52, 'Value was changed instead of kept: ' + p.proposedValue);
+  return 'proposed -52 kept unchanged, escalated';
+});
+
+check('5. Visible name RobotOps and no RobotIQ in app text files', function () {
+  const files = ['index.html', 'manifest.webmanifest', 'README.md', 'LICENSE', 'rules.json', 'js/core.js', 'js/rules.js', 'js/app.js', 'js/pdf.js', 'js/store.js', 'js/sim.js', 'sw.js', 'styles.css', 'diagnostics.css'];
+  const bad = [];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const cleaned = text.replace(/window\.RobotIQ/g, 'window.INTERNAL_NAMESPACE');
+    if (cleaned.indexOf('RobotIQ') !== -1) bad.push(file);
+  }
+  ok(bad.length === 0, 'RobotIQ text remains in: ' + bad.join(', '));
+  ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('RobotOps Handover Pack'), 'index.html lacks RobotOps Handover Pack');
+  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "RobotOps Handover Pack"'), 'manifest lacks RobotOps Handover Pack');
+  return 'checked ' + files.length + ' files';
+});
+
+check('6. Tab section numbers run 01-10 with no repeats', function () {
+  const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+  const labels = [...app.matchAll(/panelHead\('([^']+)'/g)].map((m) => m[1].split(' / ')[0]);
+  const unique = [...new Set(labels)];
+  ok(JSON.stringify(labels) === JSON.stringify(['01', '02', '03', '04', '05', '06', '07', '08', '09', '09', '10']), 'Tab numbers: ' + labels.join(','));
+  ok(unique.length === 10 && unique.join(',') === '01,02,03,04,05,06,07,08,09,10', 'Unique numbers: ' + unique.join(','));
+  return unique.join(',');
+});
+
+const failed = results.filter((r) => !r.ok);
+console.log('\nSUMMARY: ' + (results.length - failed.length) + ' passed, ' + failed.length + ' failed, ' + results.length + ' total');
+process.exit(failed.length ? 1 : 0);

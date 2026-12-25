@@ -1,10 +1,10 @@
-/* RobotIQ Handover Pack - shared definitions and small helpers. */
+/* RobotOps Handover Pack - shared definitions and small helpers. */
 (function () {
   'use strict';
 
   const RO = (window.RobotIQ = window.RobotIQ || {});
 
-  RO.VERSION = '2.1.0';
+  RO.VERSION = '2.2.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
 
   RO.STANDARDS = {

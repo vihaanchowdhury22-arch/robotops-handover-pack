@@ -1,4 +1,4 @@
-/* RobotIQ Handover Pack - PDF generator (uses jsPDF from a CDN). */
+/* RobotOps Handover Pack - PDF generator (uses jsPDF from a CDN). */
 (function () {
   'use strict';
 
@@ -101,10 +101,10 @@
     const generatedAt = new Date().toISOString();
 
     doc.setProperties({
-      title: 'RobotIQ Handover Pack - ' + pdfSafe(project.customer),
+      title: 'RobotOps Handover Pack - ' + pdfSafe(project.customer),
       subject: 'AMR commissioning handover record for ' + pdfSafe(project.site),
       author: pdfSafe(project.engineer),
-      creator: 'RobotIQ Handover Pack'
+      creator: 'RobotOps Handover Pack'
     });
 
     function setFont(size, style, color) {
@@ -177,7 +177,7 @@
     function drawRunningHeader() {
       fill(C.accent);
       doc.roundedRect(M, 12.2, 3.4, 3.4, 0.7, 0.7, 'F');
-      text('RobotIQ', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
+      text('RobotOps', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
       text('/  Handover Pack', M + 23.5, 15.2, { size: 8.2, color: C.muted });
       text(fitText(project.customer + '  /  ' + project.serial, 88, 8, 'normal'), RIGHT, 15.2, { size: 8, color: C.muted, align: 'right' });
       rule(M, 19.4, RIGHT, C.line, 0.25);
@@ -229,7 +229,7 @@
       fill(C.cream);
       doc.circle(18.2, 22.4, 0.72, 'F');
       doc.circle(24.3, 18.3, 0.72, 'F');
-      text('RobotIQ', 29.2, 22.1, { size: 13, style: 'bold', color: C.cream });
+      text('RobotOps', 29.2, 22.1, { size: 13, style: 'bold', color: C.cream });
       text('HANDOVER PACK', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });
 
       // Signed status pill.
@@ -1081,20 +1081,21 @@
       const sigX = 108;
       const sigW = RIGHT - sigX;
       const sigTop = y;
+      const sigH = 56;
       fill(C.surface);
-      doc.roundedRect(sigX, sigTop, sigW, 45, 2.5, 2.5, 'F');
+      doc.roundedRect(sigX, sigTop, sigW, sigH, 2.5, 2.5, 'F');
       stroke(C.line);
       doc.setLineWidth(0.25);
-      doc.roundedRect(sigX, sigTop, sigW, 45, 2.5, 2.5, 'S');
+      doc.roundedRect(sigX, sigTop, sigW, sigH, 2.5, 2.5, 'S');
       text('CUSTOMER SIGNATURE', sigX + 4, sigTop + 6.2, { size: 6.6, style: 'bold', color: C.muted });
       try {
         doc.addImage(signoff.signature, 'PNG', sigX + 5.5, sigTop + 8.5, 76, 26);
       } catch (error) { /* leave the box empty if the signature image cannot be drawn */ }
-      rule(sigX + 4, sigTop + 33, RIGHT - 4, C.line, 0.3);
-      text(fitText(signoff.typedName + '  /  ' + signoff.customerName, sigW - 8, 7.9, 'normal'), sigX + 4, sigTop + 38, { size: 7.9, color: C.ink2 });
-      text('Authorised signatory', sigX + 4, sigTop + 42.2, { size: 7.2, color: C.muted });
+      rule(sigX + 4, sigTop + 37, RIGHT - 4, C.line, 0.3);
+      text(fitText(signoff.typedName + '  /  ' + signoff.customerName, sigW - 8, 7.9, 'normal'), sigX + 4, sigTop + 43.5, { size: 7.9, color: C.ink2 });
+      text('Authorised signatory', sigX + 4, sigTop + 49, { size: 7.2, color: C.muted });
 
-      y = Math.max(factY + 1, sigTop + 53);
+      y = Math.max(factY + 1, sigTop + sigH + 8);
 
       // Accepted open issues.
       const accepted = (signoff.acceptedIssueIds || []).map(function (id) {
@@ -1265,7 +1266,7 @@
   async function exportFile(project) {
     const doc = await build(project);
     const blob = doc.output('blob');
-    const filename = 'RobotIQ-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
+    const filename = 'RobotOps-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
     return { blob: blob, filename: filename, pages: doc.getNumberOfPages() };
   }
 

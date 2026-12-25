@@ -1,4 +1,4 @@
-/* RobotIQ Handover Pack - diagnostics, rules, audit trail and simulator styles. */
+/* RobotOps Handover Pack - diagnostics, rules, audit trail and simulator styles. */
 
 .diag-stack,
 .sim-stack { display: grid; gap: 16px; min-width: 0; }
