@@ -1,0 +1,14 @@
+{
+  "name": "robotops-handover-pack-tests",
+  "private": true,
+  "description": "Browser and rule-engine tests for RobotOps Handover Pack. The app itself has no build step and no runtime dependencies.",
+  "scripts": {
+    "test:rules": "node tests/rules.test.cjs",
+    "test:fixes": "node tests/fixes-e2e.cjs",
+    "test:e2e": "node .local-tests/e2e.cjs"
+  },
+  "devDependencies": {
+    "pdf-parse": "1.1.1",
+    "playwright": "1.66.1"
+  }
+}

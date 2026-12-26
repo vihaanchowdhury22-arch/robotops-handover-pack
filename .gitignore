@@ -1,5 +1,5 @@
-# Local test scratch space and test output
-.local-tests/
+# Test output
+.local-tests/out/
 test-results/
 playwright-report/
 *.log

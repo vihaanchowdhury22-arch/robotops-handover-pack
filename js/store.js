@@ -1,4 +1,4 @@
-/* RobotIQ Handover Pack - project data, sign-off rules and local storage. */
+/* RobotOps Handover Pack - project data, sign-off rules and local storage. */
 (function () {
   'use strict';
 
@@ -975,7 +975,7 @@
   function normalizeImport(data) {
     if (!isPlainObject(data)) throw new Error('This file does not contain a project backup.');
     if (data.format !== undefined && data.format !== 'robotops-handover-project') {
-      throw new Error('This file is not a RobotIQ project backup.');
+      throw new Error('This file is not a RobotOps project backup.');
     }
     if (data.format === 'robotops-handover-project' && data.version !== undefined && Number(data.version) > 1) {
       throw new Error('This backup was made with a newer version of the app and cannot be opened here.');
@@ -995,7 +995,7 @@
 
   function checkRef(project, id) {
     const standard = RO.CHECK_INDEX[id];
-    if (standard) return { code: standard.item.code, title: standard.item.title, rec: project.checklist[id], custom: false };
+    if (standard) return { code: standard.item.code, title: standard.item.title, standards: Array.isArray(standard.item.standards) ? standard.item.standards.slice() : [], rec: project.checklist[id], custom: false };
     const list = project.customChecks || [];
     const index = list.findIndex(function (entry) { return entry.id === id; });
     if (index === -1) return null;

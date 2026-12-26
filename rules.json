@@ -52,6 +52,19 @@
   },
   "rules": [
     {
+      "id": "low_battery_dock",
+      "description": "Battery is 15% or lower and the robot is not on the charger.",
+      "when": [
+        { "field": "batteryPct", "op": "lte", "value": 15 },
+        { "field": "chargerState", "op": "neq", "value": "charging" },
+        { "field": "chargerState", "op": "neq", "value": "docked" }
+      ],
+      "fix": "escalate_to_vendor",
+      "value": null,
+      "confidence": "low",
+      "reason": "Battery is too low for a reliable rerun. Escalate to the vendor to check the battery and the charger."
+    },
+    {
       "id": "wifi_deep_fade_out_of_range",
       "description": "Error codes include WIFI-DEAD-ZONE and the Wi-Fi handoff threshold is -78 dBm or lower. This rule proposes a value above the allowed limit, so the engine refuses it.",
       "when": [
@@ -166,19 +179,6 @@
       "value": null,
       "confidence": "high",
       "reason": "Roll the robot back to the last verified build before the mission is run again."
-    },
-    {
-      "id": "low_battery_dock",
-      "description": "Battery is 15% or lower and the robot is not on the charger.",
-      "when": [
-        { "field": "batteryPct", "op": "lte", "value": 15 },
-        { "field": "chargerState", "op": "neq", "value": "charging" },
-        { "field": "chargerState", "op": "neq", "value": "docked" }
-      ],
-      "fix": "escalate_to_vendor",
-      "value": null,
-      "confidence": "low",
-      "reason": "Battery is too low for a reliable rerun. Escalate to the vendor to check the battery and the charger."
     }
   ]
 }
