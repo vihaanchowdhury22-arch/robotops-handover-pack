@@ -802,16 +802,19 @@ function forbidden(text) {
     });
 
     await step('Backup, import and offline', 'Service worker caches the full app and jsPDF; app reloads and exports PDF while offline', async () => {
-      const cacheKeys = await page.evaluate(async () => {
+      const swSource = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+      const swVersion = (swSource.match(/const VERSION = '([^']+)'/) || [])[1];
+      ok(swVersion, 'sw.js defines a cache VERSION');
+      const cacheKeys = await page.evaluate(async (version) => {
         await navigator.serviceWorker.ready;
         for (let i = 0; i < 60; i += 1) {
-          const cache = await caches.open('robotops-shell-v17');
+          const cache = await caches.open(version);
           const keys = (await cache.keys()).map((r) => r.url);
           if (keys.length >= 14 && keys.some((u) => u.includes('jspdf.umd.min.js'))) return keys;
           await new Promise((r) => setTimeout(r, 250));
         }
         return [];
-      });
+      }, swVersion);
       ok(cacheKeys.length >= 14, 'Offline cache has the app shell and jsPDF (keys: ' + cacheKeys.length + ')');
       ok(cacheKeys.some((u) => u.includes('jspdf.umd.min.js')), 'jsPDF is in the offline cache');
       for (const asset of ['index.html', 'styles.css', 'js/app.js', 'js/store.js', 'js/pdf.js', 'js/core.js', 'js/demo-assets.js', 'manifest.webmanifest']) {
