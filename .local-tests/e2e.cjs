@@ -2061,7 +2061,7 @@ function forbidden(text) {
           wifi: ev({ errorCodes: 'BAD-WIFI' }, rangeCopy),
           speed: ev({ errorCodes: 'BAD-SPEED' }, rangeCopy),
           buffer: ev({ errorCodes: 'BAD-BUFFER' }, rangeCopy),
-          edge: ev({ errorCodes: 'GOOD' }, rangeCopy),
+          edge: ev({ errorCodes: 'GOOD', wifiHandoffThresholdDbm: -90 }, rangeCopy),
           noMatch,
           baseCount: file.rules.length,
           sameRules: JSON.stringify(file) === JSON.stringify(fetched),

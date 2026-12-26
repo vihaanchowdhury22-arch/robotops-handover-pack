@@ -661,12 +661,12 @@
       }
       return true;
     }
-    function customCheckMatches(item) {
+    function customCheckMatches(item, index) {
       const rec = item || {};
       if (filter === 'todo' && rec.result) return false;
       if (filter === 'failed' && rec.result !== 'fail') return false;
       if (needle) {
-        const hay = ('custom ' + (rec.title || '') + ' ' + (rec.notes || '')).toLowerCase();
+        const hay = ('C' + (index + 1) + ' custom ' + (rec.title || '') + ' ' + (rec.notes || '')).toLowerCase();
         if (hay.indexOf(needle) === -1) return false;
       }
       return true;
@@ -676,7 +676,7 @@
       group.items.forEach(function (item) { if (checkMatches(item)) matchCount += 1; });
     });
     const customChecks = Array.isArray(project.customChecks) ? project.customChecks : [];
-    const customVisible = customChecks.filter(customCheckMatches);
+    const customVisible = customChecks.filter(function (item, index) { return customCheckMatches(item, index); });
     const narrowed = filter !== 'all' || !!needle;
     matchCount += customVisible.length;
     let filterNote;
@@ -1540,7 +1540,7 @@
             '<button type="button" class="btn btn-primary btn-lg" data-action="sim-start"' + (locked || infeasible || sim.demoRunning ? ' disabled' : '') + '>' + icon('play', 20) + ' Start mission</button>' +
             '<button type="button" class="btn btn-outline btn-lg" data-action="sim-intervention"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('plus', 20) + ' Log intervention</button>' +
             '<button type="button" class="btn btn-outline" data-action="sim-abort"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('stop', 17) + ' Abort mission</button>' +
-            '<button type="button" class="btn btn-outline" data-action="sim-reset"' + (sim.demoRunning ? ' disabled' : '') + '>' + icon('refresh', 17) + ' Reset</button>' +
+            '<button type="button" class="btn btn-outline" data-action="sim-reset"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('refresh', 17) + ' Reset</button>' +
             '<button type="button" class="btn btn-demo" data-action="sim-demo"' + (demoDisabled ? ' disabled' : '') + '>' + icon('play', 18) + ' Run demo scenario</button>' +
           '</div>' +
         '</section>' +
@@ -2092,7 +2092,7 @@
           issueSeverityPill(issue.severity) +
           issueStatusPill(issue.status) +
           (overdue ? '<span class="pill overdue-pill">Overdue</span>' : '') +
-          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.code + '</span>' : '') +
+          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.code + standardTags(linked) + '</span>' : '') +
         '</div>' +
         '<h3 class="issue-title">' + esc(issue.title) + '</h3>' +
         '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + (issue.dueDate ? '<span class="dot-sep">/</span><span class="issue-due' + (overdue ? ' is-overdue' : '') + '">' + (overdue ? 'Overdue, target was ' : 'Target ') + esc(RO.fmtDate(issue.dueDate)) + '</span>' : '') + '</p>' +
@@ -4332,6 +4332,7 @@
     'sim-reset': function () {
       const project = getCurrentProject();
       if (!project) return;
+      if (isProjectLocked(project)) { toast('This project is signed. Clear the sign-off to use the simulator.', 'warn'); return; }
       const sim = ensureSim(project);
       if (sim.demoRunning) return;
       sim.engine.reset();

@@ -106,6 +106,40 @@ check('Out-of-range values are still refused without clamping', function () {
   return 'proposed -52 kept unchanged, escalated';
 });
 
+check('7. Raise and widen fixes never lower the current setting', function () {
+  const blocked = ev({ errorCodes: 'OBS-BLOCKED', obstacleBufferCm: 30 });
+  ok(blocked.fix === 'escalate_to_vendor' && blocked.escalated === true && blocked.refused === true, 'OBS-BLOCKED with buffer 30 should be refused and escalated, got ' + blocked.fix + ' / ' + blocked.proposedValue);
+  ok(/not above the current setting/i.test(blocked.reason), 'Refusal reason should name the current setting: ' + blocked.reason);
+  const blockedOk = ev({ errorCodes: 'OBS-BLOCKED', obstacleBufferCm: 12 });
+  ok(blockedOk.fix === 'widen_obstacle_buffer' && blockedOk.proposedValue === 25 && blockedOk.escalated === false, 'OBS-BLOCKED with buffer 12 should widen to 25');
+  const custom = JSON.parse(JSON.stringify(jsonFile));
+  custom.rules = [{ id: 'raise_test', description: 'test', when: [{ field: 'errorCodes', op: 'contains', value: 'RAISE-TEST' }], fix: 'raise_wifi_handoff', value: -62, confidence: 'high', reason: 'test reason' }];
+  const wifi = ev({ errorCodes: 'RAISE-TEST', wifiHandoffThresholdDbm: -60 }, custom);
+  ok(wifi.fix === 'escalate_to_vendor' && wifi.escalated === true && wifi.refused === true, 'Raise Wi-Fi threshold to -62 must not lower a current -60 setting, got ' + wifi.fix + ' / ' + wifi.proposedValue);
+  const wifiOk = ev({ errorCodes: 'RAISE-TEST', wifiHandoffThresholdDbm: -72 }, custom);
+  ok(wifiOk.fix === 'raise_wifi_handoff' && wifiOk.proposedValue === -62 && wifiOk.escalated === false, 'Raise Wi-Fi threshold to -62 should still raise a current -72 setting');
+  return 'buffer 30 and threshold -60 refuse and escalate; lower current values still get the fix';
+});
+
+check('8. Re-signing a signed project keeps the record hash valid', function () {
+  const storeCtx = { window: {}, console: console };
+  vm.createContext(storeCtx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8'), storeCtx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'rules.js'), 'utf8'), storeCtx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'store.js'), 'utf8'), storeCtx);
+  const S = storeCtx.window.RobotIQ.Store;
+  const RO = storeCtx.window.RobotIQ;
+  const project = S.createProject({ customer: 'Re-sign Customer', site: 'Bay 1', robotModel: 'R1', serial: 'RS-001', date: '2026-12-26', engineer: 'Test Engineer' });
+  RO.CHECKLIST.forEach(function (group) { group.items.forEach(function (item) { S.setCheckResult(project, item.id, 'pass'); }); });
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  S.signProject(project, { customerName: 'Re-sign Customer', typedName: 'First Signer', date: '2026-12-26', signature: png, acceptedIssueIds: [] });
+  S.signProject(project, { customerName: 'Re-sign Customer', typedName: 'Second Signer', date: '2026-12-26', signature: png, acceptedIssueIds: [] });
+  const verified = S.verifyProjectHash(project);
+  ok(project.signoffHistory.length === 1 && project.signoffHistory[0].typedName === 'First Signer', 'Replaced sign-off should be in history');
+  ok(verified.state === 'valid' && verified.hashValid === true && verified.signatureCurrent === true, 'Re-signed project hash should verify: ' + JSON.stringify(verified));
+  return 're-signed hash valid and history kept';
+});
+
 check('5. Visible name RobotOps and no RobotIQ in app text files', function () {
   const files = ['index.html', 'manifest.webmanifest', 'README.md', 'LICENSE', 'rules.json', 'js/core.js', 'js/rules.js', 'js/app.js', 'js/pdf.js', 'js/store.js', 'js/sim.js', 'sw.js', 'styles.css', 'diagnostics.css'];
   const bad = [];
