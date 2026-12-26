@@ -227,3 +227,4 @@
   .rules-card summary { flex-wrap: wrap; }
   .btn-simulated-apply { width: 100%; justify-content: center; }
 }
+.rules-card .hint { display: block; }

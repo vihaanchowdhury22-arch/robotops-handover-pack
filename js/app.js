@@ -1703,8 +1703,8 @@
     }
     if (st.faults.slow_zone) overlay('Aisle 3', 'rgba(181, 112, 8, 0.17)', 'SLOW ZONE - HALF SPEED', '#8a5a00');
     if (st.faults.blocked_aisle) {
-      rect(47, 22.1, 5.4, 3.8, '#d24a24', '#7d2a12', 1.8);
-      label('OBSTACLE', 49.7, 24.7, '#fffdf8', 9, 'center');
+      rect(47, 22.1, 5.4, 3.8, '#2456c9', '#7d2a12', 1.8);
+      label('OBSTACLE', 49.7, 24.7, '#ffffff', 9, 'center');
     }
     if (st.faults.map_mismatch) {
       ctx.fillStyle = 'rgba(176, 53, 42, 0.85)';
@@ -1734,14 +1734,14 @@
     ctx.fill();
     ctx.beginPath();
     ctx.arc(rx, ry, radius, 0, Math.PI * 2);
-    ctx.fillStyle = st.state === 'charging' ? '#1c7558' : (st.state === 'faulted' ? '#b0352a' : '#d24a24');
+    ctx.fillStyle = st.state === 'charging' ? '#1c7558' : (st.state === 'faulted' ? '#b0352a' : '#2456c9');
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fffdf8';
+    ctx.strokeStyle = '#ffffff';
     ctx.stroke();
     const next = RO.Sim.ROUTE[Math.min(st.routeIndex + 1, RO.Sim.ROUTE.length - 1)];
     const angle = Math.atan2(next.y - st.y, next.x - st.x);
-    ctx.strokeStyle = '#fffdf8';
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(rx, ry);
@@ -1749,7 +1749,7 @@
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(rx, ry, 3.4, 0, Math.PI * 2);
-    ctx.fillStyle = '#fffdf8';
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
     if (st.state === 'faulted') {
       const pulse = 17 + Math.round((Date.now() % 900) / 120);
