@@ -1,10 +1,10 @@
-/* RobotOps Handover Pack - shared definitions and small helpers. */
+/* Attest Handover Report - shared definitions and small helpers. */
 (function () {
   'use strict';
 
   const RO = (window.RobotIQ = window.RobotIQ || {});
 
-  RO.VERSION = '2.2.0';
+  RO.VERSION = '3.0.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
 
   RO.STANDARDS = {

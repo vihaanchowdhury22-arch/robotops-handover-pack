@@ -1,4 +1,4 @@
-/* RobotOps Handover Pack - PDF generator (uses jsPDF from a CDN). */
+/* Attest Handover Report - PDF generator (uses jsPDF from a CDN). */
 (function () {
   'use strict';
 
@@ -12,33 +12,33 @@
   const TOP_AFTER_HEADER = 28;
 
   const C = {
-    ink: [21, 33, 30],
-    ink2: [54, 67, 63],
-    muted: [103, 114, 109],
-    softMuted: [150, 160, 154],
-    line: [216, 212, 202],
-    lineSoft: [232, 229, 221],
-    paper: [244, 241, 234],
-    surface: [255, 253, 248],
-    soft: [249, 247, 242],
+    ink: [27, 36, 48],
+    ink2: [61, 72, 86],
+    muted: [103, 113, 126],
+    softMuted: [150, 160, 172],
+    line: [216, 209, 193],
+    lineSoft: [233, 228, 216],
+    paper: [246, 242, 231],
+    surface: [255, 253, 247],
+    soft: [249, 246, 238],
     white: [255, 255, 255],
-    accent: [210, 74, 36],
-    accentDark: [173, 58, 25],
-    accentSoft: [248, 228, 219],
-    ok: [28, 117, 88],
-    okSoft: [225, 240, 233],
-    bad: [176, 53, 42],
-    badSoft: [248, 226, 222],
+    accent: [31, 53, 80],
+    accentDark: [20, 36, 58],
+    accentSoft: [230, 235, 240],
+    ok: [31, 92, 72],
+    okSoft: [227, 239, 233],
+    bad: [168, 50, 42],
+    badSoft: [246, 226, 223],
     warn: [148, 98, 0],
     warnSoft: [248, 238, 212],
-    neutral: [92, 104, 99],
-    neutralSoft: [233, 234, 229],
+    neutral: [92, 103, 115],
+    neutralSoft: [233, 232, 225],
     amber: [181, 112, 8],
-    dark: [18, 32, 29],
-    darkLine: [29, 48, 43],
-    darkText: [190, 203, 197],
-    darkMuted: [148, 166, 159],
-    cream: [246, 242, 232]
+    dark: [20, 28, 38],
+    darkLine: [35, 47, 62],
+    darkText: [200, 207, 216],
+    darkMuted: [150, 163, 178],
+    cream: [246, 242, 231]
   };
 
   let loadPromise = null;
@@ -101,14 +101,15 @@
     const generatedAt = new Date().toISOString();
 
     doc.setProperties({
-      title: 'RobotOps Handover Pack - ' + pdfSafe(project.customer),
+      title: 'Attest Handover Report - ' + pdfSafe(project.customer),
       subject: 'AMR commissioning handover record for ' + pdfSafe(project.site),
       author: pdfSafe(project.engineer),
-      creator: 'RobotOps Handover Pack'
+      creator: 'Attest Handover Report'
     });
 
     function setFont(size, style, color) {
-      doc.setFont('helvetica', style || 'normal');
+      const family = size >= 11.5 ? 'times' : 'helvetica';
+      doc.setFont(family, style || 'normal');
       doc.setFontSize(size);
       const c = color || C.ink;
       doc.setTextColor(c[0], c[1], c[2]);
@@ -175,10 +176,20 @@
     }
 
     function drawRunningHeader() {
-      fill(C.accent);
-      doc.roundedRect(M, 12.2, 3.4, 3.4, 0.7, 0.7, 'F');
-      text('RobotOps', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
-      text('/  Handover Pack', M + 23.5, 15.2, { size: 8.2, color: C.muted });
+      fill(C.ok);
+      doc.circle(M + 1.7, 14.2, 1.7, 'F');
+      stroke(C.cream);
+      doc.setLineWidth(0.25);
+      doc.circle(M + 1.7, 14.2, 1.25, 'S');
+      stroke(C.cream);
+      doc.setLineWidth(0.35);
+      doc.line(M + 1.05, 15.0, M + 1.7, 13.4);
+      doc.line(M + 1.7, 13.4, M + 2.35, 15.0);
+      doc.line(M + 1.3, 14.4, M + 2.1, 14.4);
+      text('Attest', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
+      setFont(9, 'bold', C.ink);
+      const brandW = doc.getTextWidth('Attest');
+      text('/  Handover Report', M + 8.4 + brandW, 15.2, { size: 8.2, color: C.muted });
       text(fitText(project.customer + '  /  ' + project.serial, 88, 8, 'normal'), RIGHT, 15.2, { size: 8, color: C.muted, align: 'right' });
       rule(M, 19.4, RIGHT, C.line, 0.25);
     }
@@ -213,36 +224,40 @@
       fill(C.paper);
       doc.rect(0, 0, PAGE_W, PAGE_H, 'F');
 
-      // Dark masthead with a light technical grid.
+      // Dark masthead.
       fill(C.dark);
       doc.rect(0, 0, PAGE_W, 122, 'F');
-      stroke(C.darkLine);
-      doc.setLineWidth(0.16);
-      for (let x = 16; x <= 208; x += 12) doc.line(x, 0, x, 122);
-      for (let y = 10; y <= 122; y += 12) doc.line(0, y, PAGE_W, y);
 
-      fill(C.accent);
-      doc.roundedRect(M, 14.2, 10, 10, 2.2, 2.2, 'F');
+      // Seal mark.
+      fill(C.ok);
+      doc.circle(M + 5, 19.2, 5, 'F');
       stroke(C.cream);
-      doc.setLineWidth(0.75);
-      doc.lines([[1.9, 0], [1.7, -3.6], [2.1, 0]], 18.6, 21.9, [1, 1], 'S');
-      fill(C.cream);
-      doc.circle(18.2, 22.4, 0.72, 'F');
-      doc.circle(24.3, 18.3, 0.72, 'F');
-      text('RobotOps', 29.2, 22.1, { size: 13, style: 'bold', color: C.cream });
-      text('HANDOVER PACK', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });
+      doc.setLineWidth(0.35);
+      doc.circle(M + 5, 19.2, 3.7, 'S');
+      stroke(C.cream);
+      doc.setLineWidth(0.8);
+      doc.line(M + 3.1, 21.5, M + 5, 16.9);
+      doc.line(M + 5, 16.9, M + 6.9, 21.5);
+      doc.line(M + 3.8, 19.8, M + 6.2, 19.8);
+      text('Attest', M + 12.5, 20.6, { size: 15, style: 'bold', color: C.cream });
+      text('Sign off with evidence.', M + 12.7, 26.2, { size: 8.2, color: C.darkText });
+      text('HANDOVER REPORT', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });
 
-      // Signed status pill.
-      setFont(7.6, 'bold', C.white);
+      // Signed status stamp.
       const pillLabel = signoff ? 'SIGNED' : 'UNSIGNED';
-      const pillW = doc.getTextWidth(pillLabel) + 11.5;
-      fill(signoff ? C.ok : C.warn);
-      doc.roundedRect(RIGHT - pillW, 30, pillW, 7, 3.5, 3.5, 'F');
-      text(pillLabel, RIGHT - pillW / 2, 34.6, { size: 7.6, style: 'bold', color: C.white, align: 'center' });
+      const stampColor = signoff ? C.ok : C.warn;
+      setFont(7.6, 'bold', stampColor);
+      const pillW = doc.getTextWidth(pillLabel) + 13;
+      stroke(stampColor);
+      doc.setLineWidth(0.5);
+      doc.rect(RIGHT - pillW, 29, pillW, 8.4, 'S');
+      doc.setLineWidth(0.2);
+      doc.rect(RIGHT - pillW + 1, 30, pillW - 2, 6.4, 'S');
+      text(pillLabel, RIGHT - pillW / 2, 34.5, { size: 7.6, style: 'bold', color: stampColor, align: 'center' });
 
       text('AMR COMMISSIONING RECORD', M, 49, { size: 7.8, style: 'bold', color: C.darkMuted });
-      const titleSize = fitText('Handover Pack', 170, 35, 'bold');
-      text(titleSize, M, 67, { size: 35, style: 'bold', color: C.cream });
+      const titleSize = fitText('Attest Handover Report', 172, 32, 'bold');
+      text(titleSize, M, 67, { size: 32, style: 'bold', color: C.cream });
       text(fitText(project.customer, 172, 18, 'normal'), M, 82.5, { size: 18, color: C.cream });
       text(fitText(project.site, 172, 10.5, 'normal'), M, 90.5, { size: 10.5, color: C.darkText });
 
@@ -1046,7 +1061,7 @@
         fill(C.warnSoft);
         doc.roundedRect(M, y, CW, 22, 2.5, 2.5, 'F');
         text('This project is not signed.', M + 5, y + 9, { size: 11, style: 'bold', color: C.warn });
-        text('A current customer signature is needed before a handover pack can be issued.', M + 5, y + 15.5, { size: 8.6, color: C.ink2 });
+        text('A current customer signature is needed before a handover report can be issued.', M + 5, y + 15.5, { size: 8.6, color: C.ink2 });
         return;
       }
 
@@ -1266,7 +1281,7 @@
   async function exportFile(project) {
     const doc = await build(project);
     const blob = doc.output('blob');
-    const filename = 'RobotOps-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
+    const filename = 'Attest-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
     return { blob: blob, filename: filename, pages: doc.getNumberOfPages() };
   }
 

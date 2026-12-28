@@ -1,4 +1,4 @@
-/* Focused rule-engine checks for RobotOps Handover Pack.
+/* Focused rule-engine checks for Attest Handover Report.
    Run with: node tests/rules.test.cjs */
 const fs = require('fs');
 const path = require('path');
@@ -140,7 +140,7 @@ check('8. Re-signing a signed project keeps the record hash valid', function () 
   return 're-signed hash valid and history kept';
 });
 
-check('5. Visible name RobotOps and no RobotIQ in app text files', function () {
+check('5. Visible name is Attest, old names are gone, and no RobotIQ in app text files', function () {
   const files = ['index.html', 'manifest.webmanifest', 'README.md', 'LICENSE', 'rules.json', 'js/core.js', 'js/rules.js', 'js/app.js', 'js/pdf.js', 'js/store.js', 'js/sim.js', 'sw.js', 'styles.css', 'diagnostics.css'];
   const bad = [];
   for (const file of files) {
@@ -149,9 +149,17 @@ check('5. Visible name RobotOps and no RobotIQ in app text files', function () {
     if (cleaned.indexOf('RobotIQ') !== -1) bad.push(file);
   }
   ok(bad.length === 0, 'RobotIQ text remains in: ' + bad.join(', '));
-  ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('RobotOps Handover Pack'), 'index.html lacks RobotOps Handover Pack');
-  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "RobotOps Handover Pack"'), 'manifest lacks RobotOps Handover Pack');
-  return 'checked ' + files.length + ' files';
+  const uiFiles = ['index.html', 'manifest.webmanifest', 'js/app.js', 'js/pdf.js', 'sw.js', 'styles.css', 'diagnostics.css'];
+  const oldName = [];
+  for (const file of uiFiles) {
+    if (fs.readFileSync(path.join(ROOT, file), 'utf8').indexOf('RobotOps') !== -1) oldName.push(file);
+  }
+  ok(oldName.length === 0, 'RobotOps text remains in UI files: ' + oldName.join(', '));
+  ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('Attest Handover Report'), 'index.html lacks Attest Handover Report');
+  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "Attest Handover Report"'), 'manifest lacks Attest Handover Report');
+  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"short_name": "Attest"'), 'manifest lacks short_name Attest');
+  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.0.0'"), 'app version is not 3.0.0');
+  return 'checked ' + files.length + ' files, version 3.0.0';
 });
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {

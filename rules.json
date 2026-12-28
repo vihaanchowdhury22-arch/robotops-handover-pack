@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Recommendation-only rules for RobotOps diagnostic snapshots. The app never sends a command to a robot and never changes a robot setting by itself. Each snapshot matches at most one rule. A proposed value outside its allowed range, or a snapshot with no matching rule, returns escalate_to_vendor. Values are never clamped.",
+  "description": "Recommendation-only rules for Attest diagnostic snapshots. The app never sends a command to a robot and never changes a robot setting by itself. Each snapshot matches at most one rule. A proposed value outside its allowed range, or a snapshot with no matching rule, returns escalate_to_vendor. Values are never clamped.",
   "allowlist": {
     "raise_wifi_handoff": {
       "label": "Raise Wi-Fi handoff threshold",

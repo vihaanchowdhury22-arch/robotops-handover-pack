@@ -1,4 +1,4 @@
-/* Browser checks for the RobotOps fixes: name, tab numbers, PDF signature box,
+/* Browser checks for the Attest fixes: name, tab numbers, PDF signature box,
    PDF/backup filenames, backup restore and old saved signed records.
    Run against a local server: BASE_URL=http://127.0.0.1:8000/ node tests/fixes-e2e.cjs */
 const { chromium } = require('playwright');
@@ -9,7 +9,7 @@ const pdfParse = require('pdf-parse');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8000/';
 const ROOT = path.join(__dirname, '..');
-const OUT = process.env.FIXES_OUT || '/tmp/robotops-pw/fixes';
+const OUT = process.env.FIXES_OUT || '/tmp/attest-pw/fixes';
 const KEY = 'robotops.handover.v1';
 const results = [];
 let browser;
@@ -96,21 +96,27 @@ function oldSignedRecord() {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
   let demoBackupFile = '';
-  await step('Visible name is RobotOps, not RobotIQ, on screen and in the manifest', async () => {
+  await step('Visible name is Attest, not RobotIQ, on screen and in the manifest', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' });
+    includes(await page.locator('.landing-brand').innerText(), 'Attest', 'Landing brand');
+    includes(await page.locator('.landing-brand').innerText(), 'Sign off with evidence.', 'Landing tagline');
+    includes(await page.locator('.hero-copy h1').innerText(), 'Test the install against what was promised.', 'Landing headline');
+    ok(!(await page.locator('body').innerText()).includes('RobotOps'), 'Landing still says RobotOps');
+    const pathText = (await page.locator('.path-strip').innerText()).replace(/\s+/g, ' ');
+    ok(pathText.includes('Validate') && pathText.includes('Deploy') && pathText.includes('Maintain'), 'Landing path strip shows: ' + pathText);
     await page.getByRole('button', { name: 'Load demo project' }).first().click();
     await page.waitForURL(/#\/p\/[^/]+\/checklist$/);
     await page.locator('.check-item').first().waitFor();
-    includes(await page.title(), 'RobotOps Handover Pack', 'Title');
+    includes(await page.title(), 'Attest Handover Report', 'Title');
     ok(!(await page.title()).includes('RobotIQ'), 'Title still says RobotIQ: ' + (await page.title()));
-    includes(await page.locator('.brand').innerText(), 'RobotOps', 'Brand');
-    includes(await page.locator('.site-footer').innerText(), 'RobotOps Handover Pack', 'Footer');
+    includes(await page.locator('.brand').innerText(), 'Attest', 'Brand');
+    includes(await page.locator('.site-footer').innerText(), 'Attest Handover Report', 'Footer');
     const body = await page.locator('body').innerText();
     ok(!body.includes('RobotIQ'), 'Visible page text still says RobotIQ');
     const manifest = await page.evaluate(() => fetch('manifest.webmanifest').then((r) => r.json()));
-    ok(manifest.name === 'RobotOps Handover Pack' && manifest.short_name === 'RobotOps', 'Manifest name: ' + manifest.name + ' / ' + manifest.short_name);
+    ok(manifest.name === 'Attest Handover Report' && manifest.short_name === 'Attest', 'Manifest name: ' + manifest.name + ' / ' + manifest.short_name);
     ok(await page.evaluate(() => !!window.RobotIQ && !!window.RobotIQ.Store && !!window.RobotIQ.Rules), 'Internal window.RobotIQ API must stay for old records');
-    return 'title, brand, footer and manifest use RobotOps';
+    return 'title, brand, footer and manifest use Attest';
   });
 
   await step('6. Every tab opens and its section number is 01-10 with no repeat', async () => {
@@ -233,25 +239,30 @@ function oldSignedRecord() {
     return 'box ' + detail.box.w + 'x' + detail.box.h + ' mm, 3 text lines fit, smallest bottom gap ' + minGap.toFixed(1) + ' mm';
   });
 
-  await step('PDF export uses RobotOps name and filename', async () => {
+  await step('PDF export uses Attest name and filename', async () => {
     await openTab(page, 'export');
-    const file = path.join(OUT, 'robotops-handover-demo.pdf');
+    const file = path.join(OUT, 'attest-handover-demo.pdf');
     const name = await downloadClick(page, page.locator('#export-pdf-btn'), file);
-    ok(name.startsWith('RobotOps-Handover-') && name.endsWith('.pdf'), 'PDF filename: ' + name);
+    ok(name.startsWith('Attest-Handover-') && name.endsWith('.pdf'), 'PDF filename: ' + name);
     const pdf = await pdfParse(fs.readFileSync(file));
     const text = pdf.text.replace(/\s+/g, ' ');
-    includes(text, 'RobotOps', 'PDF text');
+    includes(text, 'Attest Handover Report', 'PDF cover title');
+    includes(text, 'Sign off with evidence.', 'PDF tagline');
+    includes(text, 'Northwind Furniture', 'PDF customer');
+    includes(text, 'Daniel Whitmore', 'PDF signed by');
+    includes(text, 'PASSED', 'PDF pass counts');
+    ok(!text.includes('RobotOps'), 'PDF text still says RobotOps');
     ok(!text.includes('RobotIQ'), 'PDF text still says RobotIQ');
     includes(text, 'Customer sign-off', 'PDF sign-off section');
     includes(text, 'Authorised signatory', 'PDF signature label');
     return name + ', ' + pdf.numpages + ' pages';
   });
 
-  await step('Backup download uses RobotOps filename and restores signed record on a fresh device', async () => {
+  await step('Backup download uses Attest filename and restores signed record on a fresh device', async () => {
     await openTab(page, 'export');
-    demoBackupFile = path.join(OUT, 'robotops-demo-backup.json');
+    demoBackupFile = path.join(OUT, 'attest-demo-backup.json');
     const name = await downloadClick(page, page.locator('[data-action="export-json"]'), demoBackupFile);
-    ok(name.startsWith('RobotOps-backup-') && name.endsWith('.json'), 'Backup filename: ' + name);
+    ok(name.startsWith('Attest-backup-') && name.endsWith('.json'), 'Backup filename: ' + name);
     const backup = JSON.parse(fs.readFileSync(demoBackupFile, 'utf8'));
     ok(backup.format === 'robotops-handover-project' && backup.version === 1, 'Backup format changed: ' + backup.format);
     ok(backup.project && backup.project.signoff && backup.project.signoff.sha256, 'Backup lost the signature hash');
@@ -280,7 +291,7 @@ function oldSignedRecord() {
     return name + ', restored and hash valid';
   });
 
-  await step('Phone and tablet widths show RobotOps with no horizontal overflow', async () => {
+  await step('Phone and tablet widths show Attest with no horizontal overflow', async () => {
     for (const width of [390, 820]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(200);
@@ -291,10 +302,10 @@ function oldSignedRecord() {
         innerW: window.innerWidth,
         oldName: document.body.innerText.includes('RobotIQ')
       }));
-      ok(info.title.includes('RobotOps Handover Pack') && !info.title.includes('RobotIQ') && info.brand === 'RobotOps' && info.oldName === false, width + 'px name: ' + JSON.stringify(info));
+      ok(info.title.includes('Attest Handover Report') && !info.title.includes('RobotIQ') && info.brand === 'Attest' && info.oldName === false, width + 'px name: ' + JSON.stringify(info));
       ok(info.docW <= info.innerW + 1, width + 'px overflow: ' + info.docW + ' > ' + info.innerW);
     }
-    return '390 px and 820 px: RobotOps, no overflow';
+    return '390 px and 820 px: Attest, no overflow';
   });
 
   ok(errors.length === 0, 'Browser errors during fixes flow: ' + errors.join(' | '));
@@ -340,7 +351,7 @@ function oldSignedRecord() {
     const oldName = await downloadClick(oldPage, oldPage.locator('#export-pdf-btn'), oldPdf);
     const parsed = await pdfParse(fs.readFileSync(oldPdf));
     includes(parsed.text.replace(/\s+/g, ' '), 'Old Signer', 'Old record PDF');
-    ok(oldName.startsWith('RobotOps-Handover-'), 'Old record PDF filename: ' + oldName);
+    ok(oldName.startsWith('Attest-Handover-'), 'Old record PDF filename: ' + oldName);
     await oldCtx.close();
     return 'signed=current, verify=nohash, signature kept, PDF ' + oldName;
   });

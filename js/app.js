@@ -1,4 +1,4 @@
-/* RobotOps Handover Pack - browser UI. */
+/* Attest Handover Report - browser UI. */
 (function () {
   'use strict';
 
@@ -6,6 +6,11 @@
   const S = RO.Store;
   const esc = RO.esc;
   const icon = RO.icon;
+
+  function sealMark(size) {
+    const s = size || 32;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15" fill="#1f5c48"/><circle cx="16" cy="16" r="12.2" fill="none" stroke="#f6f2e7" stroke-width="1" stroke-dasharray="1.4 1.3" opacity="0.9"/><path d="M10.8 22.4L16 9.6l5.2 12.8M12.7 18.2h6.6" fill="none" stroke="#f6f2e7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
 
   const appEl = document.getElementById('app');
   const modalRoot = document.getElementById('modal-root');
@@ -226,7 +231,7 @@
   function messageDialog(title, message) {
     openModal(
       '<div class="modal-head">' +
-        '<div><p class="eyebrow">ROBOTOPS HANDOVER PACK</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
+        '<div><p class="eyebrow">ATTEST HANDOVER REPORT</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body"><p class="confirm-text">' + esc(message) + '</p></div>' +
@@ -307,7 +312,7 @@
     }
     ui.route = route;
     if (route.view === 'projects') {
-      document.title = 'RobotOps Handover Pack';
+      document.title = 'Attest Handover Report';
       appEl.innerHTML = renderProjectsView();
     } else {
       const project = S.getProject(route.projectId);
@@ -315,7 +320,7 @@
         location.replace('#/projects');
         return;
       }
-      document.title = project.customer + ' | RobotOps Handover Pack';
+      document.title = project.customer + ' | Attest Handover Report';
       appEl.innerHTML = renderWorkspace(project, route.tab);
     }
     afterRender();
@@ -432,6 +437,7 @@
     return (
       '<section class="landing">' +
         renderHero() +
+        renderPath() +
         '<div class="projects-wrap">' +
           '<div class="section-head">' +
             '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
@@ -470,8 +476,8 @@
       '<div class="hero-visual" aria-hidden="true">' +
         '<div class="hero-grid"></div>' +
         '<div class="sheet-card">' +
-          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + icon('file', 15) + '</span>RobotOps</span><span class="sheet-stamp">SIGNED</span></div>' +
-          '<p class="sheet-kicker">HANDOVER PACK</p>' +
+          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + sealMark(22) + '</span>Attest</span><span class="sheet-stamp">SIGNED</span></div>' +
+          '<p class="sheet-kicker">HANDOVER REPORT</p>' +
           '<h3>Northwind Furniture</h3>' +
           '<p class="sheet-site">Despatch Hall B, Leeds</p>' +
           '<div class="sheet-progress"><div class="bar"><span style="width:100%"></span></div><span class="mono">100%</span></div>' +
@@ -494,9 +500,10 @@
     return (
       '<div class="landing-hero">' +
         '<div class="hero-copy">' +
+          '<div class="landing-brand"><span class="landing-seal" aria-hidden="true">' + sealMark(38) + '</span><span class="landing-brand-text"><span class="landing-brand-name">Attest</span><span class="landing-tagline">Sign off with evidence.</span></span></div>' +
           '<p class="eyebrow"><span class="eyebrow-line"></span>AMR COMMISSIONING / FIELD RECORD</p>' +
-          '<h1>Commission it.<br>Prove it.<br><span class="hero-accent">Hand it over.</span></h1>' +
-          '<p class="lede">A field record for mobile robot site deployments. Run the checklist, log issues, record settings, capture the customer signature, and export a signed handover pack as PDF.</p>' +
+          '<h1>Test the install against <span class="hero-accent">what was promised.</span></h1>' +
+          '<p class="lede">Know what is missing before handover day. Run acceptance tests, record the evidence, and export a signed report the customer can trust. Diagnostics only recommends fixes. A person approves every change.</p>' +
           '<div class="hero-actions">' +
             '<button type="button" class="btn btn-primary btn-lg" data-action="new-project">' + icon('plus', 19) + ' New site project</button>' +
             '<button type="button" class="btn btn-ghost btn-lg" data-action="load-demo">' + icon('play', 16) + ' Load demo project</button>' +
@@ -509,6 +516,23 @@
           '</ul>' +
         '</div>' +
         sheet +
+      '</div>'
+    );
+  }
+
+  function renderPath() {
+    const steps = [
+      { name: 'Validate', note: 'Run the acceptance tests against the agreed spec. Record the result and the evidence.' },
+      { name: 'Deploy', note: 'Sign off at handover. Attach the report to the site record.' },
+      { name: 'Maintain', note: 'Track open issues, overdue checks and backups after go-live.' }
+    ];
+    return (
+      '<div class="path-band">' +
+        '<ol class="path-strip" aria-label="Validate, deploy, maintain">' +
+          steps.map(function (s, i) {
+            return '<li class="path-step"><span class="path-num mono">0' + (i + 1) + '</span><span class="path-name">' + s.name + '</span><span class="path-note">' + s.note + '</span></li>';
+          }).join('') +
+        '</ol>' +
       '</div>'
     );
   }
@@ -1663,10 +1687,10 @@
       }
     });
     // Dock and drop zone markers.
-    rect(5, 9, 5, 4, '#1c7558', null);
-    label('CHARGER', 10.2, 12.2, '#1c7558', 9);
-    rect(5, 45, 5, 4, '#1c7558', null);
-    label('CHARGER', 10.2, 48.2, '#1c7558', 9);
+    rect(5, 9, 5, 4, '#1f5c48', null);
+    label('CHARGER', 10.2, 12.2, '#1f5c48', 9);
+    rect(5, 45, 5, 4, '#1f5c48', null);
+    label('CHARGER', 10.2, 48.2, '#1f5c48', 9);
     rect(85, 39.5, 6, 4.5, '#c8a26a', '#8a6a3a', 1.2);
     ctx.strokeStyle = '#8a6a3a';
     ctx.beginPath(); ctx.moveTo(px(85), px(39.5)); ctx.lineTo(px(91), px(44)); ctx.stroke();
@@ -1699,29 +1723,29 @@
       if (text) label(text, zone.x + zone.w - 1.4, zone.y + zone.h - 1.3, textColor, 10, 'right');
     }
     if (st.faults.wifi_dead_zone) {
-      overlay('Aisle 4', 'rgba(176, 53, 42, 0.17)', st.wifiThreshold >= -65 ? 'DEAD ZONE - HANDOFF OK' : 'WI-FI DEAD ZONE', st.wifiThreshold >= -65 ? '#1c7558' : '#b0352a');
+      overlay('Aisle 4', 'rgba(176, 53, 42, 0.17)', st.wifiThreshold >= -65 ? 'DEAD ZONE - HANDOFF OK' : 'WI-FI DEAD ZONE', st.wifiThreshold >= -65 ? '#1f5c48' : '#a8322a');
     }
     if (st.faults.slow_zone) overlay('Aisle 3', 'rgba(181, 112, 8, 0.17)', 'SLOW ZONE - HALF SPEED', '#8a5a00');
     if (st.faults.blocked_aisle) {
-      rect(47, 22.1, 5.4, 3.8, '#d24a24', '#7d2a12', 1.8);
+      rect(47, 22.1, 5.4, 3.8, '#1f3550', '#7d2a12', 1.8);
       label('OBSTACLE', 49.7, 24.7, '#fffdf8', 9, 'center');
     }
     if (st.faults.map_mismatch) {
       ctx.fillStyle = 'rgba(176, 53, 42, 0.85)';
       ctx.fillRect(px(51), px(31), px(1.3), px(6));
-      label('MAP WALL (NOT ON SITE)', 53.2, 33.4, '#b0352a', 10);
+      label('MAP WALL (NOT ON SITE)', 53.2, 33.4, '#a8322a', 10);
     }
     if (st.faults.stuck_charging) {
-      label('CHARGER FAULT', 11.2, 52.6, '#b0352a', 10, 'center');
+      label('CHARGER FAULT', 11.2, 52.6, '#a8322a', 10, 'center');
     }
     if (st.faults.low_battery || st.battery <= 15) {
-      label('LOW BATTERY ' + Math.round(st.battery) + '%', 98, 5.2, '#b0352a', 12, 'right');
+      label('LOW BATTERY ' + Math.round(st.battery) + '%', 98, 5.2, '#a8322a', 12, 'right');
     }
     if (st.faults.wifi_dead_zone && st.wifiThreshold >= -65 && !st.faults.stuck_charging) {
-      label('Threshold ' + st.wifiThreshold + ' dBm', 23.2, 46.2, '#1c7558', 10);
+      label('Threshold ' + st.wifiThreshold + ' dBm', 23.2, 46.2, '#1f5c48', 10);
     }
     if (st.stalledBySnapshotId && st.state === 'faulted') {
-      label('STALLED - SNAPSHOT CREATED', st.x + 2.4, st.y + 5.2, '#b0352a', 11);
+      label('STALLED - SNAPSHOT CREATED', st.x + 2.4, st.y + 5.2, '#a8322a', 11);
     }
 
     // Robot.
@@ -1734,7 +1758,7 @@
     ctx.fill();
     ctx.beginPath();
     ctx.arc(rx, ry, radius, 0, Math.PI * 2);
-    ctx.fillStyle = st.state === 'charging' ? '#1c7558' : (st.state === 'faulted' ? '#b0352a' : '#d24a24');
+    ctx.fillStyle = st.state === 'charging' ? '#1f5c48' : (st.state === 'faulted' ? '#a8322a' : '#1f3550');
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#fffdf8';
@@ -2349,7 +2373,7 @@
         (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">CUSTOMER NOTE</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
         renderSignoffHistory(project) +
         '<div class="signed-actions">' +
-          '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' Build handover pack</a>' +
+          '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' Build handover report</a>' +
           '<button type="button" class="btn btn-quiet btn-danger-quiet" data-action="clear-signoff">Clear sign-off</button>' +
         '</div>' +
       '</div>'
@@ -2372,7 +2396,7 @@
 
     let notices = '';
     if (stale) {
-      notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Signature out of date.</strong> This project changed after it was signed on ' + esc(RO.fmtDateTime(old.signedAt)) + '. Review the record and sign again to export a new pack.</div></div>';
+      notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Signature out of date.</strong> This project changed after it was signed on ' + esc(RO.fmtDateTime(old.signedAt)) + '. Review the record and sign again to export a new report.</div></div>';
     }
     if (blockers.unanswered > 0) {
       notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.unanswered, 'check still needs', 'checks still need') + ' a result.</strong> Finish the checklist before signing. <a href="#/p/' + pid + '/checklist">Go to checklist</a></div></div>';
@@ -2384,7 +2408,7 @@
       notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div><strong>Ready for sign-off.</strong> All ' + stats.total + ' checks are answered and no critical issues are open.</div></div>';
     }
     if (blockers.settingsMissing > 0) {
-      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the pack. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the report. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
     }
 
     let issuesHtml = '';
@@ -2402,7 +2426,7 @@
       }).join('') + '</div>';
     }
 
-    const heading = stale ? 'Sign again to update the pack' : 'Sign off this handover';
+    const heading = stale ? 'Sign again to update the report' : 'Sign off this handover';
     return (
       panelHead('09 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
       '<form id="signoff-form" class="signoff-form" novalidate>' +
@@ -2451,7 +2475,7 @@
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#15211e';
+    ctx.strokeStyle = '#1b2430';
 
     let drawing = false;
     let moved = false;
@@ -2555,7 +2579,7 @@
     ui.signoffDraft = null;
     rerender();
     const record = project.signoff ? ' Record ' + project.signoff.recordId + ' is frozen and hashed.' : '';
-    toast(saved ? 'Sign-off recorded.' + record + ' The pack is ready to export.' : 'Sign-off recorded in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
+    toast(saved ? 'Sign-off recorded.' + record + ' The report is ready to export.' : 'Sign-off recorded in this tab, but browser storage failed. Export a JSON backup now.', saved ? 'success' : 'error', 4600);
   }
 
   /* ================= Export ================= */
@@ -2637,16 +2661,16 @@
     }).join('');
 
     return (
-      panelHead('10 / EXPORT', 'Build the handover pack', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
+      panelHead('10 / EXPORT', 'Build the handover report', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
       '<div class="export-grid">' +
         '<section class="export-card export-primary">' +
           '<div class="export-card-head">' +
             '<div class="export-icon">' + icon('file', 25) + '</div>' +
-            '<div><h3>Handover Pack PDF</h3><p>A4 document with a cover page, checklist results, issues log, settings record and change history, plus the customer signature and accepted open issues.</p></div>' +
+            '<div><h3>Handover Report PDF</h3><p>A4 document with a cover page, checklist results, issues log, settings record and change history, plus the customer signature and accepted open issues.</p></div>' +
           '</div>' +
           '<ul class="ready-list">' + readyRows + '</ul>' +
           '<div class="export-cta">' +
-            '<button type="button" id="export-pdf-btn" class="btn btn-primary btn-lg" data-action="export-pdf"' + (canExport ? '' : ' disabled') + '>' + icon('download', 19) + ' Export Handover Pack PDF</button>' +
+            '<button type="button" id="export-pdf-btn" class="btn btn-primary btn-lg" data-action="export-pdf"' + (canExport ? '' : ' disabled') + '>' + icon('download', 19) + ' Export Handover Report PDF</button>' +
             '<p class="hint">' + (canExport ? 'The PDF is generated on this device. Nothing is uploaded.' : 'Complete the red steps above to turn on PDF export.') + '</p>' +
           '</div>' +
         '</section>' +
@@ -2707,7 +2731,7 @@
     try {
       const result = await RO.Pdf.exportFile(project);
       downloadBlob(result.blob, result.filename);
-      toast('Handover Pack PDF downloaded.', 'success');
+      toast('Handover Report PDF downloaded.', 'success');
     } catch (error) {
       messageDialog('Could not build the PDF', error && error.message ? error.message : 'The PDF could not be created. Reload the page and try again.');
     } finally {
@@ -2726,7 +2750,7 @@
     const payload = S.exportPayload(project);
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'RobotOps-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
+    const filename = 'Attest-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -2742,7 +2766,7 @@
     const project = getCurrentProject();
     if (!project) return;
     const lines = [];
-    lines.push('RobotOps Handover Pack - ' + project.customer);
+    lines.push('Attest Handover Report - ' + project.customer);
     lines.push('');
     lines.push('Project');
     lines.push(['Field', 'Value'].map(csvCell).join(','));
@@ -2809,7 +2833,7 @@
       lines.push([def.code, def.label, rec.value || '', rec.changedBy || '', rec.changedAt ? RO.fmtDate(rec.changedAt) : '', rec.note || ''].map(csvCell).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const filename = 'RobotOps-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
+    const filename = 'Attest-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
     downloadBlob(blob, filename);
     toast('Checklist CSV downloaded.', 'success');
   }
@@ -2817,7 +2841,7 @@
   function buildSummaryText(project) {
     const stats = S.getStats(project);
     const lines = [];
-    lines.push('RobotOps Handover Pack: ' + project.customer);
+    lines.push('Attest Handover Report: ' + project.customer);
     lines.push('Site: ' + project.site);
     lines.push('Robot: ' + project.robotModel + ' (S/N ' + project.serial + ')');
     lines.push('Commissioning date: ' + RO.fmtDate(project.date));
@@ -2900,7 +2924,7 @@
     const payload = S.exportAllPayload();
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'RobotOps-all-projects-' + RO.todayISO() + '.json';
+    const filename = 'Attest-all-projects-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'Backup of ' + RO.fmtCount(payload.projects.length, 'project', 'projects') + ' downloaded.' : 'Backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -2920,7 +2944,7 @@
     try {
       list = S.normalizeBackup(parsed);
     } catch (error) {
-      messageDialog('Import failed', error.message || 'This file is not a RobotOps project backup.');
+      messageDialog('Import failed', error.message || 'This file is not an Attest project backup.');
       return;
     }
     const conflicts = list.filter(function (project) {
@@ -2987,7 +3011,7 @@
     try {
       list = S.normalizeBackup(parsed);
     } catch (error) {
-      messageDialog('Verify failed', error.message || 'This file is not a RobotOps project backup.');
+      messageDialog('Verify failed', error.message || 'This file is not an Attest project backup.');
       return;
     }
     const results = list.map(function (project) { return { project: project, result: S.verifyProjectHash(project), computed: S.computeResults(project), audit: S.verifyAudit(project) }; });
@@ -3058,7 +3082,7 @@
       '</div>' +
       '<form id="project-form" class="modal-form" novalidate>' +
         '<div class="modal-body">' +
-          '<p class="modal-intro">' + (editing ? 'Update the site or robot details for this project.' : 'These details appear on the cover of the handover pack. You can edit them later.') + '</p>' +
+          '<p class="modal-intro">' + (editing ? 'Update the site or robot details for this project.' : 'These details appear on the cover of the handover report. You can edit them later.') + '</p>' +
           warning +
           '<div class="form-grid2">' + fields + '</div>' +
           '<div id="project-error" class="form-error" role="alert" hidden></div>' +
@@ -3740,7 +3764,7 @@
       const project = S.loadDemo();
       const saved = commit();
       location.hash = '#/p/' + project.id + '/checklist';
-      toast(saved ? 'Demo project loaded. Explore the checklist, issues, settings and signed pack.' : 'Demo project loaded in this tab, but browser storage failed.', saved ? 'success' : 'error', 4600);
+      toast(saved ? 'Demo project loaded. Explore the checklist, issues, settings and signed report.' : 'Demo project loaded in this tab, but browser storage failed.', saved ? 'success' : 'error', 4600);
     },
     'delete-project': async function (target) {
       const project = S.getProject(target.dataset.id);

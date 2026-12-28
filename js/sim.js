@@ -1,4 +1,4 @@
-/* RobotOps Handover Pack - built-in robot simulator (no hardware, no network).
+/* Attest Handover Report - built-in robot simulator (no hardware, no network).
    A small 2D warehouse model with a tick loop. The simulator only changes its own
    internal parameters. It never sends a command to a robot and makes no network calls. */
 (function () {

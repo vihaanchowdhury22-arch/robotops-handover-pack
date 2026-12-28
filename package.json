@@ -1,7 +1,8 @@
 {
-  "name": "robotops-handover-pack-tests",
+  "name": "attest-handover-pack-tests",
+  "version": "3.0.0",
   "private": true,
-  "description": "Browser and rule-engine tests for RobotOps Handover Pack. The app itself has no build step and no runtime dependencies.",
+  "description": "Attest Handover Report. Browser and rule-engine tests only. The app itself has no build step and no runtime dependencies.",
   "scripts": {
     "test:rules": "node tests/rules.test.cjs",
     "test:fixes": "node tests/fixes-e2e.cjs",

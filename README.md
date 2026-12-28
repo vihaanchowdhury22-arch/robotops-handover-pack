@@ -1,6 +1,10 @@
-# RobotOps Handover Pack
+# Attest
 
-A browser-only commissioning record for mobile robot (AMR) site deployments. A commissioning engineer can run the checklist, log issues, record robot settings, capture the customer's acceptance and signature, and export a signed handover pack as a PDF, using a phone, tablet or laptop.
+**Sign off with evidence.**
+
+**Validate → Deploy → Maintain.**
+
+Attest is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Attest never sends robot commands or changes settings. The simulator stays the only test rig.
 
 **Live app:** https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/ (GitHub Pages, served from `main`; see [Deploy](#deploy))
 
@@ -42,7 +46,7 @@ The only external library is jsPDF 2.5.1, loaded from cdnjs.
 3. Open **Issues**. The charging dock misalignment is accepted at sign-off; the resolved tape issue is kept for the record. Open the dock issue to show the fields.
 4. Open **Settings** and expand **Change history** on Max speed to show 1.0 m/s to 1.2 m/s, with who changed it and why.
 5. Open **Run tests** and **Results** to show the three measured demo runs, the 55.17 s mean cycle time and the PASS badge against the demo targets.
-6. Open **Sign-off** to show the drawn signature, the record ID and SHA-256 hash, Daniel Whitmore's acceptance and the two accepted open issues. Then open **Export** and tap **Export Handover Pack PDF**. The multi-page pack downloads.
+6. Open **Sign-off** to show the drawn signature, the record ID and SHA-256 hash, Daniel Whitmore's acceptance and the two accepted open issues. Then open **Export** and tap **Export Handover Report PDF**. The multi-page pack downloads.
 
 To show the diagnostics and simulator story, create a new project, set the acceptance targets (for example 60 s, 90%, 8 per hour and 3 runs), open **Simulator**, choose 20x and tap **Run demo scenario**. The caption follows the six steps. At the end, open **Diagnostics** to show the two snapshots, the refused and escalated -52 dBm value and the valid audit chain, then **Export** the PDF to see the diagnostics and audit trail sections.
 
@@ -124,10 +128,10 @@ If Railway asks for payment details for anything other than a static Website, st
 
 ## Data, backup and privacy
 
-- Projects are saved automatically in the browser under the `localStorage` key `robotops.handover.v1`.
+- Projects are saved automatically in the browser under the `localStorage` key `robotops.handover.v1`. The `robotops` prefix stays so that records saved by earlier versions still load.
 - The JSON backup is the real backup. Clearing browser data, using a different browser or a different device loses projects that were not exported as JSON.
 - JSON backups include checklist notes and photos, issue photos, settings history and the signature image, so they can be a few hundred kilobytes to a few megabytes.
-- A single-project backup uses the format `robotops-handover-project`. **Back up all** uses `robotops-handover-backup` with a `projects` list. Import accepts both formats from any **Import JSON backup** button.
+- A single-project backup uses the format `robotops-handover-project`. **Back up all** uses `robotops-handover-backup` with a `projects` list. These format names stay unchanged so old backup files still import. Import accepts both formats from any **Import JSON backup** button.
 - Each project stores the date of its last JSON backup (`lastBackupAt`), shown on the Export tab. A backup made with **Back up all** counts for every project in the file.
 - Import a backup from **Export -> Import JSON backup**, or from the Projects screen when it is empty or has no projects yet. If a project with the same ID already exists, the app asks before replacing it.
 - Photos are scaled down in the browser to a maximum edge of 640 px and stored as JPEG. A photo that cannot be saved (for example because browser storage is full) is rolled back and an error is shown; the rest of the record stays as it was.
