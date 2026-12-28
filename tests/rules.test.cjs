@@ -171,6 +171,25 @@ check('6. Tab section numbers run 01-10 with no repeats', function () {
   return unique.join(',');
 });
 
+check('9. Language packs cover every English key', function () {
+  const tables = {};
+  const ctx = { window: { AttestI18n: { register: function (code, table) { tables[code] = table; } } } };
+  vm.createContext(ctx);
+  for (const code of ['en', 'zh', 'ja', 'ko', 'de', 'es']) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'i18n', code + '.js'), 'utf8'), ctx);
+  }
+  const enKeys = Object.keys(tables.en || {});
+  ok(enKeys.length > 40, 'English table has only ' + enKeys.length + ' keys');
+  for (const code of ['zh', 'ja', 'ko', 'de', 'es']) {
+    const table = tables[code] || {};
+    const missing = enKeys.filter((k) => !(k in table));
+    const extra = Object.keys(table).filter((k) => !(k in tables.en));
+    const empty = enKeys.filter((k) => !table[k] || !String(table[k]).trim());
+    ok(missing.length === 0 && extra.length === 0 && empty.length === 0, code + ': missing=' + missing.join(',') + ' extra=' + extra.join(',') + ' empty=' + empty.join(','));
+  }
+  return enKeys.length + ' keys in 6 languages';
+});
+
 const failed = results.filter((r) => !r.ok);
 console.log('\nSUMMARY: ' + (results.length - failed.length) + ' passed, ' + failed.length + ' failed, ' + results.length + ' total');
 process.exit(failed.length ? 1 : 0);

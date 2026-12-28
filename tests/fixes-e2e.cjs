@@ -98,12 +98,38 @@ function oldSignedRecord() {
   let demoBackupFile = '';
   await step('Visible name is Attest, not RobotIQ, on screen and in the manifest', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' });
-    includes(await page.locator('.landing-brand').innerText(), 'Attest', 'Landing brand');
-    includes(await page.locator('.landing-brand').innerText(), 'Sign off with evidence.', 'Landing tagline');
-    includes(await page.locator('.hero-copy h1').innerText(), 'Test the install against what was promised.', 'Landing headline');
+    includes(await page.locator('.brand').innerText(), 'Attest', 'Landing brand');
+    includes(await page.locator('.mkt-h1').innerText(), 'Test the install against what was promised.', 'Landing headline');
     ok(!(await page.locator('body').innerText()).includes('RobotOps'), 'Landing still says RobotOps');
-    const pathText = (await page.locator('.path-strip').innerText()).replace(/\s+/g, ' ');
-    ok(pathText.includes('Validate') && pathText.includes('Deploy') && pathText.includes('Maintain'), 'Landing path strip shows: ' + pathText);
+
+    /* Top nav with dropdowns, page sections and contact email */
+    const nav = page.locator('#mkt-nav');
+    includes(await nav.innerText(), 'Product', 'Nav: Product');
+    includes(await nav.innerText(), 'Company', 'Nav: Company');
+    await nav.locator('details.nav-dd summary').first().click();
+    const dd = nav.locator('details.nav-dd').first();
+    ok((await dd.getAttribute('open')) !== null, 'Product dropdown opens');
+    const ddText = (await dd.locator('.dd-panel').innerText()).replace(/\s+/g, ' ');
+    ok(ddText.includes('Field checks and tests') && ddText.includes('Handover report'), 'Product dropdown items: ' + ddText);
+    await page.keyboard.press('Escape');
+    ok((await dd.getAttribute('open')) === null, 'Escape closes the dropdown');
+    for (const id of ['sec-product', 'sec-checks', 'sec-diagnostics', 'sec-report', 'sec-why', 'sec-name', 'sec-contact']) {
+      ok((await page.locator('#' + id).count()) === 1, 'Home page is missing section #' + id);
+    }
+    includes((await page.locator('#sec-why').innerText()).toLowerCase(), 'why we built attest', 'Why section');
+    includes((await page.locator('#sec-name').innerText()).toLowerCase(), 'why the name', 'Name section');
+    includes(await page.locator('#contact-email').innerText(), 'vihaan.chowdhury22@gmail.com', 'Contact email');
+    includes(await page.locator('.site-footer').innerText(), 'Sign off with evidence.', 'Footer tagline');
+
+    /* Six languages: the home page text changes and comes back */
+    for (const code of ['ja', 'ko', 'zh', 'de', 'es']) {
+      await page.selectOption('#lang-select', code);
+      const h1 = await page.locator('.mkt-h1').innerText();
+      ok(h1.length > 4 && h1 !== 'Test the install against what was promised.', code + ' headline did not change: ' + h1);
+    }
+    await page.selectOption('#lang-select', 'en');
+    includes(await page.locator('.mkt-h1').innerText(), 'Test the install against what was promised.', 'Back to English');
+
     await page.getByRole('button', { name: 'Load demo project' }).first().click();
     await page.waitForURL(/#\/p\/[^/]+\/checklist$/);
     await page.locator('.check-item').first().waitFor();

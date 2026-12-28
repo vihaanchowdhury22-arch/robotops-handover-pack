@@ -2,8 +2,6 @@
 
 **Sign off with evidence.**
 
-**Validate → Deploy → Maintain.**
-
 Attest is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Attest never sends robot commands or changes settings. The simulator stays the only test rig.
 
 **Live app:** https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/ (GitHub Pages, served from `main`; see [Deploy](#deploy))
@@ -180,6 +178,12 @@ assets/                 icons
 .nojekyll               tells GitHub Pages to serve files as they are
 ```
 
+## Public site
+
+The home page is the public site: a dark product page with a top nav (dropdowns for Product and Company), a language picker for English, Simplified Chinese, Japanese, Korean, German and Spanish, a hero with a report preview, the story behind the name, and a contact section. The working tool (site projects) sits below it on the same page. The tool screen keeps English labels; the language picker translates the site copy in `js/i18n/*.js`.
+
+Scroll reveal uses `IntersectionObserver` and turns off when the browser asks for reduced motion. Photos are from Wikimedia Commons and the type is Barlow and Barlow Condensed (self-hosted); see [CREDITS.md](CREDITS.md) for sources and licences.
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Barlow and Barlow Condensed are licensed separately under the SIL Open Font License (see `assets/fonts/Barlow-LICENSE.txt`). Photos are credited in [CREDITS.md](CREDITS.md).

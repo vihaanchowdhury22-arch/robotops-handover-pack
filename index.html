@@ -3,21 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#141c26">
-  <meta name="description" content="Attest is an offline browser tool for mobile robot acceptance tests. Run the tests, record the evidence, and export a signed handover report the customer can trust.">
+  <meta name="theme-color" content="#10151a">
+  <meta name="description" content="Attest runs the acceptance checks on a mobile robot install, records the evidence, and exports a signed handover report the customer can check. Runs in your browser and works offline.">
   <title>Attest Handover Report</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/barlow-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/barlow-condensed-latin-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="diagnostics.css">
+  <link rel="stylesheet" href="marketing.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="#/projects" aria-label="Attest Handover Report - all projects">
+      <a class="brand" href="#/projects" aria-label="Attest">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#1f5c48"/><circle cx="16" cy="16" r="12.2" fill="none" stroke="#f6f2e7" stroke-width="1" stroke-dasharray="1.4 1.3" opacity="0.9"/><path d="M10.8 22.4L16 9.6l5.2 12.8M12.7 18.2h6.6" fill="none" stroke="#f6f2e7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
@@ -25,12 +28,70 @@
         <span class="brand-divider" aria-hidden="true"></span>
         <span class="brand-sub">Handover Report</span>
       </a>
+
+      <nav class="mkt-nav" id="mkt-nav" aria-label="Site">
+        <details class="nav-dd" data-dd>
+          <summary>
+            <span data-i18n="nav.product">Product</span>
+            <svg class="dd-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <ul class="dd-panel">
+            <li><a href="#sec-checks" data-scroll="sec-checks" data-i18n="nav.product.checks">Field checks and tests</a></li>
+            <li><a href="#sec-diagnostics" data-scroll="sec-diagnostics" data-i18n="nav.product.diag">Diagnostics and simulator</a></li>
+            <li><a href="#sec-report" data-scroll="sec-report" data-i18n="nav.product.report">Handover report</a></li>
+          </ul>
+        </details>
+        <details class="nav-dd" data-dd>
+          <summary>
+            <span data-i18n="nav.company">Company</span>
+            <svg class="dd-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <ul class="dd-panel">
+            <li><a href="#sec-why" data-scroll="sec-why" data-i18n="nav.company.why">Why we built Attest</a></li>
+            <li><a href="#sec-name" data-scroll="sec-name" data-i18n="nav.company.name">The name</a></li>
+            <li><a href="#sec-contact" data-scroll="sec-contact" data-i18n="nav.company.contact">Contact us</a></li>
+          </ul>
+        </details>
+        <a class="mkt-link" href="#sec-contact" data-scroll="sec-contact" data-i18n="nav.contact">Contact</a>
+
+        <div class="mkt-nav-extra">
+          <label class="lang-row">
+            <span class="lang-row-label" data-i18n="nav.language">Language</span>
+            <select id="lang-select-m" class="lang-select" aria-label="Language" data-i18n-aria="nav.language">
+              <option value="en">English</option>
+              <option value="zh">简体中文</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="de">Deutsch</option>
+              <option value="es">Español</option>
+            </select>
+          </label>
+          <button type="button" class="mkt-btn mkt-btn-light js-demo" data-i18n="nav.try">Try Live Demo</button>
+        </div>
+      </nav>
+
       <div class="topbar-right">
         <span id="net-state" class="net-state" role="status" aria-live="polite" hidden>Offline</span>
         <span id="save-state" class="save-state" role="status" aria-live="polite">
           <span class="save-dot" aria-hidden="true"></span>
           <span id="save-text">Local to this browser</span>
         </span>
+        <label class="lang-pick">
+          <span class="sr-only" data-i18n="nav.language">Language</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
+          <select id="lang-select" class="lang-select" aria-label="Language" data-i18n-aria="nav.language">
+            <option value="en">English</option>
+            <option value="zh">简体中文</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="de">Deutsch</option>
+            <option value="es">Español</option>
+          </select>
+        </label>
+        <button type="button" class="mkt-cta js-demo" data-i18n="nav.try">Try Live Demo</button>
+        <button type="button" class="mkt-burger" id="mkt-burger" aria-expanded="false" aria-controls="mkt-nav" aria-label="Menu" data-i18n-aria="nav.menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
   </header>
@@ -42,8 +103,8 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Attest Handover Report</strong> · Sign off with evidence.</span>
-      <span>Runs fully in your browser. Data stays on this device.</span>
+      <span><strong>Attest Handover Report</strong> · <span data-i18n="foot.tag">Sign off with evidence.</span></span>
+      <span class="foot-meta"><span data-i18n="foot.privacy">Runs fully in your browser. Data stays on this device.</span> · <a href="mailto:vihaan.chowdhury22@gmail.com">vihaan.chowdhury22@gmail.com</a> · <a href="CREDITS.md" data-i18n="foot.credit">Photo credits</a></span>
     </div>
   </footer>
 
@@ -58,6 +119,13 @@
     <div class="noscript">This tool needs JavaScript. Turn it on in your browser settings, then reload the page.</div>
   </noscript>
 
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/i18n/en.js"></script>
+  <script defer src="js/i18n/zh.js"></script>
+  <script defer src="js/i18n/ja.js"></script>
+  <script defer src="js/i18n/ko.js"></script>
+  <script defer src="js/i18n/de.js"></script>
+  <script defer src="js/i18n/es.js"></script>
   <script defer src="js/demo-assets.js"></script>
   <script defer src="js/core.js"></script>
   <script defer src="js/rules.js"></script>

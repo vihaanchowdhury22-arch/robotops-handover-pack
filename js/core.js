@@ -438,6 +438,8 @@
       clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
       pulse: '<path d="M3 12h4l2.5-7 4.5 14 3-7h4"/>',
       robot: '<rect x="5" y="8" width="14" height="10" rx="2.5"/><path d="M12 4v4M9 12.5h.01M15 12.5h.01M9 15.5h6"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 7l8.4 6 8.4-6"/>',
+      globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
       chevron: '<path d="M6 9l6 6 6-6"/>'
     };
     const s = size || 18;

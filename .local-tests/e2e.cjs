@@ -811,7 +811,7 @@ function forbidden(text) {
       const cacheKeys = await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
         for (let i = 0; i < 60; i += 1) {
-          const cache = await caches.open('attest-shell-v18');
+          const cache = await caches.open('attest-shell-v20');
           const keys = (await cache.keys()).map((r) => r.url);
           if (keys.length >= 14 && keys.some((u) => u.includes('jspdf.umd.min.js'))) return keys;
           await new Promise((r) => setTimeout(r, 250));

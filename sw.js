@@ -1,18 +1,34 @@
 /* Attest Handover Report - offline shell.
    Refresh this file when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'attest-shell-v18';
+const VERSION = 'attest-shell-v20';
 const CDN_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './diagnostics.css',
+  './marketing.css',
   './manifest.webmanifest',
   './assets/favicon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',
+  './assets/fonts/barlow-latin-400.woff2',
+  './assets/fonts/barlow-latin-500.woff2',
+  './assets/fonts/barlow-latin-600.woff2',
+  './assets/fonts/barlow-latin-700.woff2',
+  './assets/fonts/barlow-condensed-latin-600.woff2',
+  './assets/fonts/barlow-condensed-latin-700.woff2',
+  './assets/img/hero-warehouse.jpg',
+  './assets/img/amr-warehouse.jpg',
   './rules.json',
+  './js/i18n.js',
+  './js/i18n/en.js',
+  './js/i18n/zh.js',
+  './js/i18n/ja.js',
+  './js/i18n/ko.js',
+  './js/i18n/de.js',
+  './js/i18n/es.js',
   './js/demo-assets.js',
   './js/core.js',
   './js/rules.js',

@@ -6,6 +6,8 @@
   const S = RO.Store;
   const esc = RO.esc;
   const icon = RO.icon;
+  const I18n = window.AttestI18n;
+  function T(key) { return I18n.t(key); }
 
   function sealMark(size) {
     const s = size || 32;
@@ -63,6 +65,7 @@
   let saveTimer = null;
   let runTimerHandle = null;
   let simTimerHandle = null;
+  let revealObserver = null;
 
   /* ================= Saving ================= */
 
@@ -311,10 +314,14 @@
       ui.snapDraft = null;
     }
     ui.route = route;
+    document.body.classList.toggle('home-mode', route.view === 'projects');
     if (route.view === 'projects') {
       document.title = 'Attest Handover Report';
       appEl.innerHTML = renderProjectsView();
+      initReveal();
     } else {
+      closeMarketingMenu();
+      if (revealObserver) { revealObserver.disconnect(); revealObserver = null; }
       const project = S.getProject(route.projectId);
       if (!project) {
         location.replace('#/projects');
@@ -436,13 +443,12 @@
     }, { open: 0, overdue: 0, signed: 0 });
     return (
       '<section class="landing">' +
-        renderHero() +
-        renderPath() +
-        '<div class="projects-wrap">' +
+        renderHome() +
+        '<div class="projects-wrap" id="projects">' +
           '<div class="section-head">' +
-            '<div><p class="eyebrow">ON THIS DEVICE</p><h2 id="projects-title">Site projects' + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
+            '<div><p class="eyebrow">' + T('app.eyebrow') + '</p><h2 id="projects-title">' + T('app.title') + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
             (allItems.length
-              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' New project</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' Back up all</button></div>'
+              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' ' + T('app.new') + '</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.demo') + '</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' ' + T('app.backupall') + '</button></div>'
               : '') +
           '</div>' +
           (allItems.length
@@ -471,86 +477,239 @@
     );
   }
 
-  function renderHero() {
-    const sheet = (
-      '<div class="hero-visual" aria-hidden="true">' +
-        '<div class="hero-grid"></div>' +
-        '<div class="sheet-card">' +
-          '<div class="sheet-top"><span class="sheet-brand"><span class="sheet-mark">' + sealMark(22) + '</span>Attest</span><span class="sheet-stamp">SIGNED</span></div>' +
-          '<p class="sheet-kicker">HANDOVER REPORT</p>' +
-          '<h3>Northwind Furniture</h3>' +
-          '<p class="sheet-site">Despatch Hall B, Leeds</p>' +
-          '<div class="sheet-progress"><div class="bar"><span style="width:100%"></span></div><span class="mono">100%</span></div>' +
-          '<div class="sheet-lines">' +
-            '<div><span class="mini-pill pass">PASS</span><span>Site survey</span><span class="mono">6/6</span></div>' +
-            '<div><span class="mini-pill pass">PASS</span><span>Network and Wi-Fi</span><span class="mono">6/6</span></div>' +
-            '<div><span class="mini-pill pass">PASS</span><span>Safety</span><span class="mono">6/6</span></div>' +
-            '<div><span class="mini-pill fail">FAIL</span><span>Docking and charging</span><span class="mono">4/5</span></div>' +
-            '<div><span class="mini-pill pass">PASS</span><span>Handover training</span><span class="mono">5/5</span></div>' +
-          '</div>' +
-          '<div class="sheet-sign-row">' +
-            '<svg class="sheet-signature" viewBox="0 0 180 44" fill="none"><path d="M8 31c6-19 11-25 14-8s8 4 12-7 4 14 12 10 12-19 20-14 3 19 12 13 13-9 22 1 17-7 28-8 22 4 34-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M22 39c32-4 64 2 96-3s42-2 56-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
-            '<span>Customer sign-off</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="hero-chip hero-chip-a"><span class="chip-dot"></span>Works offline</div>' +
-        '<div class="hero-chip hero-chip-b">' + icon('file', 15) + 'PDF + JSON backup</div>' +
-      '</div>'
-    );
-    return (
-      '<div class="landing-hero">' +
-        '<div class="hero-copy">' +
-          '<div class="landing-brand"><span class="landing-seal" aria-hidden="true">' + sealMark(38) + '</span><span class="landing-brand-text"><span class="landing-brand-name">Attest</span><span class="landing-tagline">Sign off with evidence.</span></span></div>' +
-          '<p class="eyebrow"><span class="eyebrow-line"></span>AMR COMMISSIONING / FIELD RECORD</p>' +
-          '<h1>Test the install against <span class="hero-accent">what was promised.</span></h1>' +
-          '<p class="lede">Know what is missing before handover day. Run acceptance tests, record the evidence, and export a signed report the customer can trust. Diagnostics only recommends fixes. A person approves every change.</p>' +
-          '<div class="hero-actions">' +
-            '<button type="button" class="btn btn-primary btn-lg" data-action="new-project">' + icon('plus', 19) + ' New site project</button>' +
-            '<button type="button" class="btn btn-ghost btn-lg" data-action="load-demo">' + icon('play', 16) + ' Load demo project</button>' +
-          '</div>' +
-          '<div class="hero-import-row"><button type="button" class="link-btn" data-action="import-json">' + icon('upload', 16) + ' Import a JSON backup</button><span>Restore a project on this device</span></div>' +
-          '<ul class="hero-points">' +
-            '<li>' + icon('check', 15) + 'Works offline after first load</li>' +
-            '<li>' + icon('check', 15) + 'No account or server</li>' +
-            '<li>' + icon('check', 15) + 'Signed PDF and JSON backup</li>' +
-          '</ul>' +
-        '</div>' +
-        sheet +
-      '</div>'
-    );
-  }
-
-  function renderPath() {
-    const steps = [
-      { name: 'Validate', note: 'Run the acceptance tests against the agreed spec. Record the result and the evidence.' },
-      { name: 'Deploy', note: 'Sign off at handover. Attach the report to the site record.' },
-      { name: 'Maintain', note: 'Track open issues, overdue checks and backups after go-live.' }
-    ];
-    return (
-      '<div class="path-band">' +
-        '<ol class="path-strip" aria-label="Validate, deploy, maintain">' +
-          steps.map(function (s, i) {
-            return '<li class="path-step"><span class="path-num mono">0' + (i + 1) + '</span><span class="path-name">' + s.name + '</span><span class="path-note">' + s.note + '</span></li>';
-          }).join('') +
-        '</ol>' +
-      '</div>'
-    );
-  }
-
   function renderEmptyProjects() {
     return (
       '<div class="empty-projects">' +
         '<div class="empty-icon">' + icon('clipboard', 28) + '</div>' +
-        '<h3>No site projects yet</h3>' +
-        '<p>Start a blank project for your site, or load the example to see the full handover flow.</p>' +
+        '<h3>' + T('app.empty.title') + '</h3>' +
+        '<p>' + T('app.empty.body') + '</p>' +
         '<div class="empty-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="new-project">' + icon('plus', 18) + ' New site project</button>' +
-          '<button type="button" class="btn btn-outline" data-action="load-demo">' + icon('play', 15) + ' Load demo project</button>' +
-          '<button type="button" class="btn btn-quiet" data-action="import-json">' + icon('upload', 16) + ' Import JSON backup</button>' +
+          '<button type="button" class="btn btn-primary" data-action="new-project">' + icon('plus', 18) + ' ' + T('app.empty.new') + '</button>' +
+          '<button type="button" class="btn btn-outline" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.empty.demo') + '</button>' +
+          '<button type="button" class="btn btn-quiet" data-action="import-json">' + icon('upload', 16) + ' ' + T('app.empty.import') + '</button>' +
         '</div>' +
-        '<p class="empty-note">Projects are stored in this browser. Export a JSON backup to keep a copy or move to another device.</p>' +
+        '<p class="empty-note">' + T('app.empty.note') + '</p>' +
       '</div>'
     );
+  }
+
+  /* ================= Rendering: public home page ================= */
+
+  function renderHome() {
+    return (
+      '<div class="mkt">' +
+        '<section class="mkt-hero" id="top">' +
+          '<div class="mkt-hero-inner">' +
+            '<div class="mkt-hero-copy">' +
+              '<p class="mkt-eyebrow">' + T('hero.eyebrow') + '</p>' +
+              '<h1 class="mkt-h1">' + T('hero.title') + '</h1>' +
+              '<p class="mkt-lede">' + T('hero.lede') + '</p>' +
+              '<div class="mkt-actions">' +
+                '<button type="button" class="mkt-btn mkt-btn-light" data-action="load-demo">' + T('hero.cta1') + '</button>' +
+                '<button type="button" class="mkt-btn mkt-btn-line" data-scroll="sec-product">' + T('hero.cta2') + '</button>' +
+              '</div>' +
+              '<div class="hero-import-row"><button type="button" class="link-btn" data-action="import-json">' + icon('upload', 15) + ' ' + T('hero.import') + '</button><span>' + T('hero.importnote') + '</span></div>' +
+              '<p class="mkt-note">' + T('hero.note') + '</p>' +
+            '</div>' +
+            renderShot() +
+          '</div>' +
+        '</section>' +
+
+        '<section class="mkt-section" id="sec-product">' +
+          '<div class="mkt-wrap">' +
+            '<p class="mkt-eyebrow reveal">' + T('prod.eyebrow') + '</p>' +
+            '<h2 class="mkt-h2 reveal">' + T('prod.title') + '</h2>' +
+            '<p class="mkt-sub reveal">' + T('prod.lede') + '</p>' +
+            '<div class="mkt-feats">' +
+              renderFeat('sec-checks', 'clipboard', '01', T('feat1.title'), T('feat1.body')) +
+              renderFeat('sec-diagnostics', 'pulse', '02', T('feat2.title'), T('feat2.body')) +
+              renderFeat('sec-report', 'file', '03', T('feat3.title'), T('feat3.body')) +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="mkt-section" id="sec-why">' +
+          '<div class="mkt-wrap mkt-two">' +
+            '<figure class="mkt-photo reveal">' +
+              '<img src="assets/img/amr-warehouse.jpg" alt="' + esc(T('why.imgalt')) + '" width="1400" height="1050" loading="lazy">' +
+              '<figcaption>' + T('why.caption') + '</figcaption>' +
+            '</figure>' +
+            '<div class="mkt-copy reveal">' +
+              '<p class="mkt-eyebrow">' + T('why.eyebrow') + '</p>' +
+              '<h2 class="mkt-h2">' + T('why.title') + '</h2>' +
+              '<p>' + T('why.p1') + '</p>' +
+              '<p>' + T('why.p2') + '</p>' +
+              '<p>' + T('why.p3') + '</p>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="mkt-section" id="sec-name">' +
+          '<div class="mkt-wrap mkt-name-grid">' +
+            '<div class="reveal">' +
+              '<p class="mkt-eyebrow">' + T('name.eyebrow') + '</p>' +
+              '<h2 class="mkt-h2">' + T('name.title') + '</h2>' +
+            '</div>' +
+            '<div class="mkt-copy reveal">' +
+              '<p>' + T('name.p1') + '</p>' +
+              '<p>' + T('name.p2') + '</p>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="mkt-section" id="sec-contact">' +
+          '<div class="mkt-wrap">' +
+            '<div class="mkt-contact-card reveal">' +
+              '<p class="mkt-eyebrow">' + T('contact.eyebrow') + '</p>' +
+              '<h2 class="mkt-h2">' + T('contact.title') + '</h2>' +
+              '<p class="mkt-sub">' + T('contact.body') + '</p>' +
+              '<div class="mkt-contact-row">' +
+                '<a class="mkt-mail" id="contact-email" href="mailto:vihaan.chowdhury22@gmail.com">' + icon('mail', 18) + ' vihaan.chowdhury22@gmail.com</a>' +
+                '<button type="button" class="mkt-btn mkt-btn-light" data-action="load-demo">' + T('contact.cta') + '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  function renderFeat(id, iconName, num, title, body) {
+    return (
+      '<article class="mkt-feat reveal" id="' + id + '">' +
+        '<span class="mkt-feat-icon">' + icon(iconName, 20) + '</span>' +
+        '<span class="mkt-feat-num">' + num + '</span>' +
+        '<h3>' + title + '</h3>' +
+        '<p>' + body + '</p>' +
+      '</article>'
+    );
+  }
+
+  function renderShot() {
+    const rows = [
+      ['pass', T('shot.row1'), '6/6'],
+      ['pass', T('shot.row2'), '6/6'],
+      ['pass', T('shot.row3'), '6/6'],
+      ['fail', T('shot.row4'), '4/5'],
+      ['pass', T('shot.row5'), '5/5']
+    ];
+    return (
+      '<div class="shot reveal" aria-hidden="true">' +
+        '<div class="shot-bar"><span class="shot-dots"><i></i><i></i><i></i></span><span class="shot-url mono">' + T('shot.url') + '</span></div>' +
+        '<div class="shot-body">' +
+          '<div class="shot-doc">' +
+            '<div class="shot-doc-head"><span class="shot-brand">' + sealMark(22) + ' Attest</span><span class="shot-stamp">' + T('shot.signed') + '</span></div>' +
+            '<p class="shot-site">' + T('shot.site') + '</p>' +
+            '<div class="shot-rows">' +
+              rows.map(function (row) {
+                return '<div class="shot-row"><span class="shot-tag ' + row[0] + '">' + (row[0] === 'pass' ? 'PASS' : 'FAIL') + '</span><span class="shot-name">' + row[1] + '</span><span class="shot-count mono">' + row[2] + '</span></div>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div class="shot-side">' +
+            '<div class="shot-stat"><span class="shot-k">' + T('shot.passed') + '</span><span class="shot-v mono">27/29</span></div>' +
+            '<div class="shot-stat"><span class="shot-k">' + T('shot.failed') + '</span><span class="shot-v mono shot-v-bad">1</span></div>' +
+            '<div class="shot-hash"><span class="shot-k">' + T('shot.hash') + '</span><span class="shot-hashval mono">9c41…7be2</span><span class="shot-hashnote">' + T('shot.hashnote') + '</span></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ================= Home page behaviour ================= */
+
+  function initReveal() {
+    if (revealObserver) { revealObserver.disconnect(); revealObserver = null; }
+    const els = appEl.querySelectorAll('.reveal');
+    if (!els.length) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || typeof IntersectionObserver === 'undefined') {
+      els.forEach(function (el) { el.classList.add('is-in'); });
+      return;
+    }
+    revealObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-in');
+        if (revealObserver) revealObserver.unobserve(entry.target);
+      });
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+    els.forEach(function (el) { revealObserver.observe(el); });
+  }
+
+  function closeMarketingMenu() {
+    const nav = document.getElementById('mkt-nav');
+    const burger = document.getElementById('mkt-burger');
+    if (nav) {
+      nav.classList.remove('is-open');
+      nav.querySelectorAll('details.nav-dd[open]').forEach(function (dd) { dd.open = false; });
+    }
+    if (burger) burger.setAttribute('aria-expanded', 'false');
+  }
+
+  function setSiteLanguage(code) {
+    const applied = I18n.setLang(code);
+    ['lang-select', 'lang-select-m'].forEach(function (id) {
+      const sel = document.getElementById(id);
+      if (sel && sel.value !== applied) sel.value = applied;
+    });
+    rerender();
+  }
+
+  function initMarketingNav() {
+    const nav = document.getElementById('mkt-nav');
+    const burger = document.getElementById('mkt-burger');
+    const cur = I18n.current();
+    ['lang-select', 'lang-select-m'].forEach(function (id) {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      sel.value = cur;
+      sel.addEventListener('change', function () { setSiteLanguage(sel.value); });
+    });
+    document.querySelectorAll('.js-demo').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        closeMarketingMenu();
+        if (ACTIONS['load-demo']) ACTIONS['load-demo'](btn);
+      });
+    });
+    if (burger && nav) {
+      burger.addEventListener('click', function () {
+        const open = nav.classList.toggle('is-open');
+        burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+    if (nav) {
+      nav.querySelectorAll('details.nav-dd').forEach(function (dd) {
+        dd.addEventListener('toggle', function () {
+          if (!dd.open) return;
+          nav.querySelectorAll('details.nav-dd').forEach(function (other) { if (other !== dd) other.open = false; });
+        });
+      });
+    }
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest) return;
+      const scrollLink = event.target.closest('[data-scroll]');
+      if (scrollLink) {
+        event.preventDefault();
+        const id = scrollLink.getAttribute('data-scroll');
+        closeMarketingMenu();
+        if (ui.route.view !== 'projects') {
+          history.replaceState(null, '', '#/projects');
+          paint({ view: 'projects', projectId: null, tab: null }, 0);
+        }
+        const target = document.getElementById(id);
+        if (target) {
+          const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        }
+        return;
+      }
+      const insideNav = event.target.closest('.mkt-nav') || event.target.closest('#mkt-burger');
+      if (nav && !insideNav && (nav.classList.contains('is-open') || nav.querySelector('details[open]'))) closeMarketingMenu();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') closeMarketingMenu();
+    });
   }
 
   function renderProjectCard(project, stats) {
@@ -4597,6 +4756,8 @@
       history.replaceState(null, '', '#/projects');
       route = { view: 'projects', projectId: null, tab: null };
     }
+    I18n.init();
+    initMarketingNav();
     paint(route, 0);
 
     if (S.meta.warning) toast(S.meta.warning, 'warn', 6000);
