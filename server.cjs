@@ -28,7 +28,7 @@ const TYPES = {
 };
 
 // Files that are for tests, tooling and docs only. Not part of the public site.
-const PRIVATE = ['/.git', '/.local-tests', '/tests', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json', '/design'];
+const PRIVATE = ['/.git', '/.local-tests', '/tests', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json', '/design', '/matchiq'];
 
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
