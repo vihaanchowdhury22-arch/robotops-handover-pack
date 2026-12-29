@@ -1,0 +1,15 @@
+# Not part of the public site
+.git
+.vercel
+.env
+.env.*
+.local-tests
+tests
+node_modules
+package.json
+package-lock.json
+README.md
+server.cjs
+railway.json
+nixpacks.toml
+.vercelignore

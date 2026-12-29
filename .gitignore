@@ -16,3 +16,7 @@ Thumbs.db
 # Environment files
 .env
 .env.*
+
+# Local host link state
+.vercel
+.railway
