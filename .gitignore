@@ -20,3 +20,4 @@ Thumbs.db
 # Local host link state
 .vercel
 .railway
+.env*
