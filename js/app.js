@@ -9,9 +9,12 @@
   const I18n = window.AttestI18n;
   function T(key) { return I18n.t(key); }
 
-  function sealMark(size) {
+  // Signature A brand mark. Dark ink on paper by default; onDark gives bone white and signal green.
+  function sealMark(size, onDark) {
     const s = size || 32;
-    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15" fill="#1f5c48"/><circle cx="16" cy="16" r="12.2" fill="none" stroke="#f6f2e7" stroke-width="1" stroke-dasharray="1.4 1.3" opacity="0.9"/><path d="M10.8 22.4L16 9.6l5.2 12.8M12.7 18.2h6.6" fill="none" stroke="#f6f2e7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ink = onDark ? '#eef0ea' : '#17222b';
+    const green = onDark ? '#34b586' : '#1c5a47';
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M13 48c8 0 12-7 16-21l4-14 9 35" fill="none" stroke="' + ink + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 55c13 5 31 1 42-8" fill="none" stroke="' + green + '" stroke-width="4" stroke-linecap="round"/></svg>';
   }
 
   const appEl = document.getElementById('app');

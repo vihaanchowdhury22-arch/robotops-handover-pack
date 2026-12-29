@@ -175,17 +175,23 @@
       return h;
     }
 
+    // Signature A brand mark: a pen-stroke A with a swoosh under it, drawn in a 64-unit box of side h at (x, top).
+    function drawBrandMark(x, top, h, ink, green) {
+      const u = h / 64;
+      function poly(points, color, width) {
+        stroke(color);
+        doc.setLineWidth(width * u);
+        try { doc.setLineCap('round'); doc.setLineJoin('round'); } catch (e) { /* older jsPDF: keep default caps */ }
+        for (let i = 1; i < points.length; i++) {
+          doc.line(x + points[i - 1][0] * u, top + points[i - 1][1] * u, x + points[i][0] * u, top + points[i][1] * u);
+        }
+      }
+      poly([[13, 48], [21, 46.5], [26, 40], [29, 27], [33, 13], [42.5, 48]], ink, 5);
+      poly([[12, 55], [20, 57.6], [30, 57.8], [40, 55.2], [48, 51.5], [54, 47]], green, 4);
+    }
+
     function drawRunningHeader() {
-      fill(C.ok);
-      doc.circle(M + 1.7, 14.2, 1.7, 'F');
-      stroke(C.cream);
-      doc.setLineWidth(0.25);
-      doc.circle(M + 1.7, 14.2, 1.25, 'S');
-      stroke(C.cream);
-      doc.setLineWidth(0.35);
-      doc.line(M + 1.05, 15.0, M + 1.7, 13.4);
-      doc.line(M + 1.7, 13.4, M + 2.35, 15.0);
-      doc.line(M + 1.3, 14.4, M + 2.1, 14.4);
+      drawBrandMark(M - 0.94, 11.3, 5, C.ink, C.ok);
       text('Attest', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
       setFont(9, 'bold', C.ink);
       const brandW = doc.getTextWidth('Attest');
@@ -228,17 +234,8 @@
       fill(C.dark);
       doc.rect(0, 0, PAGE_W, 122, 'F');
 
-      // Seal mark.
-      fill(C.ok);
-      doc.circle(M + 5, 19.2, 5, 'F');
-      stroke(C.cream);
-      doc.setLineWidth(0.35);
-      doc.circle(M + 5, 19.2, 3.7, 'S');
-      stroke(C.cream);
-      doc.setLineWidth(0.8);
-      doc.line(M + 3.1, 21.5, M + 5, 16.9);
-      doc.line(M + 5, 16.9, M + 6.9, 21.5);
-      doc.line(M + 3.8, 19.8, M + 6.2, 19.8);
+      // Signature A mark on the dark masthead.
+      drawBrandMark(M - 2.23, 11.46, 13.5, C.cream, [52, 181, 134]);
       text('Attest', M + 12.5, 20.6, { size: 15, style: 'bold', color: C.cream });
       text('Sign off with evidence.', M + 12.7, 26.2, { size: 8.2, color: C.darkText });
       text('HANDOVER REPORT', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });

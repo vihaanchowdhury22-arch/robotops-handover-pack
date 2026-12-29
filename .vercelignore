@@ -13,3 +13,4 @@ server.cjs
 railway.json
 nixpacks.toml
 .vercelignore
+design
