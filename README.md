@@ -174,7 +174,10 @@ tests/fixes-e2e.cjs     browser checks for the fixes, names, tabs, PDF box and o
 package.json            test scripts and dev dependencies (none for the app runtime)
 sw.js                   offline cache
 manifest.webmanifest    installable app metadata
-assets/                 icons
+server.cjs              small static file server for Railway and local use (no dependencies)
+railway.json            Railway deploy settings (Nixpacks, start: node server.cjs)
+nixpacks.toml           Railway build phases: skip install and build for the static site
+assets/                 icons, fonts and photos
 .nojekyll               tells GitHub Pages to serve files as they are
 ```
 
@@ -183,6 +186,14 @@ assets/                 icons
 The home page is the public site: a dark product page with a top nav (dropdowns for Product and Company), a language picker for English, Simplified Chinese, Japanese, Korean, German and Spanish, a hero with a report preview, the story behind the name, and a contact section. The working tool (site projects) sits below it on the same page. The tool screen keeps English labels; the language picker translates the site copy in `js/i18n/*.js`.
 
 Scroll reveal uses `IntersectionObserver` and turns off when the browser asks for reduced motion. Photos are from Wikimedia Commons and the type is Oswald and IBM Plex Sans (self-hosted); see [CREDITS.md](CREDITS.md) for sources and licences.
+
+## Deploy
+
+The site is static files. Any static host can serve the repository root with no build step.
+
+- **Railway**: connect the repository (or run `railway up`). `railway.json` and `nixpacks.toml` skip install and build, then start `node server.cjs`, which serves the site on `$PORT` (default 3000). Generate a domain in the service settings. Test files, `package.json`, `README.md` and `server.cjs` are not served.
+- **Vercel**: import the repository, framework preset **Other**, no build command, output directory is the root.
+- **Local**: `node server.cjs`, then open `http://localhost:3000/`.
 
 ## License
 
