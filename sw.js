@@ -1,6 +1,6 @@
 /* Attest Handover Report - offline shell.
    Refresh this file when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'attest-shell-v20';
+const VERSION = 'attest-shell-v21';
 const CDN_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ASSETS = [
   './',
@@ -13,12 +13,12 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',
-  './assets/fonts/barlow-latin-400.woff2',
-  './assets/fonts/barlow-latin-500.woff2',
-  './assets/fonts/barlow-latin-600.woff2',
-  './assets/fonts/barlow-latin-700.woff2',
-  './assets/fonts/barlow-condensed-latin-600.woff2',
-  './assets/fonts/barlow-condensed-latin-700.woff2',
+  './assets/fonts/ibm-plex-sans-latin-400.woff2',
+  './assets/fonts/ibm-plex-sans-latin-500.woff2',
+  './assets/fonts/ibm-plex-sans-latin-600.woff2',
+  './assets/fonts/ibm-plex-sans-latin-700.woff2',
+  './assets/fonts/oswald-latin-600.woff2',
+  './assets/fonts/oswald-latin-700.woff2',
   './assets/img/hero-warehouse.jpg',
   './assets/img/amr-warehouse.jpg',
   './rules.json',

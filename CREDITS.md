@@ -15,8 +15,10 @@ Both photos are used under free licences that allow commercial use and changes, 
 
 ## Fonts
 
-- **Barlow** and **Barlow Condensed** by Jeremy Tribby and The Barlow Project Authors, licensed under the SIL Open Font License 1.1.
-  Source: https://github.com/jpt/barlow
-  Licence text: `assets/fonts/Barlow-LICENSE.txt`
-  Files: `assets/fonts/barlow-latin-*.woff2`, `assets/fonts/barlow-latin-ext-*.woff2`, `assets/fonts/barlow-condensed-latin-*.woff2`, `assets/fonts/barlow-condensed-latin-ext-*.woff2` (Latin subsets from Google Fonts, weights 400-700).
+- **Oswald** by The Oswald Project Authors, and **IBM Plex Sans** by IBM Corp., licensed under the SIL Open Font License 1.1.
+  Sources: https://github.com/googlefonts/OswaldFont and https://github.com/IBM/plex
+  Licence texts: `assets/fonts/Oswald-LICENSE.txt`, `assets/fonts/IBM-Plex-Sans-LICENSE.txt`
+  Files: `assets/fonts/oswald-latin-*.woff2`, `assets/fonts/oswald-latin-ext-*.woff2` (weights 600, 700),
+  `assets/fonts/ibm-plex-sans-latin-*.woff2`, `assets/fonts/ibm-plex-sans-latin-ext-*.woff2` (weights 400-700).
+  Latin subsets from Google Fonts (Fontsource).
   Japanese, Korean and Chinese text uses the device's own system fonts.
