@@ -2994,7 +2994,7 @@
       project = S.state.projects.find(function (p) { return p.signoff && p.signoff.recordId === parsed.recordId; }) || S.state.projects.find(function (p) { return p.id === parsed.projectId; }) || null;
     }
     const r = S.verifyDigest(project, parsed);
-    const itemState = r.state === 'valid' ? 'valid' : (r.state === 'changed' ? 'changed' : 'none');
+    const itemState = r.state === 'valid' ? 'valid' : ((r.state === 'changed' || r.state === 'altered') ? 'changed' : 'none');
     const local = project && project.signoff ? '<p class="verify-line"><span class="mini-label">PROJECT ON THIS DEVICE</span><span>' + esc(project.customer) + ' (' + esc(project.serial) + ')</span></p>' : '';
     openModal(
       '<div class="modal-head">' +

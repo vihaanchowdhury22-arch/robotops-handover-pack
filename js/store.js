@@ -671,6 +671,20 @@
     const verified = verifyProjectHash(project);
     const out = Object.assign(base, { computed: verified.computed || stored });
     if (verified.state === 'valid' && verified.signatureCurrent) {
+      // The hash binds the record, not the digest metadata. Check every printed
+      // detail against the signed project so edited customer, signer or result
+      // fields cannot pass as a match.
+      const expected = signedDigest(project);
+      const fields = ['projectId', 'signedAt', 'customer', 'site', 'robotModel', 'serial', 'signer', 'measuredResult', 'resultAtSignoff'];
+      const altered = fields.filter(function (name) {
+        return String(expected[name] === null || expected[name] === undefined ? '' : expected[name]) !== String(digest[name] === null || digest[name] === undefined ? '' : digest[name]);
+      });
+      if (altered.length) {
+        return Object.assign(out, {
+          state: 'altered', label: 'DIGEST ALTERED', alteredFields: altered,
+          message: 'The hash and verification code match, but the digest details do not match the signed record on this device (' + altered.join(', ') + ').'
+        });
+      }
       return Object.assign(out, {
         state: 'valid', label: 'DIGEST MATCH',
         message: 'This digest matches the signed record on this device, and the record hash is valid.'

@@ -336,6 +336,10 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   ok(S.verifyDigest(other, digest).state === 'missing', 'an unsigned local project is not a signed match');
   ok(S.verifyDigest(p, Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' })).state === 'invalid', 'changed verification code must be refused');
   ok(S.verifyDigest(p, Object.assign({}, digest, { sha256: 'f'.repeat(64) })).state === 'invalid', 'changed hash without a matching code must be refused');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { customer: 'Tampered Customer' })).state === 'altered', 'changed customer in the digest must be refused');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { signer: 'Mallory' })).state === 'altered', 'changed signer in the digest must be refused');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { resultAtSignoff: 'fail' })).state === 'altered', 'changed sign-off result in the digest must be refused');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { projectId: 'prj_other' })).state === 'altered', 'changed project ID in the digest must be refused');
   const p2 = newProject('Second Digest Customer');
   S.setTargets(p2, { cycleTime: 60, minSuccessRate: 40, maxInterventionsPerHour: 8, minRuns: 3 });
   S.addRun(p2, run(50, 'pass')); S.addRun(p2, run(55, 'pass')); S.addRun(p2, run(58, 'pass'));
@@ -345,7 +349,7 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   v = S.verifyDigest(p, digest);
   ok(v.state === 'changed' && v.label === 'CHANGED', 'edited project must be reported as changed, got ' + JSON.stringify(v));
   ok(S.verifyDigest(p, S.exportPayload(p)).state === 'invalid', 'a backup file is not a signed digest');
-  return 'code ' + code + '; valid, missing, invalid, different and changed all detected';
+  return 'code ' + code + '; valid, missing, invalid, altered, different and changed all detected';
 });
 
 check('Legacy signed records without result fields keep the same hash after normalization', function () {

@@ -24,11 +24,12 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
-  '.md': 'text/markdown; charset=utf-8'
+  '.md': 'text/markdown; charset=utf-8',
+  '.pdf': 'application/pdf'
 };
 
 // Files that are for tests, tooling and docs only. Not part of the public site.
-const PRIVATE = ['/.git', '/.local-tests', '/tests', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json'];
+const PRIVATE = ['/.git', '/.local-tests', '/tests', '/qa', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json'];
 
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
