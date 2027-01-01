@@ -310,11 +310,12 @@
       const fp = signoff ? signoff.fingerprint : RO.Store.computeFingerprint(project);
       const recordId = signoff && signoff.recordId ? signoff.recordId : 'Not assigned';
       const recordHash = signoff && signoff.sha256 ? signoff.sha256 : 'Not available until sign-off';
+      const verifyCode = signoff && signoff.sha256 ? RO.Store.verificationCode(signoff.sha256) : '';
       text('Record ID: ' + recordId + '   /   Record fingerprint: ' + fp, M, 267.6, { size: 7.4, color: C.muted });
       doc.setFont('courier', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(C.muted[0], C.muted[1], C.muted[2]);
-      doc.text(pdfSafe('SHA-256: ' + recordHash + '   /   Generated ' + RO.fmtDateTime(generatedAt)), M, 272.4);
+      doc.text(pdfSafe('SHA-256: ' + recordHash + '   /   Verification code: ' + (verifyCode || 'Not available')), M, 272.4);
     }
 
     /* ---------------- Checklist ---------------- */
@@ -495,9 +496,14 @@
       fill(outcomeColor);
       doc.roundedRect(M + 5, y + 5, 44, 16, 2.5, 2.5, 'F');
       text(outcome, M + 27, y + 16.2, { size: outcome.length > 5 ? 10 : 15, style: 'bold', color: C.white, align: 'center' });
-      const verdict = res.overall === 'pass'
-        ? 'All acceptance targets are met.'
-        : (res.overall === 'fail' ? 'One or more acceptance targets are not met.' : (res.runCount ? 'Some acceptance targets are missing.' : 'No test runs recorded yet.'));
+      let verdict = 'All acceptance targets are met.';
+      if (res.overall === 'fail') verdict = 'One or more acceptance targets are not met.';
+      else if (res.overall !== 'pass') {
+        if (!res.runCount) verdict = 'No test runs recorded yet.';
+        else if (res.missing.length) verdict = 'Some acceptance targets are missing.';
+        else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) verdict = 'Not enough runs recorded to decide acceptance.';
+        else verdict = 'Some acceptance targets are missing.';
+      }
       text(verdict, M + 54, y + 11.2, { size: 11, style: 'bold', color: C.ink });
       const targetLine = 'Targets: cycle time <= ' + (res.targets.cycleTime === null ? 'not set' : n(res.targets.cycleTime, 1) + ' s')
         + '   /   success rate >= ' + (res.targets.minSuccessRate === null ? 'not set' : n(res.targets.minSuccessRate, 1) + '%')
@@ -536,6 +542,21 @@
       }
       y += boxH * 2 + 4 + 12;
 
+      if (res.successCaution && res.overall === 'pass') {
+        const cautionText = 'Small-sample caution: ' + res.passed + ' of ' + res.runCount + ' runs pass (' + n(res.successRate, 1) + '%), but the 95% lower confidence bound is ' + n(res.successLower95, 1) + '%, below the ' + n(res.targets.minSuccessRate, 1) + '% target. The PASS uses the point estimate. Sign-off with PASS is blocked until more runs raise the lower bound to the target.';
+        const cautionLines = wrap(cautionText, CW - 8, 8.2, 'normal');
+        const cautionH = cautionLines.length * 3.9 + 7;
+        fill(C.warnSoft);
+        doc.roundedRect(M, y, CW, cautionH, 2.2, 2.2, 'F');
+        let cautionY = y + 4.8;
+        cautionLines.forEach(function (line) {
+          setFont(8.2, 'normal', C.ink2);
+          doc.text(pdfSafe(line), M + 4, cautionY);
+          cautionY += 3.9;
+        });
+        y += cautionH + 5;
+      }
+
       const checkCols = [
         { key: 'label', label: 'ACCEPTANCE TARGET', w: 38 },
         { key: 'target', label: 'TARGET', w: 54 },
@@ -554,7 +575,7 @@
       }
       y = drawCheckHeader(y);
       res.checks.forEach(function (check, index) {
-        const resultLabel = check.missing ? 'NOT SET' : (check.pass === null ? 'NO DATA' : (check.pass ? 'PASS' : 'FAIL'));
+        const resultLabel = check.missing ? 'NOT SET' : (check.pass === null ? (check.key === 'runs' ? 'NOT READY' : 'NO DATA') : (check.pass ? 'PASS' : 'FAIL'));
         const resultColor = check.missing ? C.warn : (check.pass === null ? C.muted : (check.pass ? C.ok : C.bad));
         const cells = {
           label: wrap(check.label, checkCols[0].w - 4.4, 8.2, 'bold'),
@@ -1054,7 +1075,7 @@
       let y = startSection(
         'SECTION 07  /  ACCEPTANCE',
         'Customer sign-off',
-        'Customer acceptance of the completed checks and any open issues listed below.'
+        'Customer acceptance of the completed checks, measured result and any open issues listed below.'
       );
 
       if (!signoff) {
@@ -1078,6 +1099,19 @@
       const currentLabel = RO.Store.isSignoffCurrent(project) ? 'CURRENT SIGNATURE' : 'OUT OF DATE';
       text(currentLabel, RIGHT - 5, y + 9, { size: 6.8, style: 'bold', color: RO.Store.isSignoffCurrent(project) ? C.ok : C.bad, align: 'right' });
       y += 23;
+
+      const signedOutcome = signoff.resultAtSignoff || RO.Store.computeResults(project).overall;
+      if (signedOutcome !== 'pass') {
+        const isFail = signedOutcome === 'fail';
+        fill(isFail ? C.badSoft : C.warnSoft);
+        doc.roundedRect(M, y, CW, 15, 2.5, 2.5, 'F');
+        text('MEASURED RESULT AT SIGN-OFF: ' + (isFail ? 'FAIL' : 'NOT READY'), M + 4.5, y + 6.3, { size: 8.2, style: 'bold', color: isFail ? C.bad : C.warn });
+        const ackLine = signoff.resultAtSignoff
+          ? (signoff.resultAcknowledged ? 'The signer confirmed this measured result before signing.' : 'The signer recorded this result.')
+          : 'This older sign-off has no recorded measured-result acknowledgement.';
+        text(fitText(ackLine, CW - 9, 7.8, 'normal'), M + 4.5, y + 11.4, { size: 7.8, color: C.ink2 });
+        y += 21;
+      }
 
       // Facts on the left, signature on the right.
       const facts = [
@@ -1229,26 +1263,31 @@
       }
 
       // Proof block.
-      ensureSpace(48, 'Customer sign-off  (continued)');
+      ensureSpace(61, 'Customer sign-off  (continued)');
       fill(C.neutralSoft);
-      doc.roundedRect(M, y, CW, 42, 2.2, 2.2, 'F');
+      doc.roundedRect(M, y, CW, 53, 2.2, 2.2, 'F');
       text('RECORD ID', M + 4, y + 6.3, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
       doc.text(pdfSafe(signoff.recordId || 'Not assigned'), M + 4, y + 11.8);
-      text('RECORD FINGERPRINT', M + 4, y + 17.8, { size: 6.4, style: 'bold', color: C.muted });
+      text('VERIFICATION CODE', M + 4, y + 17.8, { size: 6.4, style: 'bold', color: C.muted });
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      doc.text(pdfSafe(RO.Store.verificationCode(signoff.sha256) || 'Not available'), M + 4, y + 23.2);
+      text('RECORD FINGERPRINT', M + 4, y + 29, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
       doc.setFontSize(8.4);
       doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-      doc.text(pdfSafe(signoff.fingerprint), M + 4, y + 23);
-      text('SHA-256 RECORD HASH', M + 4, y + 29, { size: 6.4, style: 'bold', color: C.muted });
+      doc.text(pdfSafe(signoff.fingerprint), M + 4, y + 34.2);
+      text('SHA-256 RECORD HASH', M + 4, y + 40, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
       doc.setFontSize(7.6);
       doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-      doc.text(pdfSafe(signoff.sha256 || 'Not recorded. Sign again to create a hash.'), M + 4, y + 34.4);
+      doc.text(pdfSafe(signoff.sha256 || 'Not recorded. Sign again to create a hash.'), M + 4, y + 45.4);
       setFont(7.4, 'normal', C.muted);
-      doc.text(pdfSafe('Signed copy for ' + project.customer + '. The SHA-256 hash covers the canonical JSON of the full record. Any later edit changes the hash and needs a new signature.'), M + 4, y + 39.2, { maxWidth: CW - 8 });
+      doc.text(pdfSafe('Signed copy for ' + project.customer + '. The SHA-256 hash covers the canonical JSON of the full record. Any later edit changes the hash and needs a new signature.'), M + 4, y + 50.2, { maxWidth: CW - 8 });
     }
 
     /* ---------------- Build and number pages ---------------- */

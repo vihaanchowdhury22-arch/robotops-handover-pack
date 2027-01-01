@@ -1,10 +1,11 @@
 {
   "name": "attest-handover-pack-tests",
-  "version": "3.0.0",
+  "version": "3.3.0",
   "private": true,
   "description": "Attest Handover Report. Browser and rule-engine tests only. The app itself has no build step and no runtime dependencies.",
   "scripts": {
     "test:rules": "node tests/rules.test.cjs",
+    "test:audit": "node qa/attest_audit.cjs",
     "test:fixes": "node tests/fixes-e2e.cjs",
     "test:e2e": "node .local-tests/e2e.cjs"
   },

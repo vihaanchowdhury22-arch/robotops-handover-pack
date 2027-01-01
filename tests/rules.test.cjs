@@ -131,13 +131,19 @@ check('8. Re-signing a signed project keeps the record hash valid', function () 
   const RO = storeCtx.window.RobotIQ;
   const project = S.createProject({ customer: 'Re-sign Customer', site: 'Bay 1', robotModel: 'R1', serial: 'RS-001', date: '2026-12-26', engineer: 'Test Engineer' });
   RO.CHECKLIST.forEach(function (group) { group.items.forEach(function (item) { S.setCheckResult(project, item.id, 'pass'); }); });
+  // 3 of 3 runs pass, so the 95% lower bound is 43.8% and a 40% target clears the small-sample gate.
+  S.setTargets(project, { cycleTime: 60, minSuccessRate: 40, maxInterventionsPerHour: 8, minRuns: 3 });
+  S.addRun(project, { mission: 'Re-sign run 1', targetSeconds: 60, actualSeconds: 50, result: 'pass', interventions: 0 });
+  S.addRun(project, { mission: 'Re-sign run 2', targetSeconds: 60, actualSeconds: 55, result: 'pass', interventions: 0 });
+  S.addRun(project, { mission: 'Re-sign run 3', targetSeconds: 60, actualSeconds: 60, result: 'pass', interventions: 0 });
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   S.signProject(project, { customerName: 'Re-sign Customer', typedName: 'First Signer', date: '2026-12-26', signature: png, acceptedIssueIds: [] });
   S.signProject(project, { customerName: 'Re-sign Customer', typedName: 'Second Signer', date: '2026-12-26', signature: png, acceptedIssueIds: [] });
   const verified = S.verifyProjectHash(project);
+  ok(project.signoff.resultAtSignoff === 'pass', 'Re-signed project should record resultAtSignoff=pass');
   ok(project.signoffHistory.length === 1 && project.signoffHistory[0].typedName === 'First Signer', 'Replaced sign-off should be in history');
   ok(verified.state === 'valid' && verified.hashValid === true && verified.signatureCurrent === true, 'Re-signed project hash should verify: ' + JSON.stringify(verified));
-  return 're-signed hash valid and history kept';
+  return 're-signed hash valid, resultAtSignoff=pass and history kept';
 });
 
 check('5. Visible name is Attest, old names are gone, and no RobotIQ in app text files', function () {
@@ -158,8 +164,8 @@ check('5. Visible name is Attest, old names are gone, and no RobotIQ in app text
   ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('Attest Handover Report'), 'index.html lacks Attest Handover Report');
   ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "Attest Handover Report"'), 'manifest lacks Attest Handover Report');
   ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"short_name": "Attest"'), 'manifest lacks short_name Attest');
-  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.0.0'"), 'app version is not 3.0.0');
-  return 'checked ' + files.length + ' files, version 3.0.0';
+  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.3.0'"), 'app version is not 3.3.0');
+  return 'checked ' + files.length + ' files, version 3.3.0';
 });
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {
