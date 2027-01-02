@@ -1,6 +1,6 @@
 {
-  "name": "Attest Handover Report",
-  "short_name": "Attest",
+  "name": "Caranthir Handover Report",
+  "short_name": "Caranthir",
   "description": "Acceptance tests, evidence record and signed handover report for mobile robot sites. Runs in the browser.",
   "start_url": "./",
   "scope": "./",

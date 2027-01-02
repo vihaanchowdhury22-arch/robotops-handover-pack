@@ -1,4 +1,4 @@
-/* Attest Handover Report - shared definitions and small helpers. */
+/* Caranthir Handover Report - shared definitions and small helpers. */
 (function () {
   'use strict';
 

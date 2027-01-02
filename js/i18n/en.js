@@ -1,5 +1,5 @@
-/* Attest - English copy for the public site. */
-window.AttestI18n.register('en', {
+/* Caranthir - English copy for the public site. */
+window.CaranthirI18n.register('en', {
   /* Navigation */
   'nav.product': 'Product',
   'nav.company': 'Company',
@@ -10,20 +10,20 @@ window.AttestI18n.register('en', {
   'nav.product.checks': 'Field checks and tests',
   'nav.product.diag': 'Diagnostics and simulator',
   'nav.product.report': 'Handover report',
-  'nav.company.why': 'Why we built Attest',
+  'nav.company.why': 'Why we built Caranthir',
   'nav.company.name': 'The name',
   'nav.company.contact': 'Contact us',
 
   /* Hero */
   'hero.eyebrow': 'Handover records for mobile robot installs',
   'hero.title': 'Test the install against what was promised.',
-  'hero.lede': 'Attest runs the acceptance checks on a robot install, records the evidence, and exports a signed report the customer can check. Diagnostics only suggests a fix. A person approves every change.',
+  'hero.lede': 'Caranthir runs the acceptance checks on a robot install, records the evidence, and exports a signed report the customer can check. Diagnostics only suggests a fix. A person approves every change.',
   'hero.cta1': 'Try Live Demo',
   'hero.cta2': 'See what it does',
   'hero.note': 'Runs in your browser. Works offline. No account. Data stays on this device.',
 
   /* Hero report preview */
-  'shot.url': 'attest / handover report',
+  'shot.url': 'caranthir / handover report',
   'shot.signed': 'SIGNED',
   'shot.site': 'Northwind Furniture, Despatch Hall B, Leeds',
   'shot.row1': 'Site survey',
@@ -50,19 +50,19 @@ window.AttestI18n.register('en', {
   'feat3.body': 'The PDF holds the checklist, measured results, issues, settings and signature, tied to a SHA-256 record hash and a hash-chained audit trail. Export a JSON backup and verify it on any device.',
 
   /* Why we built it */
-  'why.eyebrow': 'Why we built Attest',
+  'why.eyebrow': 'Why we built Caranthir',
   'why.title': 'Handovers go wrong quietly.',
   'why.p1': 'A checklist sits in a spreadsheet. Photos stay on one engineer’s phone. A failed docking test is mentioned in an email and then lost. Weeks later, nobody can say what was tested, what failed, or who agreed to accept it.',
-  'why.p2': 'We built Attest for the people who stand on the warehouse floor and sign the handover: integrators, commissioning engineers and site teams. Run the agreed tests, record what you saw, fix what is still open, and hand the customer one report that holds up.',
-  'why.p3': 'Attest does not drive your robots and does not decide for you. It keeps the record straight, so the signature means something.',
+  'why.p2': 'We built Caranthir for the people who stand on the warehouse floor and sign the handover: integrators, commissioning engineers and site teams. Run the agreed tests, record what you saw, fix what is still open, and hand the customer one report that holds up.',
+  'why.p3': 'Caranthir does not drive your robots and does not decide for you. It keeps the record straight, so the signature means something.',
   'why.imgalt': 'An autonomous mobile robot on a warehouse floor',
   'why.caption': 'Photo: Marc Auledas Noguera, CC BY 4.0, via Wikimedia Commons',
 
   /* The name */
   'name.eyebrow': 'Why the name',
-  'name.title': 'Attest: to confirm a fact from evidence.',
-  'name.p1': 'Attest is an old word. In law and in accounting, to attest is to witness a record and state that it is true. It comes from testis, the Latin word for witness.',
-  'name.p2': 'That is the job of a handover report. It is not a plan or a promise. It is a record of what was checked, what was measured, and who signed it. Attest is the standard we hold the record to: it has to be worth signing.',
+  'name.title': 'Caranthir: the keystone holds the record.',
+  'name.p1': 'A keystone is the stone at the crown of an arch. It locks the other stones in place and carries the weight above it. The Caranthir mark is built on that idea: one tall centre stone between two side stones.',
+  'name.p2': 'A handover report does the same job. It holds the checks, the evidence and the signature together, so the record stands when the site team relies on it. Caranthir is the standard we hold it to: it has to be worth signing.',
 
   /* Contact */
   'contact.eyebrow': 'Contact',

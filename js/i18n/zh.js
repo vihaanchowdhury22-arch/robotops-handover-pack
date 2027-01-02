@@ -1,5 +1,5 @@
-/* Attest - Simplified Chinese copy for the public site. */
-window.AttestI18n.register('zh', {
+/* Caranthir - Simplified Chinese copy for the public site. */
+window.CaranthirI18n.register('zh', {
   /* Navigation */
   'nav.product': '产品',
   'nav.company': '公司',
@@ -10,20 +10,20 @@ window.AttestI18n.register('zh', {
   'nav.product.checks': '现场检查与测试',
   'nav.product.diag': '诊断与模拟器',
   'nav.product.report': '交接报告',
-  'nav.company.why': '为什么做 Attest',
+  'nav.company.why': '为什么做 Caranthir',
   'nav.company.name': '名字的由来',
   'nav.company.contact': '联系我们',
 
   /* Hero */
   'hero.eyebrow': '移动机器人安装交接记录',
   'hero.title': '按约定标准，逐项验收安装结果。',
-  'hero.lede': 'Attest 对机器人安装执行验收检查，记录证据，并导出一份客户可以核对的签字报告。诊断只提出修复建议，每一项更改都由人来批准。',
+  'hero.lede': 'Caranthir 对机器人安装执行验收检查，记录证据，并导出一份客户可以核对的签字报告。诊断只提出修复建议，每一项更改都由人来批准。',
   'hero.cta1': '试用在线演示',
   'hero.cta2': '查看功能',
   'hero.note': '在浏览器中运行，可离线使用，无需账号，数据保存在本设备上。',
 
   /* Hero report preview */
-  'shot.url': 'attest / 交接报告',
+  'shot.url': 'caranthir / 交接报告',
   'shot.signed': '已签署',
   'shot.site': 'Northwind Furniture，利兹 Despatch Hall B 车间',
   'shot.row1': '现场勘察',
@@ -50,19 +50,19 @@ window.AttestI18n.register('zh', {
   'feat3.body': 'PDF 包含检查表、实测结果、问题清单、设置记录和签名，并对应一个 SHA-256 记录哈希和链式哈希的审计记录。导出 JSON 备份后，可在任意设备上校验。',
 
   /* Why we built it */
-  'why.eyebrow': '为什么做 Attest',
+  'why.eyebrow': '为什么做 Caranthir',
   'why.title': '交接常常在无声无息中出错。',
   'why.p1': '检查表放在电子表格里，照片留在一名工程师的手机上。一次失败的对接测试只在邮件里提了一句，之后就找不到了。几周以后，没有人说得清测了什么、哪里失败、又是谁同意接收的。',
-  'why.p2': '我们为站在仓库现场、在交接单上签字的人做了 Attest：系统集成商、调试工程师和现场团队。按约定完成测试，记录看到的结果，处理仍未解决的问题，再交给客户一份经得起核对的报告。',
-  'why.p3': 'Attest 不控制你的机器人，也不替你做决定。它只把记录做扎实，让签字真正有意义。',
+  'why.p2': '我们为站在仓库现场、在交接单上签字的人做了 Caranthir：系统集成商、调试工程师和现场团队。按约定完成测试，记录看到的结果，处理仍未解决的问题，再交给客户一份经得起核对的报告。',
+  'why.p3': 'Caranthir 不控制你的机器人，也不替你做决定。它只把记录做扎实，让签字真正有意义。',
   'why.imgalt': '仓库地面上的自主移动机器人',
   'why.caption': '图片：Marc Auledas Noguera，CC BY 4.0，来自 Wikimedia Commons',
 
   /* The name */
   'name.eyebrow': '名字的由来',
-  'name.title': 'Attest：依据证据确认事实。',
-  'name.p1': 'Attest 是一个古老的词。在法律和会计领域，attest 指见证一份记录并确认其真实。它源自拉丁语 testis，意为见证人。',
-  'name.p2': '这正是交接报告的职责。它不是计划，也不是承诺，而是对检查了什么、测量了什么、由谁签字的记录。Attest 是我们对这份记录的要求：它必须值得签字。',
+  'name.title': 'Caranthir：托住交接记录的拱顶石。',
+  'name.p1': '拱顶石是拱门顶端的那块石头。它把其他石块锁在一起，并承受上方的重量。Caranthir 的标志就来自这个想法：一块高耸的中央石，两侧各有一块侧石。',
+  'name.p2': '交接报告也是如此。它把检查、证据和签字放在一处，让记录在现场团队依赖它时依然站得住。Caranthir 是我们对这份记录的要求：它必须值得签字。',
 
   /* Contact */
   'contact.eyebrow': '联系我们',

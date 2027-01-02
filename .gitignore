@@ -22,5 +22,5 @@ Thumbs.db
 .railway
 .env*
 
-# Local working copy of the separate MatchIQ repo (not part of Attest)
+# Local working copy of the separate MatchIQ repo (not part of Caranthir)
 matchiq/

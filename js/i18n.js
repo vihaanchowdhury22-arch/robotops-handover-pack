@@ -1,9 +1,9 @@
-/* Attest - small translation layer for the public site.
-   Language packs call window.AttestI18n.register(code, { key: text }). */
+/* Caranthir - small translation layer for the public site.
+   Language packs call window.CaranthirI18n.register(code, { key: text }). */
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'attest.lang';
+  var STORAGE_KEY = 'caranthir.lang';
   var LANGS = [
     { code: 'en', label: 'English', htmlLang: 'en' },
     { code: 'zh', label: '简体中文', htmlLang: 'zh-Hans' },
@@ -88,7 +88,7 @@
     return current;
   }
 
-  window.AttestI18n = {
+  window.CaranthirI18n = {
     langs: LANGS,
     register: register,
     t: t,

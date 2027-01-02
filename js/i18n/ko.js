@@ -1,5 +1,5 @@
-/* Attest - Korean copy for the public site. */
-window.AttestI18n.register('ko', {
+/* Caranthir - Korean copy for the public site. */
+window.CaranthirI18n.register('ko', {
   /* Navigation */
   'nav.product': '제품',
   'nav.company': '회사',
@@ -10,20 +10,20 @@ window.AttestI18n.register('ko', {
   'nav.product.checks': '현장 점검 및 테스트',
   'nav.product.diag': '진단 및 시뮬레이터',
   'nav.product.report': '인수인계 보고서',
-  'nav.company.why': 'Attest를 만든 이유',
+  'nav.company.why': 'Caranthir를 만든 이유',
   'nav.company.name': '이름의 유래',
   'nav.company.contact': '문의하기',
 
   /* Hero */
   'hero.eyebrow': '이동형 로봇 설치를 위한 인수인계 기록',
   'hero.title': '설치가 약속대로 됐는지 시험하십시오.',
-  'hero.lede': 'Attest는 로봇 설치 현장의 인수 테스트를 실행하고, 증거를 기록하며, 고객이 직접 확인할 수 있는 서명된 보고서를 내보냅니다. 진단 기능은 수정안을 제안할 뿐입니다. 모든 변경은 사람이 승인합니다.',
+  'hero.lede': 'Caranthir는 로봇 설치 현장의 인수 테스트를 실행하고, 증거를 기록하며, 고객이 직접 확인할 수 있는 서명된 보고서를 내보냅니다. 진단 기능은 수정안을 제안할 뿐입니다. 모든 변경은 사람이 승인합니다.',
   'hero.cta1': '라이브 데모 체험',
   'hero.cta2': '주요 기능 보기',
   'hero.note': '브라우저에서 실행됩니다. 오프라인에서도 작동합니다. 계정이 필요 없습니다. 데이터는 이 기기에 남습니다.',
 
   /* Hero report preview */
-  'shot.url': 'attest / 인수인계 보고서',
+  'shot.url': 'caranthir / 인수인계 보고서',
   'shot.signed': '서명 완료',
   'shot.site': 'Northwind Furniture, Despatch Hall B, 리즈',
   'shot.row1': '현장 조사',
@@ -50,19 +50,19 @@ window.AttestI18n.register('ko', {
   'feat3.body': 'PDF에는 점검표, 실측 결과, 이슈, 설정, 서명이 담기며, SHA-256 기록 해시와 해시 체인 감사 기록에 연결됩니다. JSON 백업을 내보내고 어떤 기기에서든 검증할 수 있습니다.',
 
   /* Why we built it */
-  'why.eyebrow': 'Attest를 만든 이유',
+  'why.eyebrow': 'Caranthir를 만든 이유',
   'why.title': '인수인계는 조용히 어긋납니다.',
   'why.p1': '점검표는 스프레드시트에 흩어져 있습니다. 사진은 담당 엔지니어의 휴대폰에 남아 있습니다. 도킹 테스트 실패는 이메일에 한 번 언급된 뒤 사라집니다. 몇 주가 지나면 무엇을 시험했고, 무엇이 실패했고, 누가 이를 받아들이기로 했는지 설명할 수 있는 사람이 없습니다.',
-  'why.p2': 'Attest는 창고 현장에서 인수인계에 서명하는 사람들을 위해 만들었습니다. 시스템 통합사, 시운전 엔지니어, 현장 팀입니다. 합의한 테스트를 실행하고, 본 것을 기록하고, 남은 문제를 해결한 뒤, 고객에게 신뢰할 수 있는 보고서 하나를 건네면 됩니다.',
-  'why.p3': 'Attest는 로봇을 직접 제어하지 않고 대신 결정하지도 않습니다. 기록을 바로잡아 서명에 의미가 있게 합니다.',
+  'why.p2': 'Caranthir는 창고 현장에서 인수인계에 서명하는 사람들을 위해 만들었습니다. 시스템 통합사, 시운전 엔지니어, 현장 팀입니다. 합의한 테스트를 실행하고, 본 것을 기록하고, 남은 문제를 해결한 뒤, 고객에게 신뢰할 수 있는 보고서 하나를 건네면 됩니다.',
+  'why.p3': 'Caranthir는 로봇을 직접 제어하지 않고 대신 결정하지도 않습니다. 기록을 바로잡아 서명에 의미가 있게 합니다.',
   'why.imgalt': '창고 바닥에 있는 자율주행 이동 로봇',
   'why.caption': '사진: Marc Auledas Noguera, CC BY 4.0, Wikimedia Commons',
 
   /* The name */
   'name.eyebrow': '이름의 유래',
-  'name.title': 'Attest: 증거로 사실을 확인하다.',
-  'name.p1': 'Attest는 오래된 단어입니다. 법률과 회계 분야에서 attest는 기록을 직접 확인하고 그것이 사실이라고 밝히는 일을 뜻합니다. 라틴어로 증인을 뜻하는 testis에서 왔습니다.',
-  'name.p2': '인수인계 보고서가 하는 일이 바로 그것입니다. 계획이나 약속이 아닙니다. 무엇을 점검했고, 무엇을 측정했고, 누가 서명했는지 남긴 기록입니다. Attest는 그 기록이 지켜야 할 기준입니다. 서명할 가치가 있어야 합니다.',
+  'name.title': 'Caranthir: 인수인계 기록을 받쳐 주는 쐐기돌.',
+  'name.p1': '쐐기돌은 아치의 꼭대기에 놓여 다른 돌들을 하나로 잠그고 위의 무게를 받아 내는 돌입니다. Caranthir의 마크는 이 생각에서 나왔습니다. 가운데에 높은 돌, 양옆에 두 개의 돌을 두었습니다.',
+  'name.p2': '인수인계 보고서도 같은 일을 합니다. 점검, 증거, 서명을 한곳에 모아 현장 팀이 기록을 의지할 때에도 흔들리지 않게 합니다. Caranthir는 그 기록에 요구하는 기준입니다. 서명할 가치가 있어야 합니다.',
 
   /* Contact */
   'contact.eyebrow': '문의',

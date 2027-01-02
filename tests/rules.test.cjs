@@ -1,4 +1,4 @@
-/* Focused rule-engine checks for Attest Handover Report.
+/* Focused rule-engine checks for Caranthir Handover Report.
    Run with: node tests/rules.test.cjs */
 const fs = require('fs');
 const path = require('path');
@@ -140,7 +140,7 @@ check('8. Re-signing a signed project keeps the record hash valid', function () 
   return 're-signed hash valid and history kept';
 });
 
-check('5. Visible name is Attest, old names are gone, and no RobotIQ in app text files', function () {
+check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app text files', function () {
   const files = ['index.html', 'manifest.webmanifest', 'README.md', 'LICENSE', 'rules.json', 'js/core.js', 'js/rules.js', 'js/app.js', 'js/pdf.js', 'js/store.js', 'js/sim.js', 'sw.js', 'styles.css', 'diagnostics.css'];
   const bad = [];
   for (const file of files) {
@@ -155,11 +155,14 @@ check('5. Visible name is Attest, old names are gone, and no RobotIQ in app text
     if (fs.readFileSync(path.join(ROOT, file), 'utf8').indexOf('RobotOps') !== -1) oldName.push(file);
   }
   ok(oldName.length === 0, 'RobotOps text remains in UI files: ' + oldName.join(', '));
-  ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('Attest Handover Report'), 'index.html lacks Attest Handover Report');
-  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "Attest Handover Report"'), 'manifest lacks Attest Handover Report');
-  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"short_name": "Attest"'), 'manifest lacks short_name Attest');
+  ok(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('Caranthir Handover Report'), 'index.html lacks Caranthir Handover Report');
+  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "Caranthir Handover Report"'), 'manifest lacks Caranthir Handover Report');
+  ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"short_name": "Caranthir"'), 'manifest lacks short_name Caranthir');
+  const brandFiles = files.concat(['js/i18n.js', 'js/i18n/en.js', 'js/i18n/zh.js', 'js/i18n/ja.js', 'js/i18n/ko.js', 'js/i18n/de.js', 'js/i18n/es.js', 'marketing.css', 'server.cjs', 'package.json', 'nixpacks.toml']);
+  const oldBrand = brandFiles.filter((file) => /attest/i.test(fs.readFileSync(path.join(ROOT, file), 'utf8')));
+  ok(oldBrand.length === 0, 'Old Attest name remains in: ' + oldBrand.join(', '));
   ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.0.0'"), 'app version is not 3.0.0');
-  return 'checked ' + files.length + ' files, version 3.0.0';
+  return 'checked ' + brandFiles.length + ' files, no old brand, version 3.0.0';
 });
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {
@@ -173,7 +176,7 @@ check('6. Tab section numbers run 01-10 with no repeats', function () {
 
 check('9. Language packs cover every English key', function () {
   const tables = {};
-  const ctx = { window: { AttestI18n: { register: function (code, table) { tables[code] = table; } } } };
+  const ctx = { window: { CaranthirI18n: { register: function (code, table) { tables[code] = table; } } } };
   vm.createContext(ctx);
   for (const code of ['en', 'zh', 'ja', 'ko', 'de', 'es']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'i18n', code + '.js'), 'utf8'), ctx);

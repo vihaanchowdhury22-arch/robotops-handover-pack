@@ -1,4 +1,4 @@
-/* Attest Handover Report - project data, sign-off rules and local storage. */
+/* Caranthir Handover Report - project data, sign-off rules and local storage. */
 (function () {
   'use strict';
 
@@ -975,7 +975,7 @@
   function normalizeImport(data) {
     if (!isPlainObject(data)) throw new Error('This file does not contain a project backup.');
     if (data.format !== undefined && data.format !== 'robotops-handover-project') {
-      throw new Error('This file is not an Attest project backup.');
+      throw new Error('This file is not a Caranthir project backup.');
     }
     if (data.format === 'robotops-handover-project' && data.version !== undefined && Number(data.version) > 1) {
       throw new Error('This backup was made with a newer version of the app and cannot be opened here.');

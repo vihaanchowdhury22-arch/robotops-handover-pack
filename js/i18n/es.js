@@ -1,5 +1,5 @@
-/* Attest - Spanish (es) copy for the public site. */
-window.AttestI18n.register('es', {
+/* Caranthir - Spanish (es) copy for the public site. */
+window.CaranthirI18n.register('es', {
   /* Navigation */
   'nav.product': 'Producto',
   'nav.company': 'Empresa',
@@ -10,20 +10,20 @@ window.AttestI18n.register('es', {
   'nav.product.checks': 'Comprobaciones y pruebas de campo',
   'nav.product.diag': 'Diagnóstico y simulador',
   'nav.product.report': 'Informe de entrega',
-  'nav.company.why': 'Por qué creamos Attest',
+  'nav.company.why': 'Por qué creamos Caranthir',
   'nav.company.name': 'El nombre',
   'nav.company.contact': 'Contáctanos',
 
   /* Hero */
   'hero.eyebrow': 'Registros de entrega para instalaciones de robots móviles',
   'hero.title': 'Comprueba la instalación frente a lo prometido.',
-  'hero.lede': 'Attest ejecuta las comprobaciones de aceptación de una instalación de robots, registra las evidencias y exporta un informe firmado que el cliente puede revisar. El diagnóstico solo propone una solución. Una persona aprueba cada cambio.',
+  'hero.lede': 'Caranthir ejecuta las comprobaciones de aceptación de una instalación de robots, registra las evidencias y exporta un informe firmado que el cliente puede revisar. El diagnóstico solo propone una solución. Una persona aprueba cada cambio.',
   'hero.cta1': 'Probar la demo',
   'hero.cta2': 'Ver qué hace',
   'hero.note': 'Funciona en tu navegador. Funciona sin conexión. Sin cuenta. Los datos se quedan en este dispositivo.',
 
   /* Hero report preview */
-  'shot.url': 'attest / informe de entrega',
+  'shot.url': 'caranthir / informe de entrega',
   'shot.signed': 'FIRMADO',
   'shot.site': 'Northwind Furniture, Despatch Hall B, Leeds',
   'shot.row1': 'Estudio del sitio',
@@ -50,19 +50,19 @@ window.AttestI18n.register('es', {
   'feat3.body': 'El PDF incluye la lista de comprobaciones, los resultados medidos, las incidencias, la configuración y la firma, vinculados a un hash de registro SHA-256 y a una cadena de auditoría encadenada por hash. Exporta una copia JSON y verifícala en cualquier dispositivo.',
 
   /* Why we built it */
-  'why.eyebrow': 'Por qué creamos Attest',
+  'why.eyebrow': 'Por qué creamos Caranthir',
   'why.title': 'Las entregas fallan en silencio.',
   'why.p1': 'Una lista de comprobaciones está en una hoja de cálculo. Las fotos se quedan en el móvil de un ingeniero. Una prueba de acoplamiento fallida se menciona en un correo y luego se pierde. Semanas después, nadie puede decir qué se probó, qué falló ni quién aceptó asumirlo.',
-  'why.p2': 'Creamos Attest para quienes están en el suelo del almacén y firman la entrega: integradores, ingenieros de puesta en marcha y equipos de sitio. Ejecuta las pruebas acordadas, registra lo que viste, resuelve lo que siga abierto y entrega al cliente un informe que se sostenga.',
-  'why.p3': 'Attest no conduce tus robots ni decide por ti. Mantiene el registro en orden, para que la firma signifique algo.',
+  'why.p2': 'Creamos Caranthir para quienes están en el suelo del almacén y firman la entrega: integradores, ingenieros de puesta en marcha y equipos de sitio. Ejecuta las pruebas acordadas, registra lo que viste, resuelve lo que siga abierto y entrega al cliente un informe que se sostenga.',
+  'why.p3': 'Caranthir no conduce tus robots ni decide por ti. Mantiene el registro en orden, para que la firma signifique algo.',
   'why.imgalt': 'Un robot móvil autónomo en el suelo de un almacén',
   'why.caption': 'Foto: Marc Auledas Noguera, CC BY 4.0, vía Wikimedia Commons',
 
   /* The name */
   'name.eyebrow': 'Por qué el nombre',
-  'name.title': 'Attest: confirmar un hecho a partir de la evidencia.',
-  'name.p1': 'Attest es una palabra antigua. En derecho y en contabilidad, atestiguar es dar fe de un registro y declarar que es cierto. Viene de testis, la palabra latina para testigo.',
-  'name.p2': 'Ese es el trabajo de un informe de entrega. No es un plan ni una promesa. Es un registro de lo que se comprobó, lo que se midió y quién lo firmó. Attest es el estándar que exigimos al registro: tiene que valer la pena firmarlo.',
+  'name.title': 'Caranthir: la dovela que sostiene el acta de entrega.',
+  'name.p1': 'La dovela es la piedra que cierra un arco. Encaja las demás piedras y sostiene el peso de arriba. La marca de Caranthir parte de esa idea: una piedra central alta entre dos piedras laterales.',
+  'name.p2': 'Un informe de entrega cumple la misma función. Reúne las comprobaciones, las evidencias y las firmas en un solo lugar, para que el registro se sostenga cuando el equipo del sitio se apoye en él. Caranthir es el estándar que exigimos al registro: tiene que valer la pena firmarlo.',
 
   /* Contact */
   'contact.eyebrow': 'Contacto',

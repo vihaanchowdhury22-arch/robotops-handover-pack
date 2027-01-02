@@ -1,8 +1,8 @@
-# Attest
+# Caranthir
 
 **Sign off with evidence.**
 
-Attest is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Attest never sends robot commands or changes settings. The simulator stays the only test rig.
+Caranthir is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Caranthir never sends robot commands or changes settings. The simulator stays the only test rig.
 
 **Live app:** https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/ (GitHub Pages, served from `main`; see [Deploy](#deploy))
 

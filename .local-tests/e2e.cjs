@@ -1,4 +1,4 @@
-/* End-to-end checks for Attest Handover Report. Runs local Chromium through Playwright. */
+/* End-to-end checks for Caranthir Handover Report. Runs local Chromium through Playwright. */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -6,7 +6,7 @@ const pdfParse = require('pdf-parse');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8000/';
 const KEY = 'robotops.handover.v1';
-const OUT = '/tmp/attest-pw/out';
+const OUT = '/tmp/caranthir-pw/out';
 const PHOTO = path.join(OUT, 'page-4.png');
 const results = [];
 let currentSuite = '';
@@ -573,12 +573,12 @@ function forbidden(text) {
     await step('Mobile field flow', 'Export PDF: download, pages, content, signature and forbidden-word check', async () => {
       const file = path.join(OUT, 'new-project-final.pdf');
       const name = await downloadClick(page, page.locator('#export-pdf-btn'), file);
-      includes(name, 'Attest-Handover-acme-cold-storage-hx-200-0042-');
+      includes(name, 'Caranthir-Handover-acme-cold-storage-hx-200-0042-');
       ok(name.endsWith('.pdf'), 'PDF filename ends with .pdf');
       const pdf = await readPdf(file);
       console.log('      PDF: ' + name + ', ' + pdf.pages + ' pages, ' + fs.statSync(file).size + ' bytes');
       ok(pdf.pages >= 7, 'PDF has at least 7 pages; got ' + pdf.pages);
-      for (const term of ['Attest Handover Report', 'Acme Cold Storage', 'Bay 4, Coventry', 'HX-200-0042', 'Haulix H200', 'Priya Nair', 'Commissioning checklist', 'Issues log', 'Settings record', 'Customer sign-off', 'Jordan Ellis', 'Ramp at Bay 3 exceeds gradient limit', 'Emergency stop button loose', 'Resolved', '1.2 m/s', 'Raised to 1.2 m/s after the final walkthrough.', 'Change history', 'Record fingerprint']) {
+      for (const term of ['Caranthir Handover Report', 'Acme Cold Storage', 'Bay 4, Coventry', 'HX-200-0042', 'Haulix H200', 'Priya Nair', 'Commissioning checklist', 'Issues log', 'Settings record', 'Customer sign-off', 'Jordan Ellis', 'Ramp at Bay 3 exceeds gradient limit', 'Emergency stop button loose', 'Resolved', '1.2 m/s', 'Raised to 1.2 m/s after the final walkthrough.', 'Change history', 'Record fingerprint']) {
         includes(pdf.text, term, 'PDF text');
       }
       matches(pdf.text, /accepted at sign-off/i, 'PDF accepted-at-sign-off marker');
@@ -591,7 +591,7 @@ function forbidden(text) {
     await step('Mobile field flow', 'Export JSON backup and verify it contains the whole project', async () => {
       const file = path.join(OUT, 'new-project-final.json');
       const name = await downloadClick(page, page.locator('[data-action="export-json"]'), file);
-      includes(name, 'Attest-backup-acme-cold-storage-hx-200-0042-');
+      includes(name, 'Caranthir-backup-acme-cold-storage-hx-200-0042-');
       ok(name.endsWith('.json'), 'JSON filename ends with .json');
       const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
       ok(backup.format === 'robotops-handover-project' && backup.version === 1, 'Backup has format and version');
@@ -651,12 +651,12 @@ function forbidden(text) {
       ok(await page.locator('#export-pdf-btn').isEnabled(), 'Demo PDF export is enabled');
       const file = path.join(OUT, 'demo-final.pdf');
       const name = await downloadClick(page, page.locator('#export-pdf-btn'), file);
-      includes(name, 'Attest-Handover-northwind-furniture-ff5-02417-');
+      includes(name, 'Caranthir-Handover-northwind-furniture-ff5-02417-');
       const pdf = await readPdf(file);
       fs.writeFileSync(path.join(OUT, 'demo-final-pdf.txt'), pdf.text);
       console.log('      PDF: ' + name + ', ' + pdf.pages + ' pages, ' + fs.statSync(file).size + ' bytes');
       ok(pdf.pages >= 7, 'Demo PDF has at least 7 pages, got ' + pdf.pages);
-      for (const term of ['Attest Handover Report', 'Northwind Furniture', 'Despatch Hall B, Leeds', 'Fetch Freight 500', 'FF5-02417', 'Maya Okafor', 'Daniel Whitmore', 'Commissioning checklist', 'Issues log', 'Settings record', 'Customer sign-off', 'Charging dock contacts misaligned by 12 mm', 'AP-3 link drops for 4 s near the dock', 'Crossing B floor tape lifting at corner', 'NW-DESPATCH-ROBOT', 'Dock shroud refit booked for 22 Dec', 'Manual docking procedure stays in place', 'Change history', 'Record fingerprint']) {
+      for (const term of ['Caranthir Handover Report', 'Northwind Furniture', 'Despatch Hall B, Leeds', 'Fetch Freight 500', 'FF5-02417', 'Maya Okafor', 'Daniel Whitmore', 'Commissioning checklist', 'Issues log', 'Settings record', 'Customer sign-off', 'Charging dock contacts misaligned by 12 mm', 'AP-3 link drops for 4 s near the dock', 'Crossing B floor tape lifting at corner', 'NW-DESPATCH-ROBOT', 'Dock shroud refit booked for 22 Dec', 'Manual docking procedure stays in place', 'Change history', 'Record fingerprint']) {
         includes(pdf.text, term, 'Demo PDF text');
       }
       matches(pdf.text, /accepted at sign-off/i, 'Accepted-at-sign-off badge');
@@ -811,7 +811,7 @@ function forbidden(text) {
       const cacheKeys = await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
         for (let i = 0; i < 60; i += 1) {
-          const cache = await caches.open('attest-shell-v22');
+          const cache = await caches.open('caranthir-shell-v23');
           const keys = (await cache.keys()).map((r) => r.url);
           if (keys.length >= 14 && keys.some((u) => u.includes('jspdf.umd.min.js'))) return keys;
           await new Promise((r) => setTimeout(r, 250));
@@ -1014,7 +1014,7 @@ function forbidden(text) {
       includes(await txt(page.locator('.backup-status')), 'No JSON backup downloaded yet for this project.');
       const singleFile = path.join(OUT, 'bramble-single.json');
       const singleName = await downloadClick(page, page.locator('[data-action="export-json"]'), singleFile);
-      includes(singleName, 'Attest-backup-bramble-logistics-ff5-03111-');
+      includes(singleName, 'Caranthir-backup-bramble-logistics-ff5-03111-');
       await waitUntil(async () => (await txt(page.locator('.backup-status'))).includes('Last JSON backup:'), 'last backup line after single export');
       const single = JSON.parse(fs.readFileSync(singleFile, 'utf8'));
       ok(single.format === 'robotops-handover-project' && single.version === 1, 'Single backup format is unchanged');
@@ -1029,7 +1029,7 @@ function forbidden(text) {
       await page.locator('.project-card').first().waitFor();
       ok((await page.locator('.project-card').count()) === 2, 'Two projects on the device');
       const name = await downloadClick(page, page.locator('[data-action="export-all-json"]'), allFile);
-      includes(name, 'Attest-all-projects-');
+      includes(name, 'Caranthir-all-projects-');
       ok(name.endsWith('.json'), 'All-project backup is a JSON file');
       const payload = JSON.parse(fs.readFileSync(allFile, 'utf8'));
       ok(payload.format === 'robotops-handover-backup' && payload.version === 1, 'All-project backup format and version');
@@ -1527,7 +1527,7 @@ function forbidden(text) {
       let clip = '';
       try { clip = await page.evaluate(() => navigator.clipboard.readText()); } catch (e) { clip = ''; }
       if (clip) {
-        includes(clip, 'Attest Handover Report: Northwind Furniture', 'Clipboard has the title');
+        includes(clip, 'Caranthir Handover Report: Northwind Furniture', 'Clipboard has the title');
         includes(clip, 'Site: Despatch Hall B, Leeds', 'Clipboard has the site');
         includes(clip, 'Checklist: 40 of 40 answered (38 pass, 1 fail, 1 N/A)', 'Clipboard has checklist counts');
         includes(clip, '1 overdue', 'Clipboard has the overdue count');
@@ -1545,7 +1545,7 @@ function forbidden(text) {
       await page.locator('[data-action="copy-summary"]').click();
       await page.locator('.summary-text').waitFor({ state: 'visible' });
       const fallbackText = await page.locator('.summary-text').inputValue();
-      includes(fallbackText, 'Attest Handover Report: Northwind Furniture', 'Fallback box has the summary');
+      includes(fallbackText, 'Caranthir Handover Report: Northwind Furniture', 'Fallback box has the summary');
       includes(fallbackText, 'Checklist: 40 of 40 answered', 'Fallback box has the counts');
       await page.locator('.modal-actions [data-action="close-modal"]').click();
       await page.locator('.modal').waitFor({ state: 'detached' });
@@ -1874,7 +1874,7 @@ function forbidden(text) {
       await openTab(page, 'export');
       ok(await page.locator('#export-pdf-btn').isEnabled(), 'PDF export is enabled after sign-off');
       const name = await downloadClick(page, page.locator('#export-pdf-btn'), pdfFile);
-      includes(name, 'Attest-Handover-helix-components-hx-200-0077-');
+      includes(name, 'Caranthir-Handover-helix-components-hx-200-0077-');
       const pdf = await readPdf(pdfFile);
       console.log('      measured PDF: ' + pdf.pages + ' pages, ' + fs.statSync(pdfFile).size + ' bytes');
       ok(pdf.pages >= 8, 'Measured PDF has at least 8 pages, got ' + pdf.pages);
@@ -1898,7 +1898,7 @@ function forbidden(text) {
 
       await openTab(page, 'export');
       const name = await downloadClick(page, page.locator('[data-action="export-json"]'), backupFile);
-      includes(name, 'Attest-backup-helix-components-hx-200-0077-');
+      includes(name, 'Caranthir-backup-helix-components-hx-200-0077-');
       const backup = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
       const p = backup.project;
       ok(p.targets.cycleTime === 60 && p.targets.minSuccessRate === 90 && p.targets.maxInterventionsPerHour === 70 && p.targets.minRuns === 3, 'JSON backup has targets');
