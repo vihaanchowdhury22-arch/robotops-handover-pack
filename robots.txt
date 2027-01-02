@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://caranthir-handover-pack.vercel.app/sitemap.xml
+Sitemap: https://caranthir.vercel.app/sitemap.xml

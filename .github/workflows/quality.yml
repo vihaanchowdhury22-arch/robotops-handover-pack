@@ -50,6 +50,9 @@ jobs:
           node --check tests/leads-e2e.cjs
           node --check tests/growth-e2e.cjs
 
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+
       - name: Run rule and acceptance audits
         run: |
           npm run test:rules
