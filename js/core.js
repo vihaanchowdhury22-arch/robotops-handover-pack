@@ -12,7 +12,8 @@
     ISO3691: 'ISO 3691-4',
     ANSI: 'ANSI R15.08'
   };
-  RO.JSPDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  RO.JSPDF_URL = 'js/vendor/jspdf.umd.min.js'; // jsPDF 2.5.1, bundled locally (MIT)
+  RO.JSPDF_CDN = RO.JSPDF_URL; // older name kept for compatibility
 
   const rawGroups = [
     {
@@ -441,7 +442,10 @@
       robot: '<rect x="5" y="8" width="14" height="10" rx="2.5"/><path d="M12 4v4M9 12.5h.01M15 12.5h.01M9 15.5h6"/>',
       mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 7l8.4 6 8.4-6"/>',
       globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
-      chevron: '<path d="M6 9l6 6 6-6"/>'
+      chevron: '<path d="M6 9l6 6 6-6"/>',
+      grid: '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
+      folder: '<path d="M3.5 6.5a2 2 0 012-2h4l2 2.5h7a2 2 0 012 2v8.5a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+      bell: '<path d="M6 9a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/>'
     };
     const s = size || 18;
     return '<svg class="icon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';

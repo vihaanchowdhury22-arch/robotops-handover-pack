@@ -7,10 +7,15 @@
     "test:rules": "node tests/rules.test.cjs",
     "test:audit": "node qa/caranthir_audit.cjs",
     "test:fixes": "node tests/fixes-e2e.cjs",
-    "test:e2e": "node .local-tests/e2e.cjs"
+    "test:e2e": "node .local-tests/e2e.cjs",
+    "test:leads": "node tests/leads-e2e.cjs",
+    "test:growth": "node tests/growth-e2e.cjs"
   },
   "devDependencies": {
     "pdf-parse": "1.1.1",
     "playwright": "1.66.1"
+  },
+  "dependencies": {
+    "@vercel/blob": "3.0.1"
   }
 }

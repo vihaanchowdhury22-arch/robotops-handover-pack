@@ -1,18 +1,19 @@
-# Not part of the public site
+# Not part of the public site or the API functions
 .git
 .vercel
+.local-data
 .env
 .env.*
 .local-tests
 tests
 qa
 node_modules
-package.json
-package-lock.json
 README.md
+AUDIT.md
 server.cjs
 railway.json
 nixpacks.toml
 .vercelignore
 design
 matchiq
+*.log
