@@ -467,7 +467,6 @@ function forbidden(text) {
       ok((await page.locator('.accept-check').isChecked()) === false, 'Acceptance box starts unchecked');
       await page.locator('#signoff-typed').fill('Jordan Ellis');
       await page.locator('#signoff-customer').fill('Acme Cold Storage');
-      await drawSignature(page);
       await page.locator('#signoff-form button[type="submit"]').click();
       await page.locator('#signoff-error').waitFor({ state: 'visible' });
       includes(await txt(page.locator('#signoff-error')), 'Accept or resolve every open issue before signing');
@@ -494,7 +493,6 @@ function forbidden(text) {
       ok((await page.locator('.accept-row.is-blocked').count()) === 1, 'Critical issue is listed as blocked');
       await page.locator('#signoff-typed').fill('Jordan Ellis');
       await page.locator('.accept-check').check();
-      await drawSignature(page);
       await page.locator('#signoff-form button[type="submit"]').click();
       await page.locator('#signoff-error').waitFor({ state: 'visible' });
       includes(await txt(page.locator('#signoff-error')), 'Resolve every critical issue before sign-off');
@@ -1946,8 +1944,11 @@ function forbidden(text) {
       fs.writeFileSync(badDigestFile, JSON.stringify(Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' })));
       [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
       await chooser.setFiles(badDigestFile);
-      await page.locator('.verify-item[data-digest-state="invalid"]').waitFor();
-      includes(await txt(page.locator('.verify-item[data-digest-state="invalid"]')), 'NOT A DIGEST');
+      await page.locator('.verify-item[data-digest-state="badcode"]').waitFor();
+      const badDigestText = await txt(page.locator('.verify-item[data-digest-state="badcode"]'));
+      includes(badDigestText, 'CODE DOES NOT MATCH');
+      includes(badDigestText, '0000-0000-0000-0000');
+      includes(badDigestText, digest.verificationCode);
       await page.locator('.modal-actions [data-action="close-modal"]').click();
       await page.locator('.modal').waitFor({ state: 'detached' });
 
