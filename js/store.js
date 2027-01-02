@@ -687,7 +687,7 @@
       }
       return Object.assign(out, {
         state: 'valid', label: 'DIGEST MATCH',
-        message: 'This digest matches the signed record on this device, and the record hash is valid.'
+        message: 'The digest matches the signed record on this device. The verification code matches the record hash; it does not prove who created or signed the record.'
       });
     }
     return Object.assign(out, {

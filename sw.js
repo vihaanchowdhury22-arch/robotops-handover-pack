@@ -1,6 +1,6 @@
 /* Attest Handover Report - offline shell.
    Refresh this file when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'attest-shell-v27';
+const VERSION = 'attest-shell-v28';
 const CDN_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ASSETS = [
   './',

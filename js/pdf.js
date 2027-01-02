@@ -316,6 +316,7 @@
       doc.setFontSize(7);
       doc.setTextColor(C.muted[0], C.muted[1], C.muted[2]);
       doc.text(pdfSafe('SHA-256: ' + recordHash + '   /   Verification code: ' + (verifyCode || 'Not available')), M, 272.4);
+      text('Verification code = first 16 characters of the record hash. It checks consistency with the hash, not who created the record.', M, 276.4, { size: 6.2, color: C.muted });
     }
 
     /* ---------------- Checklist ---------------- */
@@ -1263,15 +1264,15 @@
       }
 
       // Proof block.
-      ensureSpace(61, 'Customer sign-off  (continued)');
+      ensureSpace(68, 'Customer sign-off  (continued)');
       fill(C.neutralSoft);
-      doc.roundedRect(M, y, CW, 53, 2.2, 2.2, 'F');
+      doc.roundedRect(M, y, CW, 60, 2.2, 2.2, 'F');
       text('RECORD ID', M + 4, y + 6.3, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
       doc.text(pdfSafe(signoff.recordId || 'Not assigned'), M + 4, y + 11.8);
-      text('VERIFICATION CODE', M + 4, y + 17.8, { size: 6.4, style: 'bold', color: C.muted });
+      text('VERIFICATION CODE (FIRST 16 CHARACTERS OF THE RECORD HASH)', M + 4, y + 17.8, { size: 6.4, style: 'bold', color: C.muted });
       doc.setFont('courier', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
@@ -1288,6 +1289,7 @@
       doc.text(pdfSafe(signoff.sha256 || 'Not recorded. Sign again to create a hash.'), M + 4, y + 45.4);
       setFont(7.4, 'normal', C.muted);
       doc.text(pdfSafe('Signed copy for ' + project.customer + '. The SHA-256 hash covers the canonical JSON of the full record. Any later edit changes the hash and needs a new signature.'), M + 4, y + 50.2, { maxWidth: CW - 8 });
+      doc.text(pdfSafe('Verification code: first 16 characters of the record hash. It checks consistency with the hash, not who created the record.'), M + 4, y + 56.6, { maxWidth: CW - 8 });
     }
 
     /* ---------------- Build and number pages ---------------- */

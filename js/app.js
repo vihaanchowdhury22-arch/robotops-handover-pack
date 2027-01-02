@@ -2541,7 +2541,7 @@
         '</div>' +
         '<div class="signed-proof">' +
           '<div class="proof-row"><p class="mini-label">RECORD ID</p><p class="record-id mono">' + esc(signoff.recordId || 'Not assigned') + '</p></div>' +
-          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p><p class="hint">First 16 characters of the record hash. It checks consistency with the hash, not who created or signed the record.</p></div>' +
           '<div class="proof-row"><p class="mini-label">SHA-256 RECORD HASH</p><p class="record-hash mono">' + esc(signoff.sha256 || 'Not recorded. Sign again to create a hash.') + '</p></div>' +
         '</div>' +
         '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
@@ -2838,6 +2838,7 @@
     });
 
     const canExport = checklistOk && criticalOk && signed;
+    const signoffCode = signed && project.signoff && project.signoff.sha256 ? S.verificationCode(project.signoff.sha256) : '';
     const backupDue = S.needsBackup(project);
     let backupText;
     if (!project.lastBackupAt) backupText = 'No JSON backup downloaded yet for this project.';
@@ -2890,7 +2891,8 @@
             '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' Download signed digest</button>' +
             '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' Verify signed digest</button>' +
           '</div>' +
-          '<p class="hint">' + (signed && S.verificationCode(project.signoff.sha256) ? 'Verification code: <strong class="mono">' + esc(S.verificationCode(project.signoff.sha256)) + '</strong>. ' : '') + 'The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
+          '<p class="hint">' + (signoffCode ? 'Verification code: <strong class="mono">' + esc(signoffCode) + '</strong>. ' : '') + 'The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p>' +
+          '<p class="hint">The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
         '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
         '</section>' +
@@ -2976,7 +2978,7 @@
     const blob = new Blob([JSON.stringify(digest, null, 2)], { type: 'application/json' });
     const filename = 'Attest-digest-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + digest.recordId + '.json';
     downloadBlob(blob, filename);
-    toast('Signed digest downloaded. Verification code ' + digest.verificationCode + '.', 'success', 4600);
+    toast('Signed digest downloaded. Verification code ' + digest.verificationCode + ' matches the record hash; it does not prove who created the record.', 'success', 5200);
   }
 
   async function handleVerifyDigest(file) {
@@ -3002,7 +3004,7 @@
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body">' +
-        '<p class="modal-intro">The digest is checked against its own verification code and against the signed project on this device. Import the project JSON backup first if the record is not on this device.</p>' +
+        '<p class="modal-intro">The digest is checked against its own verification code and against the signed project on this device. A matching verification code checks consistency with the record hash; it does not prove who created or signed the record. Import the project JSON backup first if the record is not on this device.</p>' +
         '<ul class="verify-list"><li class="verify-item" data-state="' + itemState + '" data-digest-state="' + r.state + '">' +
           '<div class="verify-head"><strong>' + esc(r.label) + '</strong><span class="verify-state">' + esc(r.label) + '</span></div>' +
           '<p class="verify-detail">' + esc(r.message) + '</p>' +
@@ -3123,7 +3125,7 @@
       lines.push('Sign-off: signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date));
       if (project.signoff.recordId) lines.push('Record ID: ' + project.signoff.recordId);
       if (project.signoff.sha256) lines.push('SHA-256: ' + project.signoff.sha256);
-      if (project.signoff.sha256) lines.push('Verification code: ' + S.verificationCode(project.signoff.sha256));
+      if (project.signoff.sha256) lines.push('Verification code: ' + S.verificationCode(project.signoff.sha256) + ' (first 16 characters of the record hash; checks consistency, not who created or signed the record)');
     }
     else if (stats.signoffState === 'stale') lines.push('Sign-off: signature out of date. Sign again.');
     else lines.push('Sign-off: not signed.');
