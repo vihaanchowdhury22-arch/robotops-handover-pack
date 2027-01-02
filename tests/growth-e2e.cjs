@@ -8,6 +8,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const { chromium } = require('playwright');
 
@@ -15,8 +16,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = process.env.GROWTH_TEST_PORT || '3110';
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'caranthir-growth-test-'));
-const TOKEN_FILE = '/tmp/caranthir-admin-token';
-const ADMIN = fs.existsSync(TOKEN_FILE) ? fs.readFileSync(TOKEN_FILE, 'utf8').trim() : '';
+const ADMIN = process.env.CARANTHIR_TEST_ADMIN_TOKEN || crypto.randomBytes(32).toString('hex');
 const OUT = '/tmp/caranthir-pw/growth';
 const CANONICAL = 'https://caranthir-handover-pack.vercel.app/';
 
@@ -75,7 +75,6 @@ async function fillForm(page, data) {
 }
 
 (async () => {
-  ok(ADMIN.length > 8, 'Admin token file is missing at ' + TOKEN_FILE);
   fs.mkdirSync(OUT, { recursive: true });
   child = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT,
