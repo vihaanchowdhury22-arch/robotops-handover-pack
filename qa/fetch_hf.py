@@ -33,7 +33,7 @@ def main():
             continue
         print("GET   " + filename + "  " + dataset)
         tmp = target.with_name(target.name + ".part")
-        req = urllib.request.Request(url, headers={"User-Agent": "attest-qa/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "caranthir-qa/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=120) as response, open(tmp, "wb") as handle:
                 expected = response.headers.get("Content-Length")

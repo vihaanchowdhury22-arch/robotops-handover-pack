@@ -1,4 +1,4 @@
-/* Browser checks for the Attest fixes: name, tab numbers, PDF signature box,
+/* Browser checks for the Caranthir fixes: name, tab numbers, PDF signature box,
    PDF/backup filenames, backup restore and old saved signed records.
    Run against a local server: BASE_URL=http://127.0.0.1:8000/ node tests/fixes-e2e.cjs */
 const { chromium } = require('playwright');
@@ -9,7 +9,7 @@ const pdfParse = require('pdf-parse');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8000/';
 const ROOT = path.join(__dirname, '..');
-const OUT = process.env.FIXES_OUT || '/tmp/attest-pw/fixes';
+const OUT = process.env.FIXES_OUT || '/tmp/caranthir-pw/fixes';
 const KEY = 'robotops.handover.v1';
 const results = [];
 let browser;
@@ -96,9 +96,9 @@ function oldSignedRecord() {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
   let demoBackupFile = '';
-  await step('Visible name is Attest, not RobotIQ, on screen and in the manifest', async () => {
+  await step('Visible name is Caranthir, not RobotIQ, on screen and in the manifest', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' });
-    includes(await page.locator('.brand').innerText(), 'Attest', 'Landing brand');
+    includes(await page.locator('.brand').innerText(), 'CARANTHIR', 'Landing brand');
     includes(await page.locator('.mkt-h1').innerText(), 'Test the install against what was promised.', 'Landing headline');
     ok(!(await page.locator('body').innerText()).includes('RobotOps'), 'Landing still says RobotOps');
 
@@ -116,7 +116,7 @@ function oldSignedRecord() {
     for (const id of ['sec-product', 'sec-checks', 'sec-diagnostics', 'sec-report', 'sec-why', 'sec-name', 'sec-contact']) {
       ok((await page.locator('#' + id).count()) === 1, 'Home page is missing section #' + id);
     }
-    includes((await page.locator('#sec-why').innerText()).toLowerCase(), 'why we built attest', 'Why section');
+    includes((await page.locator('#sec-why').innerText()).toLowerCase(), 'why we built caranthir', 'Why section');
     includes((await page.locator('#sec-name').innerText()).toLowerCase(), 'why the name', 'Name section');
     includes(await page.locator('#contact-email').innerText(), 'vihaan.chowdhury22@gmail.com', 'Contact email');
     includes(await page.locator('.site-footer').innerText(), 'Sign off with evidence.', 'Footer tagline');
@@ -133,16 +133,16 @@ function oldSignedRecord() {
     await page.getByRole('button', { name: 'Load demo project' }).first().click();
     await page.waitForURL(/#\/p\/[^/]+\/checklist$/);
     await page.locator('.check-item').first().waitFor();
-    includes(await page.title(), 'Attest Handover Report', 'Title');
+    includes(await page.title(), 'Caranthir Handover Report', 'Title');
     ok(!(await page.title()).includes('RobotIQ'), 'Title still says RobotIQ: ' + (await page.title()));
-    includes(await page.locator('.brand').innerText(), 'Attest', 'Brand');
-    includes(await page.locator('.site-footer').innerText(), 'Attest Handover Report', 'Footer');
+    includes(await page.locator('.brand').innerText(), 'CARANTHIR', 'Brand');
+    includes(await page.locator('.site-footer').innerText(), 'Caranthir Handover Report', 'Footer');
     const body = await page.locator('body').innerText();
     ok(!body.includes('RobotIQ'), 'Visible page text still says RobotIQ');
     const manifest = await page.evaluate(() => fetch('manifest.webmanifest').then((r) => r.json()));
-    ok(manifest.name === 'Attest Handover Report' && manifest.short_name === 'Attest', 'Manifest name: ' + manifest.name + ' / ' + manifest.short_name);
+    ok(manifest.name === 'Caranthir Handover Report' && manifest.short_name === 'Caranthir', 'Manifest name: ' + manifest.name + ' / ' + manifest.short_name);
     ok(await page.evaluate(() => !!window.RobotIQ && !!window.RobotIQ.Store && !!window.RobotIQ.Rules), 'Internal window.RobotIQ API must stay for old records');
-    return 'title, brand, footer and manifest use Attest';
+    return 'title, brand, footer and manifest use Caranthir';
   });
 
   await step('6. Every tab opens and its section number is 01-10 with no repeat', async () => {
@@ -265,14 +265,14 @@ function oldSignedRecord() {
     return 'box ' + detail.box.w + 'x' + detail.box.h + ' mm, 3 text lines fit, smallest bottom gap ' + minGap.toFixed(1) + ' mm';
   });
 
-  await step('PDF export uses Attest name and filename', async () => {
+  await step('PDF export uses Caranthir name and filename', async () => {
     await openTab(page, 'export');
-    const file = path.join(OUT, 'attest-handover-demo.pdf');
+    const file = path.join(OUT, 'caranthir-handover-demo.pdf');
     const name = await downloadClick(page, page.locator('#export-pdf-btn'), file);
-    ok(name.startsWith('Attest-Handover-') && name.endsWith('.pdf'), 'PDF filename: ' + name);
+    ok(name.startsWith('Caranthir-Handover-') && name.endsWith('.pdf'), 'PDF filename: ' + name);
     const pdf = await pdfParse(fs.readFileSync(file));
     const text = pdf.text.replace(/\s+/g, ' ');
-    includes(text, 'Attest Handover Report', 'PDF cover title');
+    includes(text, 'Caranthir Handover Report', 'PDF cover title');
     includes(text, 'Sign off with evidence.', 'PDF tagline');
     includes(text, 'Northwind Furniture', 'PDF customer');
     includes(text, 'Daniel Whitmore', 'PDF signed by');
@@ -284,11 +284,11 @@ function oldSignedRecord() {
     return name + ', ' + pdf.numpages + ' pages';
   });
 
-  await step('Backup download uses Attest filename and restores signed record on a fresh device', async () => {
+  await step('Backup download uses Caranthir filename and restores signed record on a fresh device', async () => {
     await openTab(page, 'export');
-    demoBackupFile = path.join(OUT, 'attest-demo-backup.json');
+    demoBackupFile = path.join(OUT, 'caranthir-demo-backup.json');
     const name = await downloadClick(page, page.locator('[data-action="export-json"]'), demoBackupFile);
-    ok(name.startsWith('Attest-backup-') && name.endsWith('.json'), 'Backup filename: ' + name);
+    ok(name.startsWith('Caranthir-backup-') && name.endsWith('.json'), 'Backup filename: ' + name);
     const backup = JSON.parse(fs.readFileSync(demoBackupFile, 'utf8'));
     ok(backup.format === 'robotops-handover-project' && backup.version === 1, 'Backup format changed: ' + backup.format);
     ok(backup.project && backup.project.signoff && backup.project.signoff.sha256, 'Backup lost the signature hash');
@@ -317,7 +317,7 @@ function oldSignedRecord() {
     return name + ', restored and hash valid';
   });
 
-  await step('Phone and tablet widths show Attest with no horizontal overflow', async () => {
+  await step('Phone and tablet widths show Caranthir with no horizontal overflow', async () => {
     for (const width of [390, 820]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(200);
@@ -328,10 +328,10 @@ function oldSignedRecord() {
         innerW: window.innerWidth,
         oldName: document.body.innerText.includes('RobotIQ')
       }));
-      ok(info.title.includes('Attest Handover Report') && !info.title.includes('RobotIQ') && info.brand === 'Attest' && info.oldName === false, width + 'px name: ' + JSON.stringify(info));
+      ok(info.title.includes('Caranthir Handover Report') && !info.title.includes('RobotIQ') && info.brand === 'CARANTHIR' && info.oldName === false, width + 'px name: ' + JSON.stringify(info));
       ok(info.docW <= info.innerW + 1, width + 'px overflow: ' + info.docW + ' > ' + info.innerW);
     }
-    return '390 px and 820 px: Attest, no overflow';
+    return '390 px and 820 px: Caranthir, no overflow';
   });
 
   ok(errors.length === 0, 'Browser errors during fixes flow: ' + errors.join(' | '));
@@ -377,7 +377,7 @@ function oldSignedRecord() {
     const oldName = await downloadClick(oldPage, oldPage.locator('#export-pdf-btn'), oldPdf);
     const parsed = await pdfParse(fs.readFileSync(oldPdf));
     includes(parsed.text.replace(/\s+/g, ' '), 'Old Signer', 'Old record PDF');
-    ok(oldName.startsWith('Attest-Handover-'), 'Old record PDF filename: ' + oldName);
+    ok(oldName.startsWith('Caranthir-Handover-'), 'Old record PDF filename: ' + oldName);
     await oldCtx.close();
     return 'signed=current, verify=nohash, signature kept, PDF ' + oldName;
   });

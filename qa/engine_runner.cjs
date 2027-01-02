@@ -1,4 +1,4 @@
-/* Batch runner for Attest core decisions.
+/* Batch runner for Caranthir core decisions.
    Usage: node qa/engine_runner.cjs <input.json>
    Input:  { "mode": "results", "cases": [{ "id", "targets", "runs" }] }
        or  { "mode": "rules", "snapshots": [{ "id", "errorCodes", ... }] }

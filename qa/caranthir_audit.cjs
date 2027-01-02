@@ -1,4 +1,4 @@
-/* Independent Attest audit checks. Run with: node qa/attest_audit.cjs
+/* Independent Caranthir audit checks. Run with: node qa/caranthir_audit.cjs
    These checks cover measured acceptance decisions, sign-off gating, import
    normalization, exact comparisons and the local hash/audit chain. They do not
    need a browser and do not use the app's existing e2e files. */
@@ -325,7 +325,7 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   ok(S.signedDigest(p) === null, 'unsigned project must not create a digest');
   S.signProject(p, draft({ customerName: 'Digest Customer' }));
   const digest = S.signedDigest(p);
-  ok(digest && digest.format === 'attest-signed-digest' && digest.sha256 === p.signoff.sha256 && digest.recordId === p.signoff.recordId, 'digest must carry the record ID and hash');
+  ok(digest && digest.format === 'caranthir-signed-digest' && digest.sha256 === p.signoff.sha256 && digest.recordId === p.signoff.recordId, 'digest must carry the record ID and hash');
   const code = S.verificationCode(p.signoff.sha256);
   ok(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(code) && digest.verificationCode === code, 'verification code must be 16 hex digits in 4 groups, got ' + code);
   ok(code === p.signoff.sha256.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), 'code must come from the first 16 hex digits of the hash');

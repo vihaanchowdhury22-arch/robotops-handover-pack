@@ -1,4 +1,4 @@
-/* Attest Handover Report - project data, sign-off rules and local storage. */
+/* Caranthir Handover Report - project data, sign-off rules and local storage. */
 (function () {
   'use strict';
 
@@ -429,7 +429,7 @@
       });
     }
     if (Array.isArray(raw.runs) && raw.runs.length > 500) {
-      throw new Error('This project has ' + raw.runs.length + ' test runs. Attest supports up to 500 test runs in one project.');
+      throw new Error('This project has ' + raw.runs.length + ' test runs. Caranthir supports up to 500 test runs in one project.');
     }
     if (Array.isArray(raw.runs)) {
       raw.runs.forEach(function (item) {
@@ -625,7 +625,7 @@
     if (!project || !project.signoff || !project.signoff.sha256 || !project.signoff.recordId) return null;
     const results = computeResults(project);
     return {
-      format: 'attest-signed-digest',
+      format: 'caranthir-signed-digest',
       version: 1,
       projectId: project.id,
       recordId: project.signoff.recordId,
@@ -647,10 +647,10 @@
     const sha = digest && typeof digest.sha256 === 'string' ? digest.sha256 : '';
     const recordId = digest && typeof digest.recordId === 'string' ? digest.recordId : '';
     const code = verificationCode(sha);
-    if (!digest || digest.format !== 'attest-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
+    if (!digest || digest.format !== 'caranthir-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
       return {
         state: 'invalid', label: 'NOT A DIGEST',
-        message: 'This file is not a valid Attest signed digest, or its verification code does not match its hash.',
+        message: 'This file is not a valid Caranthir signed digest, or its verification code does not match its hash.',
         recordId: recordId, verificationCode: code, stored: sha, computed: ''
       };
     }
@@ -1183,7 +1183,7 @@
   function normalizeImport(data) {
     if (!isPlainObject(data)) throw new Error('This file does not contain a project backup.');
     if (data.format !== undefined && data.format !== 'robotops-handover-project') {
-      throw new Error('This file is not an Attest project backup.');
+      throw new Error('This file is not a Caranthir project backup.');
     }
     if (data.format === 'robotops-handover-project' && data.version !== undefined && Number(data.version) > 1) {
       throw new Error('This backup was made with a newer version of the app and cannot be opened here.');

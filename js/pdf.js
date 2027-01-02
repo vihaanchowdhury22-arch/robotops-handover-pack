@@ -1,4 +1,4 @@
-/* Attest Handover Report - PDF generator (uses jsPDF from a CDN). */
+/* Caranthir Handover Report - PDF generator (uses jsPDF from a CDN). */
 (function () {
   'use strict';
 
@@ -101,10 +101,10 @@
     const generatedAt = new Date().toISOString();
 
     doc.setProperties({
-      title: 'Attest Handover Report - ' + pdfSafe(project.customer),
+      title: 'Caranthir Handover Report - ' + pdfSafe(project.customer),
       subject: 'AMR commissioning handover record for ' + pdfSafe(project.site),
       author: pdfSafe(project.engineer),
-      creator: 'Attest Handover Report'
+      creator: 'Caranthir Handover Report'
     });
 
     function setFont(size, style, color) {
@@ -175,20 +175,23 @@
       return h;
     }
 
+    // Caranthir keystone mark: three solid stones drawn from a 158 x 143 box of height h at (x, top).
+    function drawBrandMark(x, top, h, ink) {
+      const u = h / 143;
+      function piece(px, py, lines) {
+        fill(ink);
+        doc.lines(lines, x + px * u, top + py * u, [u, u], 'F', true);
+      }
+      piece(54, 0, [[50, 0], [-16, 143], [-18, 0]]);
+      piece(0, 32, [[45, 0], [0, 88], [-45, -33]]);
+      piece(113, 32, [[45, 0], [0, 55], [-45, 33]]);
+    }
+
     function drawRunningHeader() {
-      fill(C.ok);
-      doc.circle(M + 1.7, 14.2, 1.7, 'F');
-      stroke(C.cream);
-      doc.setLineWidth(0.25);
-      doc.circle(M + 1.7, 14.2, 1.25, 'S');
-      stroke(C.cream);
-      doc.setLineWidth(0.35);
-      doc.line(M + 1.05, 15.0, M + 1.7, 13.4);
-      doc.line(M + 1.7, 13.4, M + 2.35, 15.0);
-      doc.line(M + 1.3, 14.4, M + 2.1, 14.4);
-      text('Attest', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
+      drawBrandMark(M - 0.94, 11.3, 5, C.ink);
+      text('Caranthir', M + 5.2, 15.2, { size: 9, style: 'bold', color: C.ink });
       setFont(9, 'bold', C.ink);
-      const brandW = doc.getTextWidth('Attest');
+      const brandW = doc.getTextWidth('Caranthir');
       text('/  Handover Report', M + 8.4 + brandW, 15.2, { size: 8.2, color: C.muted });
       text(fitText(project.customer + '  /  ' + project.serial, 88, 8, 'normal'), RIGHT, 15.2, { size: 8, color: C.muted, align: 'right' });
       rule(M, 19.4, RIGHT, C.line, 0.25);
@@ -228,19 +231,10 @@
       fill(C.dark);
       doc.rect(0, 0, PAGE_W, 122, 'F');
 
-      // Seal mark.
-      fill(C.ok);
-      doc.circle(M + 5, 19.2, 5, 'F');
-      stroke(C.cream);
-      doc.setLineWidth(0.35);
-      doc.circle(M + 5, 19.2, 3.7, 'S');
-      stroke(C.cream);
-      doc.setLineWidth(0.8);
-      doc.line(M + 3.1, 21.5, M + 5, 16.9);
-      doc.line(M + 5, 16.9, M + 6.9, 21.5);
-      doc.line(M + 3.8, 19.8, M + 6.2, 19.8);
-      text('Attest', M + 12.5, 20.6, { size: 15, style: 'bold', color: C.cream });
-      text('Sign off with evidence.', M + 12.7, 26.2, { size: 8.2, color: C.darkText });
+      // Caranthir mark on the dark masthead.
+      drawBrandMark(M - 2.23, 11.46, 13.5, C.cream);
+      text('Caranthir', M + 16.4, 20.6, { size: 15, style: 'bold', color: C.cream });
+      text('Sign off with evidence.', M + 16.6, 26.2, { size: 8.2, color: C.darkText });
       text('HANDOVER REPORT', RIGHT, 22.1, { size: 7.6, style: 'bold', color: C.darkMuted, align: 'right' });
 
       // Signed status stamp.
@@ -256,7 +250,7 @@
       text(pillLabel, RIGHT - pillW / 2, 34.5, { size: 7.6, style: 'bold', color: stampColor, align: 'center' });
 
       text('AMR COMMISSIONING RECORD', M, 49, { size: 7.8, style: 'bold', color: C.darkMuted });
-      const titleSize = fitText('Attest Handover Report', 172, 32, 'bold');
+      const titleSize = fitText('Caranthir Handover Report', 172, 32, 'bold');
       text(titleSize, M, 67, { size: 32, style: 'bold', color: C.cream });
       text(fitText(project.customer, 172, 18, 'normal'), M, 82.5, { size: 18, color: C.cream });
       text(fitText(project.site, 172, 10.5, 'normal'), M, 90.5, { size: 10.5, color: C.darkText });
@@ -1322,7 +1316,7 @@
   async function exportFile(project) {
     const doc = await build(project);
     const blob = doc.output('blob');
-    const filename = 'Attest-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
+    const filename = 'Caranthir-Handover-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.pdf';
     return { blob: blob, filename: filename, pages: doc.getNumberOfPages() };
   }
 

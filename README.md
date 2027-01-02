@@ -1,8 +1,8 @@
-# Attest
+# Caranthir
 
 **Sign off with evidence.**
 
-Attest is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Attest never sends robot commands or changes settings. The simulator stays the only test rig.
+Caranthir is an offline browser tool. An integrator runs acceptance tests on a mobile robot install, records the evidence, and exports a signed handover report the customer can trust. Diagnostics only recommends fixes. A person approves every change. Caranthir never sends robot commands or changes settings. The simulator stays the only test rig.
 
 **Live app:** https://vihaanchowdhury22-arch.github.io/robotops-handover-pack/ (GitHub Pages, served from `main`; see [Deploy](#deploy))
 
@@ -98,7 +98,7 @@ The browser tests read `BASE_URL` (default `http://127.0.0.1:8000/`).
 The independent audit and the Hugging Face data loop do not need a browser. They run the real `js/core.js`, `js/rules.js` and `js/store.js` through Node. The loop reads CSV/Parquet with pandas and pyarrow, so use a virtual environment:
 
 ```sh
-node qa/attest_audit.cjs          # measured results, import, sign-off and hash audit
+node qa/caranthir_audit.cjs          # measured results, import, sign-off and hash audit
 python3 -m venv .qa-venv
 .qa-venv/bin/pip install pandas pyarrow
 .qa-venv/bin/python qa/fetch_hf.py    # download the five HF datasets (six files) once
@@ -191,7 +191,7 @@ js/demo-assets.js       embedded demo photos
 tests/rules.test.cjs    focused rule-engine and name checks
 tests/fixes-e2e.cjs     browser checks for the fixes, names, tabs, PDF box and old records
 .local-tests/e2e.cjs    full 72-step browser regression suite
-qa/attest_audit.cjs     independent measured-result, sign-off, digest and import audit
+qa/caranthir_audit.cjs  independent measured-result, sign-off, digest and import audit
 qa/engine_runner.cjs    batch runner for js/store.js and js/rules.js
 qa/hf_loop.py           fresh Hugging Face data loop with independent expected results
 qa/fetch_hf.py          downloads the datasets used by the loop (stdlib only)

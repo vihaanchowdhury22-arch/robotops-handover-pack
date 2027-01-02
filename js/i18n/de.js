@@ -1,5 +1,5 @@
-/* Attest - German copy for the public site. */
-window.AttestI18n.register('de', {
+/* Caranthir - German copy for the public site. */
+window.CaranthirI18n.register('de', {
   /* Navigation */
   'nav.product': 'Produkt',
   'nav.company': 'Unternehmen',
@@ -10,20 +10,20 @@ window.AttestI18n.register('de', {
   'nav.product.checks': 'Feldprüfungen und Tests',
   'nav.product.diag': 'Diagnose und Simulator',
   'nav.product.report': 'Übergabeprotokoll',
-  'nav.company.why': 'Warum wir Attest gebaut haben',
+  'nav.company.why': 'Warum wir Caranthir gebaut haben',
   'nav.company.name': 'Der Name',
   'nav.company.contact': 'Kontakt aufnehmen',
 
   /* Hero */
   'hero.eyebrow': 'Übergabeprotokolle für die Installation mobiler Roboter',
   'hero.title': 'Die Installation gegen das Zugesagte prüfen.',
-  'hero.lede': 'Attest führt die Abnahmeprüfungen an einer Roboterinstallation durch, hält die Nachweise fest und exportiert ein unterzeichnetes Protokoll, das der Kunde prüfen kann. Die Diagnose schlägt nur eine Korrektur vor. Jede Änderung gibt eine Person frei.',
+  'hero.lede': 'Caranthir führt die Abnahmeprüfungen an einer Roboterinstallation durch, hält die Nachweise fest und exportiert ein unterzeichnetes Protokoll, das der Kunde prüfen kann. Die Diagnose schlägt nur eine Korrektur vor. Jede Änderung gibt eine Person frei.',
   'hero.cta1': 'Live-Demo testen',
   'hero.cta2': 'Was das Werkzeug kann',
   'hero.note': 'Läuft im Browser. Funktioniert offline. Kein Konto. Die Daten bleiben auf diesem Gerät.',
 
   /* Hero report preview */
-  'shot.url': 'attest / Übergabeprotokoll',
+  'shot.url': 'caranthir / Übergabeprotokoll',
   'shot.signed': 'UNTERZEICHNET',
   'shot.site': 'Northwind Furniture, Despatch Hall B, Leeds',
   'shot.row1': 'Standortprüfung',
@@ -50,19 +50,19 @@ window.AttestI18n.register('de', {
   'feat3.body': 'Das PDF enthält Checkliste, Messergebnisse, offene Punkte, Einstellungen und Unterschrift, gebunden an einen SHA-256-Hash des Datensatzes und ein hashverkettetes Prüfprotokoll. JSON-Sicherung exportieren und auf jedem Gerät verifizieren.',
 
   /* Why we built it */
-  'why.eyebrow': 'Warum wir Attest gebaut haben',
+  'why.eyebrow': 'Warum wir Caranthir gebaut haben',
   'why.title': 'Übergaben gehen still schief.',
   'why.p1': 'Eine Checkliste liegt in einer Tabellenkalkulation. Fotos bleiben auf dem Handy eines Ingenieurs. Ein fehlgeschlagener Andocktest wird in einer E-Mail erwähnt und dann vergessen. Wochen später kann niemand sagen, was geprüft wurde, was fehlgeschlagen ist oder wer zugestimmt hat, den Mangel zu akzeptieren.',
-  'why.p2': 'Wir haben Attest für die Menschen gebaut, die in der Halle stehen und die Übergabe unterschreiben: Integratoren, Inbetriebnehmer und Standortteams. Die vereinbarten Tests laufen lassen, das Gesehene festhalten, offene Punkte klären und dem Kunden ein Protokoll übergeben, das Bestand hat.',
-  'why.p3': 'Attest steuert Ihre Roboter nicht und entscheidet nicht für Sie. Es hält den Datensatz sauber, damit die Unterschrift etwas bedeutet.',
+  'why.p2': 'Wir haben Caranthir für die Menschen gebaut, die in der Halle stehen und die Übergabe unterschreiben: Integratoren, Inbetriebnehmer und Standortteams. Die vereinbarten Tests laufen lassen, das Gesehene festhalten, offene Punkte klären und dem Kunden ein Protokoll übergeben, das Bestand hat.',
+  'why.p3': 'Caranthir steuert Ihre Roboter nicht und entscheidet nicht für Sie. Es hält den Datensatz sauber, damit die Unterschrift etwas bedeutet.',
   'why.imgalt': 'Ein autonomer mobiler Roboter in einer Lagerhalle',
   'why.caption': 'Foto: Marc Auledas Noguera, CC BY 4.0, über Wikimedia Commons',
 
   /* The name */
   'name.eyebrow': 'Warum dieser Name',
-  'name.title': 'Attest: eine Tatsache aus Nachweisen bestätigen.',
-  'name.p1': 'Attest ist ein altes Wort. Im Recht und in der Buchprüfung bedeutet bezeugen, einen Datensatz zu beglaubigen und zu erklären, dass er wahr ist. Es stammt von testis, dem lateinischen Wort für Zeuge.',
-  'name.p2': 'Genau das ist die Aufgabe eines Übergabeprotokolls. Es ist kein Plan und kein Versprechen. Es ist ein Datensatz darüber, was geprüft und was gemessen wurde und wer unterschrieben hat. Attest ist der Maßstab, an dem wir den Datensatz messen: Er muss es wert sein, unterschrieben zu werden.',
+  'name.title': 'Caranthir: der Schlussstein für das Übergabeprotokoll.',
+  'name.p1': 'Ein Schlussstein sitzt oben im Bogen. Er schließt die anderen Steine zusammen und trägt die Last darüber. Die Caranthir-Marke greift diese Idee auf: ein hoher Mittelstein, flankiert von zwei Seitensteinen.',
+  'name.p2': 'Ein Übergabeprotokoll erfüllt dieselbe Aufgabe. Es hält Prüfungen, Nachweise und Signaturen an einem Ort zusammen, damit der Datensatz trägt, wenn sich das Standortteam auf ihn verlässt. Caranthir ist der Maßstab, an dem wir den Datensatz messen: Er muss es wert sein, unterschrieben zu werden.',
 
   /* Contact */
   'contact.eyebrow': 'Kontakt',

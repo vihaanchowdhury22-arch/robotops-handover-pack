@@ -1,10 +1,10 @@
-# Railway (Nixpacks): Attest is plain static files with no build step and no runtime dependencies.
+# Railway (Nixpacks): Caranthir is plain static files with no build step and no runtime dependencies.
 # Skip npm install (the lockfile only holds test tools) and start the small static server.
 [phases.install]
-cmds = ["echo 'Attest: static site, nothing to install'"]
+cmds = ["echo 'Caranthir: static site, nothing to install'"]
 
 [phases.build]
-cmds = ["echo 'Attest: static site, nothing to build'"]
+cmds = ["echo 'Caranthir: static site, nothing to build'"]
 
 [start]
 cmd = "node server.cjs"

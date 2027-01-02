@@ -23,3 +23,6 @@ Thumbs.db
 .vercel
 .railway
 .env*
+
+# Local working copy of the separate MatchIQ repo (not part of Caranthir)
+matchiq/

@@ -1,13 +1,13 @@
 {
-  "name": "Attest Handover Report",
-  "short_name": "Attest",
+  "name": "Caranthir Handover Report",
+  "short_name": "Caranthir",
   "description": "Acceptance tests, evidence record and signed handover report for mobile robot sites. Runs in the browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f6f2e7",
-  "theme_color": "#141c26",
+  "background_color": "#edebe2",
+  "theme_color": "#17232e",
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

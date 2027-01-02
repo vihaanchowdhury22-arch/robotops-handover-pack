@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fresh Hugging Face data loop for Attest.
+"""Fresh Hugging Face data loop for Caranthir.
 
 Each round loads a DIFFERENT dataset file already downloaded in qa/hf/ and
 turns its rows into acceptance cases with an independent expected result.
@@ -78,7 +78,7 @@ def round_warpify_receipts():
     Four deliveries per row; pass means every compatible history has >=3 on time,
     fail means none reaches 3. Encode the guaranteed on-time count as 4 run flags
     against minSuccessRate=75 and minRuns=4. review/inconsistent rows are counted
-    separately because Attest has no REVIEW or conflict state.
+    separately because Caranthir has no REVIEW or conflict state.
     """
     path = HF / "benchmark.csv"
     df = pd.read_csv(path)
@@ -181,8 +181,8 @@ def round_pudu_health_checks():
 
 def round_pudu_error_vocabulary():
     """Dataset 3: Lightcap/PUDU robot_logs_error_test (real error vocabulary).
-    Feed every distinct error_type/error_detail string as an Attest error code.
-    Attest has no rule for these vendor codes, so the only safe result is an
+    Feed every distinct error_type/error_detail string as an Caranthir error code.
+    Caranthir has no rule for these vendor codes, so the only safe result is an
     escalation to the vendor with no proposed robot setting.
     """
     path = HF / "public_robot_logs_error_test.parquet"
@@ -284,7 +284,7 @@ def round_shared_autonomy():
     from the sum of diag.actual_dt_s; human/safety interventions are counted as
     contiguous segments where diag.safety_intervened is 1. There are no task
     success labels, so the run result is set to pass and success target is 0.
-    The test checks Attest's interventions/hour and cycle-time arithmetic against
+    The test checks Caranthir's interventions/hour and cycle-time arithmetic against
     the independent calculation on real episode timing.
     """
     df = pd.read_parquet(HF / "shared_autonomy_70ep.parquet")
@@ -350,9 +350,9 @@ def round_shared_autonomy():
 
 
 def round_warpify_fleet_coverage():
-    """Dataset 4: WarpifyRobotics/warehouse-robot-fleet-availability (not an Attest feature).
+    """Dataset 4: WarpifyRobotics/warehouse-robot-fleet-availability (not an Caranthir feature).
     Quantify the coverage gap: same average readiness (down_total) can give
-    different shortfall counts. Attest has no availability/shortfall target.
+    different shortfall counts. Caranthir has no availability/shortfall target.
     """
     path = HF / "fleet.csv"
     df = pd.read_csv(path)
@@ -374,7 +374,7 @@ def round_warpify_fleet_coverage():
     return {
         "name": "WarpifyRobotics/warehouse-robot-fleet-availability (coverage gap)",
         "dataset_rows": int(len(df)),
-        "attest_targets": ["cycleTime", "minSuccessRate", "maxInterventionsPerHour", "minRuns"],
+        "caranthir_targets": ["cycleTime", "minSuccessRate", "maxInterventionsPerHour", "minRuns"],
         "availability_target_supported": False,
         "same_down_total_groups_with_different_lower_shortfall": ambiguous,
         "max_shortfall_span_same_down_total": max_span,
@@ -386,7 +386,7 @@ def main():
     strict = "--strict" in sys.argv
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "attest_version": subprocess.run(
+        "caranthir_version": subprocess.run(
             ["node", "-e", "const fs=require('fs');const vm=require('vm');const c={window:{}};vm.createContext(c);vm.runInContext(fs.readFileSync('js/core.js','utf8'),c);console.log(c.window.RobotIQ.VERSION)"],
             cwd=str(ROOT), capture_output=True, text=True, check=True,
         ).stdout.strip(),

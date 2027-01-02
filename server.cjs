@@ -1,4 +1,4 @@
-// Attest - small static file server for Railway (and local use). No dependencies.
+// Caranthir - small static file server for Railway (and local use). No dependencies.
 // Start: node server.cjs   (uses PORT, default 3000)
 // The app uses hash routes (#/p/...), so every page is index.html and no fallback route is needed.
 'use strict';
@@ -29,7 +29,7 @@ const TYPES = {
 };
 
 // Files that are for tests, tooling and docs only. Not part of the public site.
-const PRIVATE = ['/.git', '/.local-tests', '/tests', '/qa', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json'];
+const PRIVATE = ['/.git', '/.local-tests', '/tests', '/qa', '/node_modules', '/package.json', '/package-lock.json', '/.gitignore', '/.env', '/README.md', '/server.cjs', '/nixpacks.toml', '/railway.json', '/design', '/matchiq'];
 
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -64,5 +64,5 @@ const server = http.createServer(function (req, res) {
 });
 
 server.listen(PORT, '0.0.0.0', function () {
-  console.log('Attest static server on port ' + PORT);
+  console.log('Caranthir static server on port ' + PORT);
 });

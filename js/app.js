@@ -1,4 +1,4 @@
-/* Attest Handover Report - browser UI. */
+/* Caranthir Handover Report - browser UI. */
 (function () {
   'use strict';
 
@@ -6,12 +6,13 @@
   const S = RO.Store;
   const esc = RO.esc;
   const icon = RO.icon;
-  const I18n = window.AttestI18n;
+  const I18n = window.CaranthirI18n;
   function T(key) { return I18n.t(key); }
 
+  // Caranthir keystone mark in ink, for paper backgrounds.
   function sealMark(size) {
     const s = size || 32;
-    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15" fill="#1f5c48"/><circle cx="16" cy="16" r="12.2" fill="none" stroke="#f6f2e7" stroke-width="1" stroke-dasharray="1.4 1.3" opacity="0.9"/><path d="M10.8 22.4L16 9.6l5.2 12.8M12.7 18.2h6.6" fill="none" stroke="#f6f2e7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g transform="translate(6 8.47) scale(0.3291)" fill="#17222b"><path d="M54 0h50L88 143H70Z"/><path d="M0 32h45v88L0 87Z"/><path d="M113 32h45v55l-45 33Z"/></g></svg>';
   }
 
   const appEl = document.getElementById('app');
@@ -235,7 +236,7 @@
   function messageDialog(title, message) {
     openModal(
       '<div class="modal-head">' +
-        '<div><p class="eyebrow">ATTEST HANDOVER REPORT</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
+        '<div><p class="eyebrow">CARANTHIR HANDOVER REPORT</p><h2 id="modal-title">' + esc(title) + '</h2></div>' +
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body"><p class="confirm-text">' + esc(message) + '</p></div>' +
@@ -317,7 +318,7 @@
     ui.route = route;
     document.body.classList.toggle('home-mode', route.view === 'projects');
     if (route.view === 'projects') {
-      document.title = 'Attest Handover Report';
+      document.title = 'Caranthir Handover Report';
       appEl.innerHTML = renderProjectsView();
       initReveal();
     } else {
@@ -328,7 +329,7 @@
         location.replace('#/projects');
         return;
       }
-      document.title = project.customer + ' | Attest Handover Report';
+      document.title = project.customer + ' | Caranthir Handover Report';
       appEl.innerHTML = renderWorkspace(project, route.tab);
     }
     afterRender();
@@ -599,7 +600,7 @@
         '<div class="shot-bar"><span class="shot-dots"><i></i><i></i><i></i></span><span class="shot-url mono">' + T('shot.url') + '</span></div>' +
         '<div class="shot-body">' +
           '<div class="shot-doc">' +
-            '<div class="shot-doc-head"><span class="shot-brand">' + sealMark(22) + ' Attest</span><span class="shot-stamp">' + T('shot.signed') + '</span></div>' +
+            '<div class="shot-doc-head"><span class="shot-brand">' + sealMark(22) + ' CARANTHIR</span><span class="shot-stamp">' + T('shot.signed') + '</span></div>' +
             '<p class="shot-site">' + T('shot.site') + '</p>' +
             '<div class="shot-rows">' +
               rows.map(function (row) {
@@ -2957,7 +2958,7 @@
     const payload = S.exportPayload(project);
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'Attest-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
+    const filename = 'Caranthir-backup-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -2976,7 +2977,7 @@
       return;
     }
     const blob = new Blob([JSON.stringify(digest, null, 2)], { type: 'application/json' });
-    const filename = 'Attest-digest-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + digest.recordId + '.json';
+    const filename = 'Caranthir-digest-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + digest.recordId + '.json';
     downloadBlob(blob, filename);
     toast('Signed digest downloaded. Verification code ' + digest.verificationCode + ' matches the record hash; it does not prove who created the record.', 'success', 5200);
   }
@@ -2992,7 +2993,7 @@
       return;
     }
     let project = null;
-    if (parsed && parsed.format === 'attest-signed-digest') {
+    if (parsed && parsed.format === 'caranthir-signed-digest') {
       project = S.state.projects.find(function (p) { return p.signoff && p.signoff.recordId === parsed.recordId; }) || S.state.projects.find(function (p) { return p.id === parsed.projectId; }) || null;
     }
     const r = S.verifyDigest(project, parsed);
@@ -3029,7 +3030,7 @@
     const project = getCurrentProject();
     if (!project) return;
     const lines = [];
-    lines.push('Attest Handover Report - ' + project.customer);
+    lines.push('Caranthir Handover Report - ' + project.customer);
     lines.push('');
     lines.push('Project');
     lines.push(['Field', 'Value'].map(csvCell).join(','));
@@ -3096,7 +3097,7 @@
       lines.push([def.code, def.label, rec.value || '', rec.changedBy || '', rec.changedAt ? RO.fmtDate(rec.changedAt) : '', rec.note || ''].map(csvCell).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const filename = 'Attest-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
+    const filename = 'Caranthir-checklist-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + RO.todayISO() + '.csv';
     downloadBlob(blob, filename);
     toast('Checklist CSV downloaded.', 'success');
   }
@@ -3104,7 +3105,7 @@
   function buildSummaryText(project) {
     const stats = S.getStats(project);
     const lines = [];
-    lines.push('Attest Handover Report: ' + project.customer);
+    lines.push('Caranthir Handover Report: ' + project.customer);
     lines.push('Site: ' + project.site);
     lines.push('Robot: ' + project.robotModel + ' (S/N ' + project.serial + ')');
     lines.push('Commissioning date: ' + RO.fmtDate(project.date));
@@ -3188,7 +3189,7 @@
     const payload = S.exportAllPayload();
     const saved = commit();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const filename = 'Attest-all-projects-' + RO.todayISO() + '.json';
+    const filename = 'Caranthir-all-projects-' + RO.todayISO() + '.json';
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'Backup of ' + RO.fmtCount(payload.projects.length, 'project', 'projects') + ' downloaded.' : 'Backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
@@ -3208,7 +3209,7 @@
     try {
       list = S.normalizeBackup(parsed);
     } catch (error) {
-      messageDialog('Import failed', error.message || 'This file is not an Attest project backup.');
+      messageDialog('Import failed', error.message || 'This file is not a Caranthir project backup.');
       return;
     }
     const conflicts = list.filter(function (project) {
@@ -3275,7 +3276,7 @@
     try {
       list = S.normalizeBackup(parsed);
     } catch (error) {
-      messageDialog('Verify failed', error.message || 'This file is not an Attest project backup.');
+      messageDialog('Verify failed', error.message || 'This file is not a Caranthir project backup.');
       return;
     }
     const results = list.map(function (project) { return { project: project, result: S.verifyProjectHash(project), computed: S.computeResults(project), audit: S.verifyAudit(project) }; });

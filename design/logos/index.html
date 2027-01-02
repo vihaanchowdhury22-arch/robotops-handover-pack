@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caranthir - brand mark</title>
+<style>
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('../../assets/fonts/ibm-plex-sans-latin-500.woff2') format('woff2'); }
+:root { --bg: #10151a; --card: #182027; --line: rgba(226,233,228,.12); --text: #eef0ea; --body: #b4bcb8; --green: #34b586; --paper: #edebe2; --ink: #10151a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; }
+header { padding: 40px 44px 8px; }
+.eyebrow { font: 600 11px ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--green); margin: 0 0 12px; }
+h1 { font: 500 40px/1.05 'IBM Plex Sans', sans-serif; letter-spacing: .06em; margin: 0 0 10px; }
+.sub { margin: 0; color: var(--body); font-size: 15px; max-width: 660px; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 28px 44px 48px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.card.light { background: var(--paper); color: var(--ink); border-color: rgba(16,21,26,.12); }
+.tile { display: flex; align-items: center; justify-content: center; min-height: 190px; border-radius: 14px; padding: 22px; }
+.tile.dark { background: #10151a; border: 1px solid var(--line); }
+.tile.paper { background: #ffffff; border: 1px solid rgba(16,21,26,.12); }
+.tile img { width: 132px; height: auto; display: block; }
+.wide { grid-column: 1 / -1; }
+.wide .tile img { width: 100%; max-width: 330px; height: auto; display: block; }
+h2 { font: 600 20px/1.2 'IBM Plex Sans', sans-serif; letter-spacing: .01em; margin: 0; }
+.card.light h2 { color: var(--ink); }
+.card p { margin: 0; color: var(--body); font-size: 14px; line-height: 1.5; }
+.card.light p { color: #44515b; }
+code { font: 400 11px ui-monospace, monospace; color: #7f8a85; }
+.card.light code { color: #5d6a73; }
+footer { padding: 0 44px 40px; color: #7f8a85; font-size: 12px; }
+@media (max-width: 760px) {
+  header { padding: 28px 22px 8px; }
+  .grid { grid-template-columns: 1fr; padding: 20px 22px 36px; }
+  footer { padding: 0 22px 32px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <p class="eyebrow">Caranthir &middot; brand mark</p>
+  <h1>CARANTHIR</h1>
+  <p class="sub">Three stones: one tall centre keystone between two side stones. Monochrome ink on paper and bone white on dark. The wordmark is outlined and wide-tracked.</p>
+</header>
+<main class="grid">
+  <article class="card">
+    <div class="tile dark">
+      <img src="caranthir-mark-light.svg" alt="Caranthir mark for dark backgrounds" width="158" height="143">
+    </div>
+    <h2>Mark for dark backgrounds</h2>
+    <p>Bone white on the site slate.</p>
+    <code>design/logos/caranthir-mark-light.svg</code>
+  </article>
+  <article class="card light">
+    <div class="tile paper">
+      <img src="caranthir-mark.svg" alt="Caranthir mark for light backgrounds" width="158" height="143">
+    </div>
+    <h2>Mark for light backgrounds</h2>
+    <p>Near-black ink on paper, reports and print.</p>
+    <code>design/logos/caranthir-mark.svg</code>
+  </article>
+  <article class="card wide">
+    <div class="tile dark">
+      <img src="caranthir-logo-light.svg" alt="Caranthir logo for dark backgrounds" width="348" height="244">
+    </div>
+    <h2>Logo for dark backgrounds</h2>
+    <code>design/logos/caranthir-logo-light.svg</code>
+  </article>
+  <article class="card wide light">
+    <div class="tile paper">
+      <img src="caranthir-logo.svg" alt="Caranthir logo for light backgrounds" width="348" height="244">
+    </div>
+    <h2>Logo for light backgrounds</h2>
+    <code>design/logos/caranthir-logo.svg</code>
+  </article>
+</main>
+<footer>The live app uses assets/favicon.svg and the app icons in assets/. Vector masters live in design/logos/.</footer>
+</body>
+</html>
