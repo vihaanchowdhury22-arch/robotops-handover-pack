@@ -102,7 +102,7 @@ BASE_URL=http://127.0.0.1:3000/ node .local-tests/e2e.cjs  # 72-step browser reg
 node qa/caranthir_audit.cjs      # independent measured-result, sign-off, digest and import audit
 ```
 
-The browser tests need Playwright and Chromium (`npx playwright install chromium`) and read `BASE_URL` (default `http://127.0.0.1:8000/`). `tests/leads-e2e.cjs` and `tests/growth-e2e.cjs` read the local admin token from `/tmp/caranthir-admin-token` and start their own server with a temporary data folder and file storage.
+The browser tests need Playwright and Chromium (`npx playwright install chromium`) and read `BASE_URL` (default `http://127.0.0.1:8000/`). The lead and growth tests generate an ephemeral admin token per run (or accept `CARANTHIR_TEST_ADMIN_TOKEN`) and start their own server with a temporary data folder and file storage.
 
 ## Deploy
 
