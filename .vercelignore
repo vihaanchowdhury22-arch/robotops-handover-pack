@@ -5,6 +5,7 @@
 .env.*
 .local-tests
 tests
+qa
 node_modules
 package.json
 package-lock.json

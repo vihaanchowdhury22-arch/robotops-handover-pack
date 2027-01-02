@@ -2,6 +2,8 @@
 .local-tests/out/
 test-results/
 playwright-report/
+qa/out/
+qa/hf/
 *.log
 
 # Dependencies (this project has none; keep local installs out of git)

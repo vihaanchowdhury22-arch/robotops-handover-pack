@@ -4,7 +4,7 @@
 
   const RO = (window.RobotIQ = window.RobotIQ || {});
 
-  RO.VERSION = '3.0.0';
+  RO.VERSION = '3.3.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
 
   RO.STANDARDS = {

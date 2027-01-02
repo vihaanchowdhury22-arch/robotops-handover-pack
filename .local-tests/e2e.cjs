@@ -461,8 +461,9 @@ function forbidden(text) {
 
     await step('Mobile field flow', 'Sign-off blocks on unaccepted open issues, then on critical open issues', async () => {
       await openTab(page, 'signoff');
-      includes(await txt(page.locator('.notice-ok')), 'Ready for sign-off.');
+      includes(await txt(page.locator('.notice-warn')), 'Measured results are NOT READY.');
       ok((await page.locator('.accept-check').count()) === 1, 'One open major issue can be accepted');
+      ok((await page.locator('#signoff-result-ack').count()) === 1, 'NOT READY result confirmation is shown');
       ok((await page.locator('.accept-check').isChecked()) === false, 'Acceptance box starts unchecked');
       await page.locator('#signoff-typed').fill('Jordan Ellis');
       await page.locator('#signoff-customer').fill('Acme Cold Storage');
@@ -507,7 +508,7 @@ function forbidden(text) {
 
     await step('Mobile field flow', 'Sign-off requires a drawn signature, then records acceptance and persists', async () => {
       await openTab(page, 'signoff');
-      includes(await txt(page.locator('.notice-ok')), 'Ready for sign-off.');
+      includes(await txt(page.locator('.notice-warn')), 'Measured results are NOT READY.');
       await page.locator('#signoff-typed').fill('Jordan Ellis');
       await page.locator('#signoff-customer').fill('Acme Cold Storage');
       await page.locator('.accept-check').check();
@@ -516,9 +517,11 @@ function forbidden(text) {
       includes(await txt(page.locator('#signoff-error')), 'Draw your signature in the box.');
       ok((await page.locator('.signature-pad').getAttribute('class')).includes('is-error'), 'Signature pad is marked as missing');
       await drawSignature(page);
+      ok((await page.locator('#signoff-result-ack').count()) === 1, 'NOT READY result confirmation is shown before signing');
+      await page.locator('#signoff-result-ack').check();
       await page.locator('#signoff-form button[type="submit"]').click();
       await page.locator('.signed-card').waitFor({ state: 'visible' });
-      includes(await txt(page.locator('.signed-head-copy h3')), 'Signed and accepted');
+      includes(await txt(page.locator('.signed-head-copy h3')), 'Signed with measured results not ready');
       includes(await txt(page.locator('.signed-head-copy')), 'Jordan Ellis');
       const todayLabel = await page.evaluate(() => window.RobotIQ.fmtDate(window.RobotIQ.todayISO()));
       includes(await txt(page.locator('.signed-facts')), todayLabel);
@@ -530,7 +533,7 @@ function forbidden(text) {
       const project = await storedProject(page);
       ok(project.signoff && project.signoff.typedName === 'Jordan Ellis' && project.signoff.acceptedIssueIds.length === 1 && project.signoff.acceptedIssueIds[0] === autoIssueId, 'Sign-off data saved with accepted issue');
       ok(await page.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Fingerprint matches current data');
-      includes(await txt(page.locator('.band-eyebrow .status-chip')), 'Signed - ready to export');
+      includes(await txt(page.locator('.band-eyebrow .status-chip')), 'Signed - results not ready');
       await screenshot('08-signed');
       await page.reload({ waitUntil: 'networkidle' });
       await page.locator('.signed-card').waitFor({ state: 'visible' });
@@ -811,7 +814,7 @@ function forbidden(text) {
       const cacheKeys = await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
         for (let i = 0; i < 60; i += 1) {
-          const cache = await caches.open('caranthir-shell-v23');
+          const cache = await caches.open('caranthir-shell-v27');
           const keys = (await cache.keys()).map((r) => r.url);
           if (keys.length >= 14 && keys.some((u) => u.includes('jspdf.umd.min.js'))) return keys;
           await new Promise((r) => setTimeout(r, 250));
@@ -1612,12 +1615,13 @@ function forbidden(text) {
       await page.locator('#targets-form button[type="submit"]').click();
       await page.locator('#target-error').waitFor({ state: 'visible' });
       includes(await txt(page.locator('#target-error')), 'Minimum success rate must be a number between 0 and 100.');
-      await page.locator('#target-success').fill('90');
+      // 3 passing runs have a 43.8% Wilson lower bound, so 40% is the highest round target that clears the small-sample gate.
+      await page.locator('#target-success').fill('40');
       await page.locator('#targets-form button[type="submit"]').click();
       await page.locator('.modal').waitFor({ state: 'detached' });
       await waitUntil(async () => (await txt(page.locator('.targets-card'))).includes('60.0 s per mission'), 'targets saved');
       const targets = (await storedProj()).targets;
-      ok(targets.cycleTime === 60 && targets.minSuccessRate === 90 && targets.maxInterventionsPerHour === 70 && targets.minRuns === 3, 'Targets stored: ' + JSON.stringify(targets));
+      ok(targets.cycleTime === 60 && targets.minSuccessRate === 40 && targets.maxInterventionsPerHour === 70 && targets.minRuns === 3, 'Targets stored: ' + JSON.stringify(targets));
       includes(await txt(page.locator('.targets-card')), '70.0 per hour');
       ok((await page.locator('.notice-bad').count()) === 0, 'Missing-target notice clears after setting all targets');
     });
@@ -1765,8 +1769,8 @@ function forbidden(text) {
       ok(unit.b.interventionsPerHour === 72, '2 interventions in 100 s is 72 per hour (got ' + unit.b.interventionsPerHour + ')');
       ok(unit.b.checks.find((x) => x.key === 'cycle').pass === false && unit.b.checks.find((x) => x.key === 'success').pass === false && unit.b.checks.find((x) => x.key === 'interventions').pass === true, 'b: cycle and success fail, interventions pass');
       ok(unit.b.overall === 'fail', 'b overall fail');
-      ok(unit.c.interventionsPerHour === null && unit.c.checks.find((x) => x.key === 'interventions').pass === false && unit.c.overall === 'fail', 'Interventions with zero run time cannot pass');
-      ok(unit.noTime.interventionsPerHour === 0 && unit.noTime.checks.find((x) => x.key === 'interventions').pass === true, 'Zero time and zero interventions is 0 per hour and passes');
+      ok(unit.c.runCount === 0 && unit.c.interventionsPerHour === null && unit.c.overall === 'incomplete', 'Zero-time runs are ignored and do not count toward results');
+      ok(unit.noTime.runCount === 0 && unit.noTime.interventionsPerHour === null && unit.noTime.overall === 'incomplete', 'Zero time with zero interventions is still NOT READY');
       ok(unit.partial.overall === 'incomplete' && unit.partial.missing.length === 3, 'Partial targets are incomplete and list 3 missing targets');
 
       // Change a target so the measured runs fail, then restore.
@@ -1848,6 +1852,9 @@ function forbidden(text) {
       const proof = await txt(page.locator('.signed-proof'));
       includes(proof, recordId, 'Signed card shows the record ID');
       includes(proof, recordHash, 'Signed card shows the SHA-256 hash');
+      const verifyCode = await page.evaluate(() => window.RobotIQ.Store.verificationCode(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0].signoff.sha256));
+      ok(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(verifyCode), 'Verification code format: ' + verifyCode);
+      includes(proof, verifyCode, 'Signed card shows the verification code');
       const verified = await page.evaluate(() => window.RobotIQ.Store.verifyProjectHash(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0]));
       ok(verified.state === 'valid' && verified.hashValid && verified.signatureCurrent, 'Recomputed hash matches the stored hash: ' + JSON.stringify(verified));
       const sameHash = await page.evaluate(() => {
@@ -1878,7 +1885,7 @@ function forbidden(text) {
       const pdf = await readPdf(pdfFile);
       console.log('      measured PDF: ' + pdf.pages + ' pages, ' + fs.statSync(pdfFile).size + ' bytes');
       ok(pdf.pages >= 8, 'Measured PDF has at least 8 pages, got ' + pdf.pages);
-      for (const term of ['Measured acceptance results', 'All acceptance targets are met', 'RUNS RECORDED', 'MEAN CYCLE TIME', 'MEDIAN CYCLE TIME', 'SUCCESS RATE', 'INTERVENTIONS / HOUR', 'Recorded test runs', 'Aisle A pickup to Despatch 1', 'Returns bay to charger', 'Mean 55.17 s, median 55 s', 'At least 90% of runs pass', 'At most 70 per hour', 'At least 3 runs', 'ISO 3691-4', 'ANSI R15.08', 'Record ID: ' + recordId, 'SHA-256 RECORD HASH', recordHash, 'Record fingerprint', 'TARGET CYCLE TIME', '55.17 s', '65.26 / h']) {
+      for (const term of ['Measured acceptance results', 'All acceptance targets are met', 'RUNS RECORDED', 'MEAN CYCLE TIME', 'MEDIAN CYCLE TIME', 'SUCCESS RATE', 'INTERVENTIONS / HOUR', 'Recorded test runs', 'Aisle A pickup to Despatch 1', 'Returns bay to charger', 'Mean 55.17 s, median 55 s', 'At least 40% of runs pass', 'At most 70 per hour', 'At least 3 runs', 'ISO 3691-4', 'ANSI R15.08', 'Record ID: ' + recordId, 'SHA-256 RECORD HASH', recordHash, 'Record fingerprint', 'TARGET CYCLE TIME', '55.17 s', '65.26 / h']) {
         includes(pdf.text, term, 'Measured PDF text');
       }
       ok(pdf.text.includes('55.17 s') && pdf.text.includes('65.26 / h'), 'PDF shows the measured numbers');
@@ -1892,7 +1899,7 @@ function forbidden(text) {
       const csvName = await downloadClick(page, page.locator('[data-action="export-csv"]'), csvFile);
       ok(csvName.endsWith('.csv'), 'CSV file name');
       const csv = fs.readFileSync(csvFile, 'utf8');
-      for (const term of ['Acceptance targets and measured results', 'Target cycle time (s),60', 'Minimum success rate (%),90', 'Maximum interventions per hour,70', 'Minimum runs,3', 'Runs recorded,3', 'Mean cycle time (s),55.17', 'Median cycle time (s),55', 'Success rate (%),100', 'Interventions per hour,65.26', 'Overall result,PASS', 'Test runs', 'Mission,Target seconds,Actual seconds,Result,Interventions,Note,Saved at', 'Aisle A pickup to Despatch 1,60,52.4,Pass,2', 'Returns bay to charger,60,55,Pass,0']) {
+      for (const term of ['Acceptance targets and measured results', 'Target cycle time (s),60', 'Minimum success rate (%),40', 'Maximum interventions per hour,70', 'Minimum runs,3', 'Runs recorded,3', 'Mean cycle time (s),55.17', 'Median cycle time (s),55', 'Success rate (%),100', 'Interventions per hour,65.26', 'Overall result,PASS', 'Test runs', 'Mission,Target seconds,Actual seconds,Result,Interventions,Note,Saved at', 'Aisle A pickup to Despatch 1,60,52.4,Pass,2', 'Returns bay to charger,60,55,Pass,0']) {
         includes(csv, term, 'CSV content');
       }
 
@@ -1901,10 +1908,34 @@ function forbidden(text) {
       includes(name, 'Caranthir-backup-helix-components-hx-200-0077-');
       const backup = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
       const p = backup.project;
-      ok(p.targets.cycleTime === 60 && p.targets.minSuccessRate === 90 && p.targets.maxInterventionsPerHour === 70 && p.targets.minRuns === 3, 'JSON backup has targets');
+      ok(p.targets.cycleTime === 60 && p.targets.minSuccessRate === 40 && p.targets.maxInterventionsPerHour === 70 && p.targets.minRuns === 3, 'JSON backup has targets');
       ok(Array.isArray(p.runs) && p.runs.length === 3 && p.runs[0].actualSeconds === 52.4 && p.runs[0].interventions === 2 && p.runs[0].note === 'Clear aisle. Docked on first approach.', 'JSON backup has measured runs');
       ok(p.runs[0].photo && p.runs[0].photo.data.startsWith('data:image/jpeg;base64,'), 'JSON backup has the run photo');
       ok(p.signoff.sha256 === recordHash && p.signoff.recordId === recordId, 'JSON backup has the record ID and hash');
+
+      // Signed digest: download it, then verify the good and a tampered copy through the UI.
+      const digestFile = path.join(OUT, 'measured-digest.json');
+      const digestName = await downloadClick(page, page.locator('[data-action="export-digest"]'), digestFile);
+      ok(digestName.endsWith('.json') && digestName.includes(recordId), 'Digest file name: ' + digestName);
+      const digest = JSON.parse(fs.readFileSync(digestFile, 'utf8'));
+      ok(digest.format === 'caranthir-signed-digest' && digest.recordId === recordId && digest.sha256 === recordHash, 'Digest has the record ID and hash');
+      ok(digest.verificationCode === recordHash.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), 'Digest has the verification code: ' + digest.verificationCode);
+      [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
+      await chooser.setFiles(digestFile);
+      await page.locator('.verify-item[data-digest-state]').waitFor();
+      ok((await page.locator('.verify-item[data-digest-state]').getAttribute('data-digest-state')) === 'valid', 'Good digest verifies as valid');
+      includes(await txt(page.locator('.verify-item[data-digest-state]')), 'DIGEST MATCH');
+      includes(await txt(page.locator('.verify-item[data-digest-state]')), digest.verificationCode);
+      await page.locator('.modal-actions [data-action="close-modal"]').click();
+      await page.locator('.modal').waitFor({ state: 'detached' });
+      const badDigestFile = path.join(OUT, 'measured-digest-tampered.json');
+      fs.writeFileSync(badDigestFile, JSON.stringify(Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' })));
+      [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
+      await chooser.setFiles(badDigestFile);
+      await page.locator('.verify-item[data-digest-state="invalid"]').waitFor();
+      includes(await txt(page.locator('.verify-item[data-digest-state="invalid"]')), 'NOT A DIGEST');
+      await page.locator('.modal-actions [data-action="close-modal"]').click();
+      await page.locator('.modal').waitFor({ state: 'detached' });
 
       // Verify the clean file through the UI.
       let [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-file"]').click()]);
@@ -2607,6 +2638,8 @@ function forbidden(text) {
       await openTab(page, 'signoff');
       await page.locator('#signoff-typed').fill('Jordan Ellis');
       await page.locator('#signoff-customer').fill('Demo Flow Customer');
+      ok((await page.locator('#signoff-result-ack').count()) === 1, 'FAIL result confirmation is shown before signing');
+      await page.locator('#signoff-result-ack').check();
       await drawSignature(page);
       await page.locator('#signoff-form button[type="submit"]').click();
       await page.locator('.signed-card').waitFor();

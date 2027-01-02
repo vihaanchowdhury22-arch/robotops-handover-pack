@@ -48,6 +48,7 @@
     const mission = RO.asString(src.mission, 160).trim().slice(0, 160) || 'Mission';
     const targetSeconds = cleanTargetNumber(src.targetSeconds, { min: 0.1, max: 86400 });
     const actualSeconds = cleanTargetNumber(src.actualSeconds, { min: 0, max: 86400 });
+    if (actualSeconds === null || actualSeconds <= 0) return null;
     let result = src.result === 'fail' ? 'fail' : (src.result === 'pass' ? 'pass' : '');
     if (!result) result = targetSeconds !== null && actualSeconds !== null && actualSeconds > targetSeconds ? 'fail' : 'pass';
     let interventions = Number(src.interventions);
@@ -166,7 +167,7 @@
       };
     }).filter(Boolean) : [];
     const signature = RO.cleanSignature(raw.signature);
-    return {
+    const entry = {
       customerName: customerName,
       typedName: typedName,
       date: RO.isISODate(raw.date) ? raw.date : '',
@@ -179,6 +180,9 @@
       recordId: typeof raw.recordId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.recordId) ? raw.recordId : '',
       sha256: typeof raw.sha256 === 'string' && /^[0-9a-f]{64}$/.test(raw.sha256) ? raw.sha256 : ''
     };
+    if (raw.resultAtSignoff === 'pass' || raw.resultAtSignoff === 'fail' || raw.resultAtSignoff === 'incomplete') entry.resultAtSignoff = raw.resultAtSignoff;
+    if (raw.resultAcknowledged === true) entry.resultAcknowledged = true;
+    return entry;
   }
 
   function buildSignoffHistory(raw) {
@@ -192,7 +196,7 @@
     }).filter(Boolean).map(function (issue) {
       return { ref: RO.shortIssueRef(issue), severity: issue.severity, title: issue.title, owner: issue.owner };
     });
-    return {
+    const entry = {
       customerName: signoff.customerName,
       typedName: signoff.typedName,
       date: signoff.date,
@@ -205,6 +209,9 @@
       recordId: signoff.recordId || '',
       sha256: signoff.sha256 || ''
     };
+    if (signoff.resultAtSignoff) entry.resultAtSignoff = signoff.resultAtSignoff;
+    if (signoff.resultAcknowledged === true) entry.resultAcknowledged = true;
+    return entry;
   }
 
   function pushSignoffHistory(project, entry) {
@@ -236,6 +243,9 @@
       recordId: typeof raw.recordId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.recordId) ? raw.recordId : '',
       sha256: typeof raw.sha256 === 'string' && /^[0-9a-f]{64}$/.test(raw.sha256) ? raw.sha256 : ''
     };
+    // Only add result fields when they exist, so older signed records keep the same hash.
+    if (raw.resultAtSignoff === 'pass' || raw.resultAtSignoff === 'fail' || raw.resultAtSignoff === 'incomplete') signoff.resultAtSignoff = raw.resultAtSignoff;
+    if (raw.resultAcknowledged === true) signoff.resultAcknowledged = true;
     project.signoff = signoff;
     if (typeof raw.fingerprint === 'string' && /^[0-9a-f]{8,32}$/.test(raw.fingerprint)) {
       signoff.fingerprint = raw.fingerprint;
@@ -418,8 +428,11 @@
         if (clean) project.customChecks.push(clean);
       });
     }
+    if (Array.isArray(raw.runs) && raw.runs.length > 500) {
+      throw new Error('This project has ' + raw.runs.length + ' test runs. Caranthir supports up to 500 test runs in one project.');
+    }
     if (Array.isArray(raw.runs)) {
-      raw.runs.slice(0, 500).forEach(function (item) {
+      raw.runs.forEach(function (item) {
         const clean = normalizeRun(item, runSeen);
         if (clean) project.runs.push(clean);
       });
@@ -549,6 +562,8 @@
         project.signoff.customerName, project.signoff.typedName, project.signoff.date,
         project.signoff.note || '', (project.signoff.acceptedIssueIds || []).slice().sort()
       ];
+      if (project.signoff.resultAtSignoff) data.signoff.push(project.signoff.resultAtSignoff);
+      if (project.signoff.resultAcknowledged === true) data.signoff.push(true);
     }
     return RO.hashString(JSON.stringify(data));
   }
@@ -597,6 +612,90 @@
     };
   }
 
+  /* ---------- Signed digest (short verification code kept outside the app) ---------- */
+
+  function verificationCode(sha256) {
+    const text = String(sha256 || '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(text)) return '';
+    const raw = text.slice(0, 16).toUpperCase();
+    return raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8, 12) + '-' + raw.slice(12, 16);
+  }
+
+  function signedDigest(project) {
+    if (!project || !project.signoff || !project.signoff.sha256 || !project.signoff.recordId) return null;
+    const results = computeResults(project);
+    return {
+      format: 'caranthir-signed-digest',
+      version: 1,
+      projectId: project.id,
+      recordId: project.signoff.recordId,
+      sha256: project.signoff.sha256,
+      verificationCode: verificationCode(project.signoff.sha256),
+      signedAt: project.signoff.signedAt || '',
+      customer: project.customer || '',
+      site: project.site || '',
+      robotModel: project.robotModel || '',
+      serial: project.serial || '',
+      signer: project.signoff.typedName || '',
+      measuredResult: results.overall,
+      resultAtSignoff: project.signoff.resultAtSignoff || results.overall
+    };
+  }
+
+  function verifyDigest(project, raw) {
+    const digest = isPlainObject(raw) ? raw : null;
+    const sha = digest && typeof digest.sha256 === 'string' ? digest.sha256 : '';
+    const recordId = digest && typeof digest.recordId === 'string' ? digest.recordId : '';
+    const code = verificationCode(sha);
+    if (!digest || digest.format !== 'caranthir-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
+      return {
+        state: 'invalid', label: 'NOT A DIGEST',
+        message: 'This file is not a valid Caranthir signed digest, or its verification code does not match its hash.',
+        recordId: recordId, verificationCode: code, stored: sha, computed: ''
+      };
+    }
+    const base = { recordId: recordId, verificationCode: code, stored: sha, computed: '' };
+    if (!project || !project.signoff) {
+      return Object.assign(base, {
+        state: 'missing', label: 'NOT ON THIS DEVICE',
+        message: 'No signed project with this record is saved on this device. Import the project JSON backup first, then verify the digest again.'
+      });
+    }
+    const stored = project.signoff.sha256 || '';
+    if (project.signoff.recordId !== recordId || stored !== sha) {
+      return Object.assign(base, {
+        state: 'different', label: 'DIFFERENT RECORD', computed: stored,
+        message: 'This digest belongs to record ' + recordId + '. The project on this device is ' + (project.signoff.recordId || 'not signed') + '.'
+      });
+    }
+    const verified = verifyProjectHash(project);
+    const out = Object.assign(base, { computed: verified.computed || stored });
+    if (verified.state === 'valid' && verified.signatureCurrent) {
+      // The hash binds the record, not the digest metadata. Check every printed
+      // detail against the signed project so edited customer, signer or result
+      // fields cannot pass as a match.
+      const expected = signedDigest(project);
+      const fields = ['projectId', 'signedAt', 'customer', 'site', 'robotModel', 'serial', 'signer', 'measuredResult', 'resultAtSignoff'];
+      const altered = fields.filter(function (name) {
+        return String(expected[name] === null || expected[name] === undefined ? '' : expected[name]) !== String(digest[name] === null || digest[name] === undefined ? '' : digest[name]);
+      });
+      if (altered.length) {
+        return Object.assign(out, {
+          state: 'altered', label: 'DIGEST ALTERED', alteredFields: altered,
+          message: 'The hash and verification code match, but the digest details do not match the signed record on this device (' + altered.join(', ') + ').'
+        });
+      }
+      return Object.assign(out, {
+        state: 'valid', label: 'DIGEST MATCH',
+        message: 'This digest matches the signed record on this device, and the record hash is valid.'
+      });
+    }
+    return Object.assign(out, {
+      state: 'changed', label: 'CHANGED',
+      message: 'This digest matches the signed hash, but the record on this device was changed after sign-off.'
+    });
+  }
+
   /* ---------- Measured results ---------- */
 
   function roundTo(value, places) {
@@ -609,26 +708,115 @@
     return String(roundTo(Number(value), 2));
   }
 
+  // Exact decimal comparison helpers. Using binary floats for an "exact" check
+  // can flip a boundary, for example 0.1 + 0.2 > 0.3 or 57 / 100 * 100 < 57.
+  function pow10Big(exp) {
+    let value = 1n;
+    for (let i = 0; i < exp; i += 1) value *= 10n;
+    return value;
+  }
+
+  function decimalParts(value) {
+    let text = String(Number(value)).toLowerCase();
+    let exp = 0;
+    const ePos = text.indexOf('e');
+    if (ePos !== -1) {
+      exp = Number(text.slice(ePos + 1));
+      text = text.slice(0, ePos);
+    }
+    let sign = 1n;
+    if (text.charAt(0) === '-') { sign = -1n; text = text.slice(1); }
+    else if (text.charAt(0) === '+') text = text.slice(1);
+    const dot = text.indexOf('.');
+    const intPart = dot === -1 ? text : text.slice(0, dot);
+    const fracPart = dot === -1 ? '' : text.slice(dot + 1);
+    const scale = fracPart.length - exp;
+    let digits = BigInt((intPart || '0') + fracPart);
+    if (scale < 0) return { value: digits * sign * pow10Big(-scale), scale: 0 };
+    return { value: digits * sign, scale: scale };
+  }
+
+  function decimalSumLE(leftParts, rightParts) {
+    let scale = 0;
+    leftParts.concat(rightParts).forEach(function (part) { if (part.scale > scale) scale = part.scale; });
+    function sum(parts) {
+      return parts.reduce(function (total, part) {
+        return total + part.value * pow10Big(scale - part.scale);
+      }, 0n);
+    }
+    return sum(leftParts) <= sum(rightParts);
+  }
+
   function computeResults(project) {
     const targets = normalizeTargets(project && project.targets);
     const runs = (Array.isArray(project && project.runs) ? project.runs : []).filter(function (run) {
-      return run && run.actualSeconds !== null && run.actualSeconds !== undefined && isFinite(Number(run.actualSeconds));
+      if (!run || run.actualSeconds === null || run.actualSeconds === undefined) return false;
+      const value = Number(run.actualSeconds);
+      return isFinite(value) && value > 0 && value <= 86400;
     });
     const count = runs.length;
     const seconds = runs.map(function (run) { return Number(run.actualSeconds); });
-    const totalSeconds = roundTo(seconds.reduce(function (sum, n) { return sum + n; }, 0), 2);
-    const mean = count ? roundTo(totalSeconds / count, 2) : null;
-    let median = null;
+    const secondParts = seconds.map(decimalParts);
+    const secondScale = secondParts.reduce(function (max, part) { return Math.max(max, part.scale); }, 0);
+    const totalScaled = secondParts.reduce(function (sum, part) {
+      return sum + part.value * pow10Big(secondScale - part.scale);
+    }, 0n);
+    const totalRaw = seconds.reduce(function (sum, n) { return sum + n; }, 0);
+    const totalSeconds = roundTo(totalRaw, 2);
+    const meanRaw = count ? totalRaw / count : null;
+    const mean = meanRaw === null ? null : roundTo(meanRaw, 2);
+    const sortedSeconds = count ? seconds.slice().sort(function (a, b) { return a - b; }) : [];
+    let medianRaw = null;
     if (count) {
-      const sorted = seconds.slice().sort(function (a, b) { return a - b; });
-      const mid = Math.floor(sorted.length / 2);
-      median = sorted.length % 2 === 1 ? roundTo(sorted[mid], 2) : roundTo((sorted[mid - 1] + sorted[mid]) / 2, 2);
+      const mid = Math.floor(sortedSeconds.length / 2);
+      medianRaw = sortedSeconds.length % 2 === 1 ? sortedSeconds[mid] : (sortedSeconds[mid - 1] + sortedSeconds[mid]) / 2;
     }
+    const median = medianRaw === null ? null : roundTo(medianRaw, 2);
     const passed = runs.filter(function (run) { return run.result === 'pass'; }).length;
-    const successRate = count ? roundTo((passed / count) * 100, 1) : null;
-    const totalInterventions = runs.reduce(function (sum, run) { return sum + (Number(run.interventions) || 0); }, 0);
-    let interventionsPerHour = null;
-    if (count) interventionsPerHour = totalSeconds > 0 ? roundTo((totalInterventions * 3600) / totalSeconds, 2) : (totalInterventions > 0 ? null : 0);
+    const successRateRaw = count ? (passed / count) * 100 : null;
+    const successRate = successRateRaw === null ? null : roundTo(successRateRaw, 1);
+    // 95% Wilson score interval for the success rate. The lower bound does not
+    // change the PASS/FAIL result, but a PASS whose lower bound is below the
+    // success target cannot be signed off until more runs support the target.
+    let successLowerExact = null;
+    let successLower95 = null;
+    let successUpper95 = null;
+    if (count) {
+      const z = 1.96;
+      const p = passed / count;
+      const denom = 1 + (z * z) / count;
+      const center = p + (z * z) / (2 * count);
+      const half = z * Math.sqrt((p * (1 - p)) / count + (z * z) / (4 * count * count));
+      successLowerExact = ((center - half) / denom) * 100;
+      successLower95 = roundTo(successLowerExact, 1);
+      successUpper95 = roundTo(((center + half) / denom) * 100, 1);
+    }
+    const totalInterventions = runs.reduce(function (sum, run) {
+      const n = Math.round(Number(run.interventions));
+      return sum + (isFinite(n) && n > 0 ? n : 0);
+    }, 0);
+    const interventionsPerHour = count ? roundTo((totalInterventions * 3600) / totalRaw, 2) : null;
+
+    const cycleTarget = targets.cycleTime === null ? null : decimalParts(targets.cycleTime);
+    const successTarget = targets.minSuccessRate === null ? null : decimalParts(targets.minSuccessRate);
+    const interventionsTarget = targets.maxInterventionsPerHour === null ? null : decimalParts(targets.maxInterventionsPerHour);
+    let cyclePass = null;
+    if (cycleTarget && count) {
+      const sortedParts = sortedSeconds.map(decimalParts);
+      const mid = Math.floor(sortedParts.length / 2);
+      const meanOk = decimalSumLE(secondParts, [{ value: cycleTarget.value * BigInt(count), scale: cycleTarget.scale }]);
+      const medianOk = sortedParts.length % 2 === 1
+        ? decimalSumLE([sortedParts[mid]], [cycleTarget])
+        : decimalSumLE([sortedParts[mid - 1], sortedParts[mid]], [{ value: cycleTarget.value * 2n, scale: cycleTarget.scale }]);
+      cyclePass = meanOk && medianOk;
+    }
+    const successPass = successTarget && count
+      ? BigInt(passed) * 100n * pow10Big(successTarget.scale) >= successTarget.value * BigInt(count)
+      : null;
+    const successCaution = successPass === true && successLowerExact < targets.minSuccessRate;
+    const interventionsPass = interventionsTarget && count
+      ? BigInt(totalInterventions) * 3600n * pow10Big(secondScale) * pow10Big(interventionsTarget.scale) <= interventionsTarget.value * totalScaled
+      : null;
 
     const missing = [];
     if (targets.cycleTime === null) missing.push('Target cycle time in seconds');
@@ -645,7 +833,7 @@
         missingText: 'Set a target cycle time in seconds.',
         targetText: targets.cycleTime === null ? 'Not set' : 'Mean and median at or below ' + fmtNum(targets.cycleTime) + ' s',
         actualText: count ? 'Mean ' + fmtNum(mean) + ' s, median ' + fmtNum(median) + ' s' : 'No runs yet',
-        pass: targets.cycleTime === null || !count ? null : (mean <= targets.cycleTime && median <= targets.cycleTime)
+        pass: cyclePass
       },
       {
         key: 'success',
@@ -655,7 +843,7 @@
         missingText: 'Set a minimum success rate between 0 and 100 percent.',
         targetText: targets.minSuccessRate === null ? 'Not set' : 'At least ' + fmtNum(targets.minSuccessRate) + '% of runs pass',
         actualText: count ? fmtNum(successRate) + '% (' + passed + ' of ' + count + ' ' + (count === 1 ? 'run' : 'runs') + ' pass)' : 'No runs yet',
-        pass: targets.minSuccessRate === null || !count ? null : successRate >= targets.minSuccessRate
+        pass: successPass
       },
       {
         key: 'interventions',
@@ -664,8 +852,8 @@
         missing: targets.maxInterventionsPerHour === null,
         missingText: 'Set a maximum number of human interventions per hour.',
         targetText: targets.maxInterventionsPerHour === null ? 'Not set' : 'At most ' + fmtNum(targets.maxInterventionsPerHour) + ' per hour',
-        actualText: count ? (interventionsPerHour === null ? 'No run time recorded' : fmtNum(interventionsPerHour) + ' per hour (' + totalInterventions + ' in ' + fmtNum(totalSeconds) + ' s)') : 'No runs yet',
-        pass: targets.maxInterventionsPerHour === null || !count ? null : (interventionsPerHour !== null && interventionsPerHour <= targets.maxInterventionsPerHour)
+        actualText: count ? fmtNum(interventionsPerHour) + ' per hour (' + totalInterventions + ' in ' + fmtNum(totalSeconds) + ' s)' : 'No runs yet',
+        pass: interventionsPass
       },
       {
         key: 'runs',
@@ -675,12 +863,13 @@
         missingText: 'Set the minimum number of mission runs.',
         targetText: targets.minRuns === null ? 'Not set' : 'At least ' + fmtNum(targets.minRuns) + ' ' + (targets.minRuns === 1 ? 'run' : 'runs'),
         actualText: count + ' ' + (count === 1 ? 'run' : 'runs'),
-        pass: targets.minRuns === null ? null : count >= targets.minRuns
+        pass: targets.minRuns === null ? null : (count >= targets.minRuns ? true : null)
       }
     ];
 
     let overall = 'pass';
     if (missing.length || !count) overall = 'incomplete';
+    else if (targets.minRuns !== null && count < targets.minRuns) overall = 'incomplete';
     else if (checks.some(function (check) { return check.pass === false; })) overall = 'fail';
 
     return {
@@ -690,6 +879,9 @@
       mean: mean,
       median: median,
       successRate: successRate,
+      successLower95: successLower95,
+      successUpper95: successUpper95,
+      successCaution: successCaution,
       totalSeconds: totalSeconds,
       totalInterventions: totalInterventions,
       interventionsPerHour: interventionsPerHour,
@@ -758,6 +950,9 @@
 
   function statusFor(project, stats) {
     if (stats.signoffState === 'current') {
+      const signedResult = project.signoff && project.signoff.resultAtSignoff ? project.signoff.resultAtSignoff : computeResults(project).overall;
+      if (signedResult === 'fail') return { key: 'signed', label: 'Signed - targets not met', short: 'Signed - FAIL', tone: 'bad' };
+      if (signedResult === 'incomplete') return { key: 'signed', label: 'Signed - results not ready', short: 'Signed - NOT READY', tone: 'warn' };
       return { key: 'signed', label: 'Signed - ready to export', short: 'Signed', tone: 'ok' };
     }
     if (stats.signoffState === 'stale') {
@@ -769,17 +964,30 @@
     if (stats.openCritical > 0) {
       return { key: 'blocked', label: 'Critical issue open', short: 'Blocked', tone: 'bad' };
     }
+    const measured = computeResults(project);
+    if (measured.overall === 'fail') {
+      return { key: 'results-fail', label: 'Measured targets not met', short: 'Not met', tone: 'bad' };
+    }
+    if (measured.overall === 'incomplete') {
+      return { key: 'results-incomplete', label: 'Measured results not ready', short: 'Not ready', tone: 'warn' };
+    }
+    if (measured.overall === 'pass' && measured.successCaution) {
+      return { key: 'results-caution', label: 'Not enough runs to confirm PASS', short: 'Need runs', tone: 'warn' };
+    }
     return { key: 'ready', label: 'Ready for sign-off', short: 'Ready', tone: 'ready' };
   }
 
   function signoffBlockers(project) {
     const stats = getStats(project);
     const openIssues = project.issues.filter(isOpenIssue);
+    const results = computeResults(project);
     return {
       unanswered: stats.unanswered,
       criticalOpen: openIssues.filter(function (issue) { return issue.severity === 'critical'; }),
       openIssues: openIssues,
       settingsMissing: RO.SETTINGS.length - stats.settingsRecorded,
+      cautionBlock: results.overall === 'pass' && results.successCaution,
+      results: results,
       stats: stats
     };
   }
@@ -1636,6 +1844,15 @@
       throw new Error('Accept or resolve every open issue before signing. ' + RO.fmtCount(missing, 'open issue is', 'open issues are') + ' not accepted.');
     }
     if (!signature) throw new Error('Draw your signature in the box.');
+    const results = computeResults(project);
+    const resultOutcome = results.overall;
+    if (resultOutcome === 'pass' && results.successCaution) {
+      throw new Error('Not enough runs to confirm PASS. The success rate passes on the point estimate, but its 95% lower confidence bound (' + results.successLower95 + '%) is below the ' + results.targets.minSuccessRate + '% target. Add more runs before signing a PASS result.');
+    }
+    if (resultOutcome !== 'pass' && draft.acceptResults !== true) {
+      const label = resultOutcome === 'fail' ? 'FAIL' : 'NOT READY';
+      throw new Error('The measured acceptance result is ' + label + '. Confirm that the customer accepts this result before signing.');
+    }
     const stamp = nowISO();
     const previous = project.signoff;
     const candidate = {
@@ -1645,11 +1862,13 @@
       date: date,
       acceptedIssueIds: accepted,
       note: note,
+      resultAtSignoff: resultOutcome,
       signedAt: stamp,
       fingerprint: '',
       recordId: '',
       sha256: ''
     };
+    if (resultOutcome !== 'pass') candidate.resultAcknowledged = true;
     project.signoff = candidate;
     candidate.fingerprint = computeFingerprint(project);
     if (!candidate.fingerprint) {
@@ -1893,7 +2112,9 @@
     setInitial('wifi_ssid', 'NW-DESPATCH-ROBOT', 'Sam Patel (Site IT)', start, '5 GHz network for robots only.');
     setInitial('wifi_channel', '44 (5 GHz)', 'Sam Patel (Site IT)', start, '');
 
-    project.targets = { cycleTime: 60, minSuccessRate: 90, maxInterventionsPerHour: 8, minRuns: 3 };
+    // 3 of 3 passing runs have a 95% Wilson lower bound of 43.8%, so the demo
+    // success target is 40% and the demo stays signable under the small-sample gate.
+    project.targets = { cycleTime: 60, minSuccessRate: 40, maxInterventionsPerHour: 8, minRuns: 3 };
     const runStart = toLocalISO(1, 13, 0);
     project.runs = [
       {
@@ -1920,6 +2141,7 @@
       date: today,
       acceptedIssueIds: [issueDock.id, issueWifi.id],
       note: 'Accepted with the open items listed. Manual docking procedure stays in place until the dock shroud is refitted on 22 Dec.',
+      resultAtSignoff: 'pass',
       signedAt: nowISO(),
       fingerprint: '',
       recordId: '',
@@ -1985,6 +2207,9 @@
     computeResults: computeResults,
     computeRecordHash: computeRecordHash,
     verifyProjectHash: verifyProjectHash,
+    verificationCode: verificationCode,
+    signedDigest: signedDigest,
+    verifyDigest: verifyDigest,
     auditEntryHash: auditEntryHash,
     appendAudit: appendAudit,
     verifyAudit: verifyAudit,

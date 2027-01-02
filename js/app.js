@@ -26,6 +26,7 @@
   const photoInput = document.getElementById('photo-input');
   const importInput = document.getElementById('import-input');
   const verifyInput = document.getElementById('verify-input');
+  const digestInput = document.getElementById('digest-input');
   const snapshotInput = document.getElementById('snapshot-input');
 
   const TABS = [
@@ -426,7 +427,7 @@
     items.sort(function (a, b) {
       if (sort === 'name') return String(a.project.customer).toLowerCase().localeCompare(String(b.project.customer).toLowerCase());
       if (sort === 'status') {
-        const rank = { signed: 0, ready: 1, stale: 2, commissioning: 3, blocked: 4 };
+        const rank = { signed: 0, ready: 1, stale: 2, commissioning: 3, blocked: 4, 'results-fail': 5, 'results-incomplete': 6 };
         const ra = rank[a.stats.status.key] !== undefined ? rank[a.stats.status.key] : 9;
         const rb = rank[b.stats.status.key] !== undefined ? rank[b.stats.status.key] : 9;
         if (ra !== rb) return ra - rb;
@@ -1318,6 +1319,8 @@
     if (outcome === 'pass') { badge = 'PASS'; badgeSub = 'Every acceptance target is met.'; }
     else if (outcome === 'fail') { badge = 'FAIL'; badgeSub = 'One or more acceptance targets are not met.'; }
     else if (!res.runCount) { badgeSub = 'No test runs recorded yet.'; }
+    else if (res.missing.length) { badgeSub = 'Set the missing acceptance targets.'; }
+    else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) { badgeSub = 'Not enough runs yet. Record at least ' + res.targets.minRuns + '.'; }
 
     const metric = function (label, value, sub) {
       return '<div class="result-metric"><span class="rm-label">' + esc(label) + '</span><span class="rm-value">' + esc(value) + '</span>' + (sub ? '<span class="rm-sub">' + esc(sub) + '</span>' : '') + '</div>';
@@ -1352,6 +1355,12 @@
     }
     if (!res.runCount) {
       notices += '<div class="notice notice-info">' + icon('info', 18) + '<div><strong>No test runs recorded yet.</strong> Run at least one mission test to measure the targets. <a href="#/p/' + esc(project.id) + '/runs">Go to Run tests</a></div></div>';
+    } else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) {
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div><strong>Not enough test runs yet.</strong> ' + res.runCount + ' of ' + res.targets.minRuns + ' required runs recorded. <a href="#/p/' + esc(project.id) + '/runs">Go to Run tests</a></div></div>';
+    }
+    if (res.successCaution) {
+      const cautionBlocked = res.overall === 'pass';
+      notices += '<div class="notice ' + (cautionBlocked ? 'notice-warn' : 'notice-info') + ' confidence-caution" data-role="confidence-caution">' + icon(cautionBlocked ? 'alert' : 'info', 18) + '<div><strong>' + (cautionBlocked ? 'Not enough runs to confirm PASS.' : 'Small-sample caution.') + '</strong> ' + res.passed + ' of ' + res.runCount + ' runs pass (' + fmtSeconds(res.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(res.successLower95, 1) + '%, below the ' + fmtSeconds(res.targets.minSuccessRate, 1) + '% target. ' + (cautionBlocked ? 'Sign-off with PASS is blocked until more runs raise the lower bound to the target.' : 'Add more runs before claiming the target with 95% confidence.') + '</div></div>';
     }
 
     const runRows = res.runCount
@@ -2498,6 +2507,11 @@
     const signoff = project.signoff;
     const accepted = acceptedOpenIssues(project);
     const pid = esc(project.id);
+    const resultOutcome = signoff.resultAtSignoff || S.computeResults(project).overall;
+    const resultLabel = resultOutcome === 'pass' ? 'PASS' : (resultOutcome === 'fail' ? 'FAIL' : 'NOT READY');
+    const heading = resultOutcome === 'pass' ? 'Signed and accepted' : (resultOutcome === 'fail' ? 'Signed with targets not met' : 'Signed with measured results not ready');
+    const chipTone = resultOutcome === 'pass' ? 'ok' : (resultOutcome === 'fail' ? 'bad' : 'warn');
+    const chipText = resultOutcome === 'pass' ? 'Current' : 'Current - ' + resultLabel;
     const acceptedHtml = accepted.length
       ? '<ul class="accepted-list">' + accepted.map(function (issue) {
           return '<li>' + issueSeverityPill(issue.severity) + '<div><strong>' + esc(issue.title) + '</strong><span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span><span>Owner: ' + esc(issue.owner) + '</span></div></li>';
@@ -2508,8 +2522,8 @@
       '<div class="signed-card">' +
         '<div class="signed-head">' +
           '<span class="seal">' + icon('check', 24) + '</span>' +
-          '<div class="signed-head-copy"><p class="eyebrow">SIGN-OFF RECORDED</p><h3>Signed and accepted</h3><p>Signed ' + esc(RO.fmtDateTime(signoff.signedAt)) + ' by ' + esc(signoff.typedName) + ' for ' + esc(signoff.customerName) + '.</p></div>' +
-          '<span class="status-chip" data-tone="ok"><span class="status-dot"></span>Current</span>' +
+          '<div class="signed-head-copy"><p class="eyebrow">SIGN-OFF RECORDED</p><h3>' + heading + '</h3><p>Signed ' + esc(RO.fmtDateTime(signoff.signedAt)) + ' by ' + esc(signoff.typedName) + ' for ' + esc(signoff.customerName) + '. Measured result: ' + resultLabel + '.</p></div>' +
+          '<span class="status-chip" data-tone="' + chipTone + '"><span class="status-dot"></span>' + chipText + '</span>' +
         '</div>' +
         '<div class="signed-body">' +
           '<div class="signature-display">' +
@@ -2523,10 +2537,12 @@
             '<div><dt>Typed name</dt><dd>' + esc(signoff.typedName) + '</dd></div>' +
             '<div><dt>Sign-off date</dt><dd>' + esc(RO.fmtDate(signoff.date)) + '</dd></div>' +
             '<div><dt>Recorded</dt><dd>' + esc(RO.fmtDateTime(signoff.signedAt)) + '</dd></div>' +
+            '<div><dt>Measured result</dt><dd>' + resultLabel + '</dd></div>' +
           '</dl>' +
         '</div>' +
         '<div class="signed-proof">' +
           '<div class="proof-row"><p class="mini-label">RECORD ID</p><p class="record-id mono">' + esc(signoff.recordId || 'Not assigned') + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p></div>' +
           '<div class="proof-row"><p class="mini-label">SHA-256 RECORD HASH</p><p class="record-hash mono">' + esc(signoff.sha256 || 'Not recorded. Sign again to create a hash.') + '</p></div>' +
         '</div>' +
         '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
@@ -2547,6 +2563,7 @@
       ui.signoffDraft = { projectId: project.id, signature: null, hasStroke: false };
     }
     const blockers = S.signoffBlockers(project);
+    const result = blockers.results;
     const stale = stats.signoffState === 'stale' && old;
     const acceptedInit = new Set(old ? old.acceptedIssueIds || [] : []);
     const openSorted = blockers.openIssues.slice().sort(function (a, b) {
@@ -2565,7 +2582,29 @@
       notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.criticalOpen.length, 'critical issue is', 'critical issues are') + ' still open.</strong> Critical issues must be resolved before sign-off and cannot be accepted. <a href="#/p/' + pid + '/issues">Open issues</a></div></div>';
     }
     if (blockers.unanswered === 0 && blockers.criticalOpen.length === 0) {
-      notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div><strong>Ready for sign-off.</strong> All ' + stats.total + ' checks are answered and no critical issues are open.</div></div>';
+      if (result.overall === 'pass' && !blockers.cautionBlock) {
+        notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div><strong>Ready for sign-off.</strong> All ' + stats.total + ' checks are answered, no critical issues are open and measured results PASS.</div></div>';
+      } else if (result.overall === 'pass') {
+        // The small-sample caution notice below explains why sign-off is blocked.
+      } else if (result.overall === 'fail') {
+        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Measured results are FAIL.</strong> One or more acceptance targets are not met. Signing records a FAIL result, so the signer must confirm it below.</div></div>';
+      } else {
+        let why = 'Acceptance targets were not demonstrated.';
+        if (result.missing.length) why = 'Missing targets: ' + result.missing.join(', ') + '.';
+        else if (!result.runCount) why = 'No test runs are recorded.';
+        else if (result.targets.minRuns !== null && result.runCount < result.targets.minRuns) why = 'Only ' + result.runCount + ' of ' + result.targets.minRuns + ' required runs are recorded.';
+        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Measured results are NOT READY.</strong> ' + esc(why) + ' Signing records that the acceptance targets were not demonstrated, so the signer must confirm it below.</div></div>';
+      }
+    }
+    if (blockers.cautionBlock) {
+      notices += '<div class="notice notice-bad confidence-caution" data-role="confidence-caution">' + icon('alert', 18) + '<div><strong>Not enough runs to confirm PASS.</strong> The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%, below the ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% target. Sign-off with PASS is blocked. <a href="#/p/' + pid + '/runs">Add more runs</a> until the lower bound reaches the target.</div></div>';
+    } else if (result.successCaution) {
+      notices += '<div class="notice notice-info confidence-caution">' + icon('info', 18) + '<div><strong>Small-sample caution.</strong> The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%, below the ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% target. Add more runs to confirm the target with 95% confidence.</div></div>';
+    }
+    let resultGate = '';
+    if (result.overall !== 'pass') {
+      const resultLabel = result.overall === 'fail' ? 'FAIL' : 'NOT READY';
+      resultGate = '<div class="accept-block result-ack-block"><div class="accept-head"><h4>Confirm the measured result</h4><p>Signing a project whose measured result is ' + resultLabel + ' records that outcome in the signed record.</p></div><label class="accept-row"><input type="checkbox" id="signoff-result-ack" class="result-ack" name="acceptResults"><span class="accept-copy"><span class="accept-title">I confirm that the measured acceptance result is ' + resultLabel + ' and that the customer signs with this result recorded.</span></span></label></div>';
     }
     if (blockers.settingsMissing > 0) {
       notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the report. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
@@ -2590,7 +2629,7 @@
     return (
       panelHead('09 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
       '<form id="signoff-form" class="signoff-form" novalidate>' +
-        notices +
+        notices + resultGate +
         '<div class="signoff-card">' +
           '<h3>' + heading + '</h3>' +
           '<div class="form-grid2">' +
@@ -2609,8 +2648,8 @@
           '<div class="field"><label for="signoff-note">Note (optional)</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(old ? old.note : '') + '</textarea></div>' +
           '<div id="signoff-error" class="form-error" role="alert" hidden></div>' +
           '<div class="signoff-submit">' +
-            '<button type="submit" class="btn btn-primary btn-lg">' + icon('pen', 18) + (stale ? ' Re-sign and update acceptance' : ' Record sign-off') + '</button>' +
-            '<p class="hint">The signature is saved with this project on this device. Any later edit marks it out of date until you sign again.</p>' +
+            '<button type="submit" class="btn btn-primary btn-lg"' + (blockers.cautionBlock ? ' disabled' : '') + '>' + icon('pen', 18) + (stale ? ' Re-sign and update acceptance' : ' Record sign-off') + '</button>' +
+            '<p class="hint">' + (blockers.cautionBlock ? 'Sign-off is blocked until more runs confirm the success target at 95% confidence.' : 'The signature is saved with this project on this device. Any later edit marks it out of date until you sign again.') + '</p>' +
           '</div>' +
         '</div>' +
       '</form>' +
@@ -2720,6 +2759,7 @@
     clearFormError(errorEl);
     const elements = form.elements;
     const accepted = Array.prototype.slice.call(form.querySelectorAll('.accept-check:checked')).map(function (input) { return input.dataset.issueId; });
+    const ackBox = form.querySelector('#signoff-result-ack');
     try {
       S.signProject(project, {
         customerName: elements.customerName.value,
@@ -2727,6 +2767,7 @@
         date: elements.date.value,
         note: elements.note.value,
         acceptedIssueIds: accepted,
+        acceptResults: !!(ackBox && ackBox.checked),
         signature: ui.signoffDraft ? ui.signoffDraft.signature : null
       });
     } catch (error) {
@@ -2846,6 +2887,11 @@
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
             '<button type="button" class="btn btn-outline" data-action="verify-file">' + icon('shield', 18) + ' Verify backup file</button>' +
           '</div>' +
+          '<div class="backup-actions digest-actions">' +
+            '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' Download signed digest</button>' +
+            '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' Verify signed digest</button>' +
+          '</div>' +
+          '<p class="hint">' + (signed && S.verificationCode(project.signoff.sha256) ? 'Verification code: <strong class="mono">' + esc(S.verificationCode(project.signoff.sha256)) + '</strong>. ' : '') + 'The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
         '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
         '</section>' +
@@ -2914,6 +2960,62 @@
     downloadBlob(blob, filename);
     rerender();
     toast(saved ? 'JSON backup downloaded.' : 'JSON backup downloaded, but the backup date could not be saved because browser storage is full.', saved ? 'success' : 'warn', 4600);
+  }
+
+  function handleExportDigest() {
+    const project = getCurrentProject();
+    if (!project) return;
+    if (S.getStats(project).signoffState !== 'current') {
+      toast('Sign off the project before downloading its signed digest.', 'error');
+      return;
+    }
+    const digest = S.signedDigest(project);
+    if (!digest) {
+      toast('This project has no signed record hash yet. Sign again to create one.', 'error');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(digest, null, 2)], { type: 'application/json' });
+    const filename = 'Caranthir-digest-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + digest.recordId + '.json';
+    downloadBlob(blob, filename);
+    toast('Signed digest downloaded. Verification code ' + digest.verificationCode + '.', 'success', 4600);
+  }
+
+  async function handleVerifyDigest(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      if (file.size > 1024 * 1024) throw new Error('That digest file is larger than 1 MB.');
+      parsed = JSON.parse(await file.text());
+    } catch (error) {
+      messageDialog('Verify failed', error instanceof SyntaxError ? 'This file is not valid JSON.' : (error.message || 'The digest file could not be read.'));
+      return;
+    }
+    let project = null;
+    if (parsed && parsed.format === 'caranthir-signed-digest') {
+      project = S.state.projects.find(function (p) { return p.signoff && p.signoff.recordId === parsed.recordId; }) || S.state.projects.find(function (p) { return p.id === parsed.projectId; }) || null;
+    }
+    const r = S.verifyDigest(project, parsed);
+    const itemState = r.state === 'valid' ? 'valid' : ((r.state === 'changed' || r.state === 'altered') ? 'changed' : 'none');
+    const local = project && project.signoff ? '<p class="verify-line"><span class="mini-label">PROJECT ON THIS DEVICE</span><span>' + esc(project.customer) + ' (' + esc(project.serial) + ')</span></p>' : '';
+    openModal(
+      '<div class="modal-head">' +
+        '<div><p class="eyebrow">VERIFY SIGNED DIGEST</p><h2 id="modal-title">Signed digest check</h2></div>' +
+        '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<p class="modal-intro">The digest is checked against its own verification code and against the signed project on this device. Import the project JSON backup first if the record is not on this device.</p>' +
+        '<ul class="verify-list"><li class="verify-item" data-state="' + itemState + '" data-digest-state="' + r.state + '">' +
+          '<div class="verify-head"><strong>' + esc(r.label) + '</strong><span class="verify-state">' + esc(r.label) + '</span></div>' +
+          '<p class="verify-detail">' + esc(r.message) + '</p>' +
+          (r.recordId ? '<p class="verify-line"><span class="mini-label">RECORD ID</span><span class="mono">' + esc(r.recordId) + '</span></p>' : '') +
+          (r.verificationCode ? '<p class="verify-line"><span class="mini-label">VERIFICATION CODE</span><span class="mono">' + esc(r.verificationCode) + '</span></p>' : '') +
+          (r.stored ? '<p class="verify-line"><span class="mini-label">HASH IN DIGEST</span><span class="mono verify-hash">' + esc(r.stored) + '</span></p>' : '') +
+          (r.computed ? '<p class="verify-line"><span class="mini-label">HASH ON THIS DEVICE</span><span class="mono verify-hash">' + esc(r.computed) + '</span></p>' : '') +
+          local +
+        '</li></ul>' +
+      '</div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-action="close-modal">Close</button></div>'
+    );
   }
 
   function csvCell(value) {
@@ -3022,6 +3124,7 @@
       lines.push('Sign-off: signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date));
       if (project.signoff.recordId) lines.push('Record ID: ' + project.signoff.recordId);
       if (project.signoff.sha256) lines.push('SHA-256: ' + project.signoff.sha256);
+      if (project.signoff.sha256) lines.push('Verification code: ' + S.verificationCode(project.signoff.sha256));
     }
     else if (stats.signoffState === 'stale') lines.push('Sign-off: signature out of date. Sign again.');
     else lines.push('Sign-off: not signed.');
@@ -3856,6 +3959,14 @@
     });
   }
 
+  if (digestInput) {
+    digestInput.addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (file) handleVerifyDigest(file);
+    });
+  }
+
   if (snapshotInput) {
     snapshotInput.addEventListener('change', function (event) {
       const file = event.target.files && event.target.files[0];
@@ -4547,6 +4658,8 @@
     },
     'export-pdf': function (target) { handleExportPdf(target); },
     'export-json': function () { handleExportJson(); },
+    'export-digest': function () { handleExportDigest(); },
+    'verify-digest': function () { if (digestInput) { digestInput.value = ''; digestInput.click(); } },
     'copy-summary': function () { handleCopySummary(); },
     'export-all-json': function () { handleExportAll(); },
     'import-json': function () { importInput.value = ''; importInput.click(); }
