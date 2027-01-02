@@ -556,10 +556,14 @@ function forbidden(text) {
       ok(await page.locator('#export-pdf-btn').isDisabled(), 'PDF export is disabled while the signature is stale');
       includes(await txt(page.locator('.ready-list')), 'Signature is out of date');
       await openTab(page, 'signoff');
-      includes(await txt(page.locator('.notice-warn')), 'Signature out of date.');
-      includes(await txt(page.locator('.notice-warn')), 'sign again');
+      const staleNotice = page.locator('.notice-warn', { hasText: 'Signature out of date.' });
+      includes(await txt(staleNotice), 'Signature out of date.');
+      includes(await txt(staleNotice), 'sign again');
+      includes(await txt(page.locator('.notice-warn', { hasText: 'Measured results are NOT READY.' })), 'Measured results are NOT READY.');
       ok((await page.locator('#signoff-typed').inputValue()) === 'Jordan Ellis', 'Typed name is prefilled for re-signing');
       ok((await page.locator('.accept-check').isChecked()) === true, 'Previous acceptance is preserved for re-signing');
+      ok((await page.locator('#signoff-result-ack').count()) === 1, 'NOT READY result confirmation is required again for re-signing');
+      await page.locator('#signoff-result-ack').check();
       await drawSignature(page);
       await page.locator('#signoff-form button[type="submit"]').click();
       await page.locator('.signed-card').waitFor({ state: 'visible' });
@@ -747,7 +751,7 @@ function forbidden(text) {
       includes(await txt(page.locator('.band-title h1')), 'Acme Cold Storage');
       includes(await txt(page.locator('.band-site')), 'Bay 4, Coventry');
       includes(await txt(page.locator('.bp-label')), '100% of checklist complete');
-      includes(await txt(page.locator('.band-eyebrow .status-chip')), 'Signed - ready to export');
+      includes(await txt(page.locator('.band-eyebrow .status-chip')), 'Signed - results not ready');
       ok((await page.locator('.check-item[data-result="fail"]').count()) === 1, 'Imported failed check present');
       ok((await page.locator('.check-item .photo-replace img').count()) === 1, 'Imported checklist photo present');
       const project = await storedProject(page);
@@ -811,16 +815,17 @@ function forbidden(text) {
     });
 
     await step('Backup, import and offline', 'Service worker caches the full app and jsPDF; app reloads and exports PDF while offline', async () => {
-      const cacheKeys = await page.evaluate(async () => {
+      const swVersion = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1];
+      const cacheKeys = await page.evaluate(async (version) => {
         await navigator.serviceWorker.ready;
         for (let i = 0; i < 60; i += 1) {
-          const cache = await caches.open('caranthir-shell-v27');
+          const cache = await caches.open(version);
           const keys = (await cache.keys()).map((r) => r.url);
           if (keys.length >= 14 && keys.some((u) => u.includes('jspdf.umd.min.js'))) return keys;
           await new Promise((r) => setTimeout(r, 250));
         }
         return [];
-      });
+      }, swVersion);
       ok(cacheKeys.length >= 14, 'Offline cache has the app shell and jsPDF (keys: ' + cacheKeys.length + ')');
       ok(cacheKeys.some((u) => u.includes('jspdf.umd.min.js')), 'jsPDF is in the offline cache');
       for (const asset of ['index.html', 'styles.css', 'js/app.js', 'js/store.js', 'js/pdf.js', 'js/core.js', 'js/demo-assets.js', 'manifest.webmanifest']) {
@@ -1920,6 +1925,7 @@ function forbidden(text) {
       const digest = JSON.parse(fs.readFileSync(digestFile, 'utf8'));
       ok(digest.format === 'caranthir-signed-digest' && digest.recordId === recordId && digest.sha256 === recordHash, 'Digest has the record ID and hash');
       ok(digest.verificationCode === recordHash.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), 'Digest has the verification code: ' + digest.verificationCode);
+      let chooser;
       [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
       await chooser.setFiles(digestFile);
       await page.locator('.verify-item[data-digest-state]').waitFor();
@@ -1938,7 +1944,7 @@ function forbidden(text) {
       await page.locator('.modal').waitFor({ state: 'detached' });
 
       // Verify the clean file through the UI.
-      let [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-file"]').click()]);
+      [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-file"]').click()]);
       await chooser.setFiles(backupFile);
       await page.locator('.verify-item').waitFor();
       ok((await page.locator('.verify-item').first().getAttribute('data-state')) === 'valid', 'Good backup verifies as VALID');
