@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const RO = (window.RobotIQ = window.RobotIQ || {});
+  const RO = window.Caranthir;
 
   const FALLBACK_RULES = {
     version: '1.0',
