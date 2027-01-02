@@ -22,7 +22,7 @@ vm.createContext(ctx);
 ['core.js', 'rules.js', 'store.js'].forEach(function (file) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', file), 'utf8'), ctx);
 });
-const RO = ctx.window.RobotIQ;
+const RO = ctx.window.Caranthir;
 const S = RO.Store;
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -326,6 +326,7 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   S.signProject(p, draft({ customerName: 'Digest Customer' }));
   const digest = S.signedDigest(p);
   ok(digest && digest.format === 'caranthir-signed-digest' && digest.sha256 === p.signoff.sha256 && digest.recordId === p.signoff.recordId, 'digest must carry the record ID and hash');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { format: 'attest-signed-digest' })).state === 'valid', 'legacy Attest digest format must remain verifiable');
   const code = S.verificationCode(p.signoff.sha256);
   ok(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(code) && digest.verificationCode === code, 'verification code must be 16 hex digits in 4 groups, got ' + code);
   ok(code === p.signoff.sha256.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), 'code must come from the first 16 hex digits of the hash');

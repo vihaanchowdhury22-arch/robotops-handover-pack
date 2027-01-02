@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const ctx = { window: {}, console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'rules.js'), 'utf8'), ctx);
-const R = ctx.window.RobotIQ.Rules;
+const R = ctx.window.Caranthir.Rules;
 const rulesFile = R.getRules();
 const jsonFile = JSON.parse(fs.readFileSync(path.join(ROOT, 'rules.json'), 'utf8'));
 
@@ -151,7 +151,8 @@ check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app t
   const bad = [];
   for (const file of files) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    const cleaned = text.replace(/window\.RobotIQ/g, 'window.INTERNAL_NAMESPACE');
+    let cleaned = text.replace(/window\.RobotIQ/g, 'window.INTERNAL_NAMESPACE');
+    if (file === 'js/core.js') cleaned = cleaned.replace(/RobotIQ/g, ''); // The legacy API alias is intentional.
     if (cleaned.indexOf('RobotIQ') !== -1) bad.push(file);
   }
   ok(bad.length === 0, 'RobotIQ text remains in: ' + bad.join(', '));
@@ -165,10 +166,18 @@ check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app t
   ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"name": "Caranthir Handover Report"'), 'manifest lacks Caranthir Handover Report');
   ok(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8').includes('"short_name": "Caranthir"'), 'manifest lacks short_name Caranthir');
   const brandFiles = files.concat(['js/i18n.js', 'js/i18n/en.js', 'js/i18n/zh.js', 'js/i18n/ja.js', 'js/i18n/ko.js', 'js/i18n/de.js', 'js/i18n/es.js', 'marketing.css', 'server.cjs', 'package.json', 'nixpacks.toml', 'qa/caranthir_audit.cjs', 'qa/engine_runner.cjs', 'qa/fetch_hf.py', 'qa/hf_loop.py']);
-  const oldBrand = brandFiles.filter((file) => /attest/i.test(fs.readFileSync(path.join(ROOT, file), 'utf8')));
+  const oldBrand = brandFiles.filter((file) => {
+    let source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    // These exact identifiers are retained only to read old customer preferences and signed digests.
+    if (file === 'js/app.js' || file === 'js/store.js' || file === 'qa/caranthir_audit.cjs') {
+      source = source.replace(/attest-signed-digest/gi, '').replace(/legacy Attest/gi, '');
+    }
+    if (file === 'js/i18n.js') source = source.replace(/attest\.lang|AttestI18n/gi, '');
+    return /attest/i.test(source);
+  });
   ok(oldBrand.length === 0, 'Old Attest name remains in: ' + oldBrand.join(', '));
-  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.3.0'"), 'app version is not 3.3.0');
-  return 'checked ' + brandFiles.length + ' files, no old brand, version 3.3.0';
+  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.4.0'"), 'app version is not 3.4.0');
+  return 'checked ' + brandFiles.length + ' files, no old brand, version 3.4.0';
 });
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {
