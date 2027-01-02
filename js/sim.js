@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const RO = (window.RobotIQ = window.RobotIQ || {});
+  const RO = window.Caranthir;
 
   const METERS_PER_UNIT = 0.16;
   const DEFAULT_WIFI_THRESHOLD = -72;

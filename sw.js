@@ -1,6 +1,6 @@
 /* Caranthir Handover Report - offline shell.
    Refresh this file when any cached file changes so installed copies pick up the new files. */
-const VERSION = 'caranthir-shell-v33';
+const VERSION = 'caranthir-shell-v34';
 const ASSETS = [
   './',
   './index.html',

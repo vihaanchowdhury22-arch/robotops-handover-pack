@@ -435,7 +435,7 @@ function forbidden(text) {
 
     await step('Mobile field flow', 'Complete the remaining checklist items (Pass, with one N/A)', async () => {
       await openTab(page, 'checklist');
-      const ids = await page.evaluate(() => window.RobotIQ.CHECKLIST.flatMap((g) => g.items.map((i) => i.id)));
+      const ids = await page.evaluate(() => window.Caranthir.CHECKLIST.flatMap((g) => g.items.map((i) => i.id)));
       for (const id of ids) {
         const current = await page.locator('.check-item[data-check-id="' + id + '"]').getAttribute('data-result');
         if (current) continue;
@@ -449,7 +449,7 @@ function forbidden(text) {
       await waitUntil(async () => (await txt(page.locator('.bp-label strong'))) === '100%', 'checklist 100%');
       const stats = await page.evaluate(() => {
         const p = JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0];
-        return window.RobotIQ.Store.getStats(p);
+        return window.Caranthir.Store.getStats(p);
       });
       ok(stats.answered === 40 && stats.pass === 38 && stats.fail === 1 && stats.na === 1, 'Stats should be 38 pass, 1 fail, 1 na (got ' + JSON.stringify(stats) + ')');
       includes(await txt(page.locator('.overview-stats')), '38 PASSED');
@@ -523,7 +523,7 @@ function forbidden(text) {
       await page.locator('.signed-card').waitFor({ state: 'visible' });
       includes(await txt(page.locator('.signed-head-copy h3')), 'Signed with measured results not ready');
       includes(await txt(page.locator('.signed-head-copy')), 'Jordan Ellis');
-      const todayLabel = await page.evaluate(() => window.RobotIQ.fmtDate(window.RobotIQ.todayISO()));
+      const todayLabel = await page.evaluate(() => window.Caranthir.fmtDate(window.Caranthir.todayISO()));
       includes(await txt(page.locator('.signed-facts')), todayLabel);
       ok((await page.locator('.signature-image img').getAttribute('src')).startsWith('data:image/png;base64,'), 'Signature image is stored and shown');
       includes(await txt(page.locator('.accepted-box')), 'Ramp at Bay 3 exceeds gradient limit');
@@ -532,7 +532,7 @@ function forbidden(text) {
       ok((await page.locator('.tabs a[href$="/signoff"] .tab-dot').count()) === 1, 'Signed dot is shown on the Sign-off tab');
       const project = await storedProject(page);
       ok(project.signoff && project.signoff.typedName === 'Jordan Ellis' && project.signoff.acceptedIssueIds.length === 1 && project.signoff.acceptedIssueIds[0] === autoIssueId, 'Sign-off data saved with accepted issue');
-      ok(await page.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Fingerprint matches current data');
+      ok(await page.evaluate(() => window.Caranthir.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Fingerprint matches current data');
       includes(await txt(page.locator('.band-eyebrow .status-chip')), 'Signed - results not ready');
       await screenshot('08-signed');
       await page.reload({ waitUntil: 'networkidle' });
@@ -569,7 +569,7 @@ function forbidden(text) {
       await page.locator('.signed-card').waitFor({ state: 'visible' });
       const project = await storedProject(page);
       ok(project.signoff.fingerprint !== fingerprintBefore, 'Re-signing creates a new fingerprint');
-      ok(await page.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'New signature matches current data');
+      ok(await page.evaluate(() => window.Caranthir.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'New signature matches current data');
       await openTab(page, 'export');
       ok(await page.locator('#export-pdf-btn').isEnabled(), 'PDF export is enabled again');
       const rows = await page.locator('.ready-row').evaluateAll((els) => els.map((el) => el.dataset.state));
@@ -649,7 +649,7 @@ function forbidden(text) {
       ok(p.issues.length === 3 && p.issues.filter((i) => i.status !== 'resolved').length === 2, 'Demo has 3 issues, 2 open');
       ok(p.settings.max_speed.value === '1.2' && p.settings.max_speed.history.length === 1, 'Demo has max speed history');
       ok(p.signoff && p.signoff.typedName === 'Daniel Whitmore' && p.signoff.acceptedIssueIds.length === 2, 'Demo has signature accepting 2 issues');
-      ok(await page.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Demo signature is current');
+      ok(await page.evaluate(() => window.Caranthir.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Demo signature is current');
       await page.screenshot({ path: path.join(OUT, 'e2e-demo-desktop.png') });
     });
 
@@ -763,7 +763,7 @@ function forbidden(text) {
       includes(await txt(page.locator('.band-title h1')), 'Acme Cold Storage');
       const after = await storedProject(page);
       ok(after.signoff && after.signoff.signature === backup.project.signoff.signature, 'Imported signature survives reload');
-      ok(await page.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Imported signature is current');
+      ok(await page.evaluate(() => window.Caranthir.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0])), 'Imported signature is current');
     });
 
     await step('Backup, import and offline', 'Importing the same backup again asks before replacing; both cancel and replace work', async () => {
@@ -1078,7 +1078,7 @@ function forbidden(text) {
       ok(restoredDemo && restoredDemo.signoff.typedName === 'Daniel Whitmore', 'Demo restored with signature');
       ok(restoredNew && restoredNew.customer === 'Bramble Logistics', 'New project restored');
       ok(restoredDemo.signoff.signature.startsWith('data:image/png;base64,'), 'Restored demo keeps the signature image');
-      ok(await page2.evaluate(() => window.RobotIQ.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects.find((p) => p.signoff))), 'Restored demo signature is current');
+      ok(await page2.evaluate(() => window.Caranthir.Store.isSignoffCurrent(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects.find((p) => p.signoff))), 'Restored demo signature is current');
       includes(await txt(page2.locator('.project-grid')), 'Northwind Furniture');
       includes(await txt(page2.locator('.project-grid')), 'Bramble Logistics');
       await page2.reload({ waitUntil: 'networkidle' });
@@ -1225,7 +1225,7 @@ function forbidden(text) {
       await openTab(page, 'export');
       includes(await txt(page.locator('.backup-status')), 'No JSON backup downloaded yet for this project.');
       ok((await page.locator('.backup-status.is-due').count()) === 1, 'Backup status is marked due');
-      const usage = await page.evaluate(() => window.RobotIQ.Store.storageUsage());
+      const usage = await page.evaluate(() => window.Caranthir.Store.storageUsage());
       ok(usage.bytes > 5000 && usage.projects.length === 1 && usage.limit === 5242880, 'Storage usage is measured');
       includes(await txt(page.locator('.storage-card')), 'of about 5 MB');
       includes(await txt(page.locator('.storage-card')), 'This project uses');
@@ -1356,7 +1356,7 @@ function forbidden(text) {
       await waitUntil(async () => (await page.locator('.check-item[data-check-id="s1_width"]').count()) === 1, 'next check clears the search');
       ok((await page.locator('#check-search').inputValue()) === '', 'Search box is empty after next check');
       await page.evaluate(() => {
-        const R = window.RobotIQ;
+        const R = window.Caranthir;
         const p = R.Store.state.projects[0];
         R.CHECKLIST.forEach((g) => g.items.forEach((i) => { if (!p.checklist[i.id].result) R.Store.setCheckResult(p, i.id, 'pass'); }));
         R.Store.save();
@@ -1718,7 +1718,7 @@ function forbidden(text) {
       ok((await page.locator('.result-badge').getAttribute('data-outcome')) === 'pass', 'Overall badge is PASS for the passing runs');
       includes(await txt(page.locator('.result-badge')), 'PASS');
       const stored = await storedProj();
-      const res = await page.evaluate((p) => window.RobotIQ.Store.computeResults(JSON.parse(JSON.stringify(p))), stored);
+      const res = await page.evaluate((p) => window.Caranthir.Store.computeResults(JSON.parse(JSON.stringify(p))), stored);
       ok(res.runCount === 3, '3 runs');
       ok(res.mean === 55.17, 'Mean is 55.17 s (got ' + res.mean + ')');
       ok(res.median === 55, 'Median is 55 s (got ' + res.median + ')');
@@ -1745,7 +1745,7 @@ function forbidden(text) {
 
       // Unit checks for the calculations on crafted input (even count median, failure rate, zero time).
       const unit = await page.evaluate(() => {
-        const R = window.RobotIQ.Store;
+        const R = window.Caranthir.Store;
         const base = (runs, targets) => ({ customer: 'x', targets: targets, runs: runs });
         const a = R.computeResults(base([
           { actualSeconds: 10, result: 'pass', interventions: 0 },
@@ -1857,13 +1857,13 @@ function forbidden(text) {
       const proof = await txt(page.locator('.signed-proof'));
       includes(proof, recordId, 'Signed card shows the record ID');
       includes(proof, recordHash, 'Signed card shows the SHA-256 hash');
-      const verifyCode = await page.evaluate(() => window.RobotIQ.Store.verificationCode(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0].signoff.sha256));
+      const verifyCode = await page.evaluate(() => window.Caranthir.Store.verificationCode(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0].signoff.sha256));
       ok(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(verifyCode), 'Verification code format: ' + verifyCode);
       includes(proof, verifyCode, 'Signed card shows the verification code');
-      const verified = await page.evaluate(() => window.RobotIQ.Store.verifyProjectHash(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0]));
+      const verified = await page.evaluate(() => window.Caranthir.Store.verifyProjectHash(JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0]));
       ok(verified.state === 'valid' && verified.hashValid && verified.signatureCurrent, 'Recomputed hash matches the stored hash: ' + JSON.stringify(verified));
       const sameHash = await page.evaluate(() => {
-        const R = window.RobotIQ;
+        const R = window.Caranthir;
         const p = JSON.parse(JSON.stringify(R.Store.state.projects[0]));
         const stored = p.signoff.sha256;
         delete p.signoff.sha256;
@@ -1934,6 +1934,14 @@ function forbidden(text) {
       includes(await txt(page.locator('.verify-item[data-digest-state]')), digest.verificationCode);
       await page.locator('.modal-actions [data-action="close-modal"]').click();
       await page.locator('.modal').waitFor({ state: 'detached' });
+      const legacyDigestFile = path.join(OUT, 'measured-digest-legacy.json');
+      fs.writeFileSync(legacyDigestFile, JSON.stringify(Object.assign({}, digest, { format: 'attest-signed-digest' })));
+      [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
+      await chooser.setFiles(legacyDigestFile);
+      await page.locator('.verify-item[data-digest-state="valid"]').waitFor();
+      includes(await txt(page.locator('.verify-item[data-digest-state="valid"]')), 'DIGEST MATCH');
+      await page.locator('.modal-actions [data-action="close-modal"]').click();
+      await page.locator('.modal').waitFor({ state: 'detached' });
       const badDigestFile = path.join(OUT, 'measured-digest-tampered.json');
       fs.writeFileSync(badDigestFile, JSON.stringify(Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' })));
       [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="verify-digest"]').click()]);
@@ -1991,7 +1999,7 @@ function forbidden(text) {
       await page2.locator('.check-item').first().waitFor();
       const restored = await page2.evaluate(() => {
         const p = JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0];
-        return { verify: window.RobotIQ.Store.verifyProjectHash(p), res: window.RobotIQ.Store.computeResults(p), runs: p.runs.length, targets: p.targets, strong: p.signoff.sha256 };
+        return { verify: window.Caranthir.Store.verifyProjectHash(p), res: window.Caranthir.Store.computeResults(p), runs: p.runs.length, targets: p.targets, strong: p.signoff.sha256 };
       });
       ok(restored.runs === 3 && restored.targets.cycleTime === 60, 'Restored project keeps runs and targets');
       ok(restored.res.overall === 'pass' && restored.res.mean === 55.17 && restored.res.interventionsPerHour === 65.26, 'Restored project recomputes the same results');
@@ -2252,7 +2260,7 @@ function forbidden(text) {
       ok(p.audit[0].prevHash === '0'.repeat(64), 'First audit entry links to the genesis value');
       ok(p.audit[1].prevHash === p.audit[0].hash && p.audit[2].prevHash === p.audit[1].hash, 'Audit hashes are chained to the previous entry');
       const verifyResult = await page.evaluate(() => {
-        const R = RobotIQ.Store; const R2 = window.RobotIQ;
+        const R = RobotIQ.Store; const R2 = window.Caranthir;
         const proj = JSON.parse(localStorage.getItem('robotops.handover.v1')).projects[0];
         const valid = R.verifyAudit(proj);
         const altered = JSON.parse(JSON.stringify(proj));
@@ -2357,7 +2365,7 @@ function forbidden(text) {
 
     await step('Diagnostics and simulator', 'Simulator engine: clean run, each injected fault, diagnostic reasons, fixes and all event types', async () => {
       const simResult = await page.evaluate(() => {
-        const RO = window.RobotIQ;
+        const RO = window.Caranthir;
         const allEvents = new Set();
         function make(faults) {
           let diag = null;

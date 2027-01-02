@@ -133,7 +133,7 @@ admin.html, admin.css, js/admin.js   private lead inbox and analytics page
 privacy.html            privacy notice for the demo-request form and analytics
 js/app.js               routing, public site rendering, workspace panels, actions
 js/growth.js            first-party attribution, event tracking, demo-request form
-js/core.js              checklist, settings definitions, helpers, local jsPDF path
+js/core.js              checklist, settings definitions, helpers, local jsPDF path (canonical window.Caranthir API with window.RobotIQ compatibility alias)
 js/rules.js, rules.json rule engine and readable rule file
 js/store.js             data model, saving, snapshots, audit chain, sign-off, demo project
 js/pdf.js               PDF layout and export
@@ -145,13 +145,13 @@ api/                    Vercel functions: demo-request, leads, track, analytics,
 api/_lib/               shared server modules: http, auth, validate, store (Vercel Blob or file), notify, handlers
 server.cjs              local/Node static + API server with security headers
 vercel.json             Vercel config: functions, headers, no-store on /api
-sw.js                   offline cache (caranthir-shell-v33)
+sw.js                   offline cache (caranthir-shell-v34)
 manifest.webmanifest    installable app metadata
 robots.txt, sitemap.xml SEO files for https://caranthir-handover-pack.vercel.app/
 assets/                 icons, fonts, real screenshots, og-cover.jpg
 pilot/                  pilot kit PDF and issue log CSV
 tests/                  rules, leads API, growth browser tests, fixes browser tests
-.local-tests/           full 72-step regression suite and screenshot script (untracked helpers)
+.local-tests/           full 72-step regression suite, production check and screenshot script
 qa/                     independent audit and data-loop scripts
 AUDIT.md                audit of the existing project before the transformation
 CREDITS.md              fonts, photos, screenshots and library licences

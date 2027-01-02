@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const RO = window.RobotIQ;
+  const RO = window.Caranthir;
   const KEY = RO.STORAGE_KEY;
 
   let state = { schema: 1, projects: [], templates: [] };
@@ -647,14 +647,24 @@
     const sha = digest && typeof digest.sha256 === 'string' ? digest.sha256 : '';
     const recordId = digest && typeof digest.recordId === 'string' ? digest.recordId : '';
     const code = verificationCode(sha);
-    if (!digest || digest.format !== 'caranthir-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
+    const fileCode = digest && typeof digest.verificationCode === 'string' ? digest.verificationCode.trim().slice(0, 80) : '';
+    const safeRecordId = recordId.slice(0, 80);
+    const formatOk = !!digest && (digest.format === 'caranthir-signed-digest' || digest.format === 'attest-signed-digest');
+    if (!digest || !formatOk || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId)) {
       return {
         state: 'invalid', label: 'NOT A DIGEST',
-        message: 'This file is not a valid Caranthir signed digest, or its verification code does not match its hash.',
-        recordId: recordId, verificationCode: code, stored: sha, computed: ''
+        message: 'This file is not a valid Caranthir signed digest. It needs the Caranthir digest format, a record ID, a 64-character SHA-256 hash and a verification code.',
+        recordId: safeRecordId, verificationCode: code, fileVerificationCode: fileCode, stored: sha, computed: ''
       };
     }
-    const base = { recordId: recordId, verificationCode: code, stored: sha, computed: '' };
+    if (fileCode !== code) {
+      return {
+        state: 'badcode', label: 'CODE DOES NOT MATCH',
+        message: 'The verification code in this file does not match its record hash. The hash gives ' + code + ', but the file has ' + (fileCode || 'no verification code') + '. The file was edited, or the code was copied wrong.',
+        recordId: recordId, verificationCode: code, fileVerificationCode: fileCode, stored: sha, computed: ''
+      };
+    }
+    const base = { recordId: recordId, verificationCode: code, fileVerificationCode: fileCode, stored: sha, computed: '' };
     if (!project || !project.signoff) {
       return Object.assign(base, {
         state: 'missing', label: 'NOT ON THIS DEVICE',
@@ -687,7 +697,7 @@
       }
       return Object.assign(out, {
         state: 'valid', label: 'DIGEST MATCH',
-        message: 'The digest matches the signed record on this device. The verification code matches the record hash; it does not prove who created or signed the record.'
+        message: 'The digest matches the signed record on this device. The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.'
       });
     }
     return Object.assign(out, {

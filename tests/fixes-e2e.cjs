@@ -46,7 +46,7 @@ function coreCheckIds() {
   const ctx = { window: {}, console };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8'), ctx);
-  return ctx.window.RobotIQ.CHECKLIST.flatMap((g) => g.items.map((i) => i.id));
+  return ctx.window.Caranthir.CHECKLIST.flatMap((g) => g.items.map((i) => i.id));
 }
 function oldSignedRecord() {
   const checklist = {};
@@ -99,6 +99,7 @@ function oldSignedRecord() {
   await step('Visible name is Caranthir, not RobotIQ, on screen and in the manifest', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' });
     includes(await page.locator('.brand').innerText(), 'CARANTHIR', 'Landing brand');
+    ok(await page.evaluate(() => window.Caranthir === window.RobotIQ), 'Canonical Caranthir API and legacy RobotIQ alias are identical');
     includes((await page.locator('.mkt-h1').innerText()).replace(/\s+/g, ' '), 'Robotics Deployment. Tested. Documented. Signed Off.', 'Landing headline');
     includes((await page.locator('.hero-lede').innerText()).replace(/\s+/g, ' '), 'Manage commissioning, acceptance testing, deployment performance and customer handover in one platform.', 'Hero supporting line');
     includes((await page.locator('.hero-actions').innerText()).replace(/\s+/g, ' '), 'Request a Demonstration', 'Hero primary CTA');
