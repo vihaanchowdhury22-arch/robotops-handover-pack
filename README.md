@@ -96,7 +96,7 @@ Open `http://localhost:3000/`. The public site works without a server too (doubl
 GitHub Actions runs the full quality suite on pushes and pull requests to `main` (`.github/workflows/quality.yml`). The latest successful run completed all syntax checks and test suites: 11 rule checks, 18 acceptance audits, 8 browser fixes, 72 end-to-end checks, 10 lead API checks and 13 growth/browser checks. `npm audit --audit-level=moderate` reported zero vulnerabilities in the latest audit.
 
 ```sh
-node tests/rules.test.cjs        # 11 checks: rule engine, names, i18n key parity (710 keys x 6 languages)
+node tests/rules.test.cjs        # 11 checks: rule engine, names, i18n key parity (879 keys x 6 languages)
 node tests/leads-e2e.cjs         # 10 checks: lead/track/analytics API, validation, rate limit, headers (server on port 3100)
 BASE_URL=http://127.0.0.1:3000/ node tests/fixes-e2e.cjs   # 8 browser checks: names, tabs, PDF, backups, old records
 BASE_URL=http://127.0.0.1:3000/ node .local-tests/e2e.cjs  # 72-step browser regression suite
@@ -146,7 +146,7 @@ js/pdf.js               PDF layout and export
 js/sim.js               built-in robot simulator model (no hardware, no network)
 js/demo-assets.js       embedded demo photos
 js/vendor/jspdf.umd.min.js   jsPDF 2.5.1, bundled locally (MIT)
-js/i18n.js, js/i18n/*.js     translation layer and six language packs (710 keys each)
+js/i18n.js, js/i18n/*.js     translation layer and six language packs (879 keys each)
 api/                    Vercel functions: demo-request, leads, track, analytics, health
 api/_lib/               shared server modules: http, auth, validate, store (Vercel Blob or file), notify, handlers
 server.cjs              local/Node static + API server with security headers

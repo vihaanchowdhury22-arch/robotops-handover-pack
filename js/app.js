@@ -31,6 +31,21 @@
     };
     return map[label] ? T(map[label]) : label;
   }
+  function statusShort(label) {
+    const map = {
+      'Signed': 'dshort.signed',
+      'Signed - FAIL': 'dshort.signedFail',
+      'Signed - NOT READY': 'dshort.signedIncomplete',
+      'Re-sign': 'dshort.stale',
+      'In progress': 'dshort.commissioning',
+      'Blocked': 'dshort.blocked',
+      'Not met': 'dshort.resultsFail',
+      'Not ready': 'dshort.resultsIncomplete',
+      'Need runs': 'dshort.resultsCaution',
+      'Ready': 'dshort.ready'
+    };
+    return map[label] ? T(map[label]) : label;
+  }
 
   // Caranthir keystone mark in ink, for paper backgrounds.
   function sealMark(size) {
@@ -446,53 +461,53 @@
   function measuredOutcome(project, stats) {
     if (stats.signed && project.signoff && project.signoff.resultAtSignoff) {
       const signedResult = String(project.signoff.resultAtSignoff);
-      if (signedResult === 'pass') return { text: 'PASS', tone: 'ok' };
-      if (signedResult === 'fail') return { text: 'FAIL', tone: 'bad' };
-      if (signedResult === 'incomplete') return { text: 'NOT READY', tone: 'warn' };
+      if (signedResult === 'pass') return { text: T('dash.res.pass'), tone: 'ok' };
+      if (signedResult === 'fail') return { text: T('dash.res.fail'), tone: 'bad' };
+      if (signedResult === 'incomplete') return { text: T('dash.res.notReady'), tone: 'warn' };
       return { text: signedResult.toUpperCase(), tone: '' };
     }
     let results = null;
     try { results = S.computeResults(project); } catch (error) { results = null; }
     if (!results) return { text: '—', tone: '' };
-    if (results.overall === 'pass') return { text: results.successCaution ? 'PASS · caution' : 'PASS', tone: results.successCaution ? 'warn' : 'ok' };
-    if (results.overall === 'fail') return { text: 'FAIL', tone: 'bad' };
-    if (results.overall === 'incomplete') return { text: results.runCount ? 'NOT READY' : 'No runs', tone: results.runCount ? 'warn' : '' };
+    if (results.overall === 'pass') return { text: results.successCaution ? T('dash.res.passCaution') : T('dash.res.pass'), tone: results.successCaution ? 'warn' : 'ok' };
+    if (results.overall === 'fail') return { text: T('dash.res.fail'), tone: 'bad' };
+    if (results.overall === 'incomplete') return { text: results.runCount ? T('dash.res.notReady') : T('dash.res.noRuns'), tone: results.runCount ? 'warn' : '' };
     return { text: '—', tone: '' };
   }
 
   function nextStepFor(latest) {
     if (!latest) {
-      return { icon: 'folder', title: 'Create your first site record', body: 'Add a customer, site and robot, or load the signed demo project to see the full handover flow.', action: 'new-project', label: 'New site project' };
+      return { icon: 'folder', title: T('dash.step.emptyT'), body: T('dash.step.emptyB'), action: 'new-project', label: T('dash.step.newLabel') };
     }
     const project = latest.project;
     const stats = latest.stats;
     const id = project.id;
     if (stats.signoffState === 'stale') {
-      return { icon: 'pen', title: 'Sign the record again', body: 'The record changed after sign-off, so the earlier signature is out of date and PDF export is locked.', href: '#/p/' + id + '/signoff', label: 'Open sign-off' };
+      return { icon: 'pen', title: T('dash.step.staleT'), body: T('dash.step.staleB'), href: '#/p/' + id + '/signoff', label: T('dash.step.signoffLabel') };
     }
     if (stats.signed) {
-      return { icon: 'download', title: 'Export the handover report', body: 'The record is signed and frozen. Export the PDF, a JSON backup, a signed digest or CSV.', href: '#/p/' + id + '/export', label: 'Open export' };
+      return { icon: 'download', title: T('dash.step.exportT'), body: T('dash.step.exportB'), href: '#/p/' + id + '/export', label: T('dash.step.exportLabel') };
     }
     if (stats.unanswered > 0) {
       const next = firstUncheckedItem(project);
       return {
-        icon: 'clipboard', title: 'Continue the field checks',
-        body: next ? 'Next unchecked check: ' + next.code + ' — ' + next.title : stats.unanswered + ' checks still have no result.',
-        href: '#/p/' + id + '/checklist', label: 'Open checklist'
+        icon: 'clipboard', title: T('dash.step.checksT'),
+        body: next ? Tf('dash.step.checksNext', { code: next.code, title: next.title }) : Tp('dash.step.checksLeft', stats.unanswered),
+        href: '#/p/' + id + '/checklist', label: T('dash.step.checklistLabel')
       };
     }
     if (stats.openCritical > 0) {
       return {
-        icon: 'alert', title: 'Resolve open critical issues',
-        body: stats.openCritical + ' critical issue' + (stats.openCritical === 1 ? ' is' : 's are') + ' open. Critical issues must be resolved before customer sign-off.',
-        href: '#/p/' + id + '/issues', label: 'Open issues'
+        icon: 'alert', title: T('dash.step.critT'),
+        body: Tp('dash.step.critB', stats.openCritical),
+        href: '#/p/' + id + '/issues', label: T('dash.step.issuesLabel')
       };
     }
     if (stats.signoffState === 'none') {
       const ready = measuredOutcome(project, stats);
-      return { icon: 'pen', title: 'Record the customer sign-off', body: 'All checks are answered. Measured results: ' + ready.text + '. Review the record and capture the customer signature.', href: '#/p/' + id + '/signoff', label: 'Open sign-off' };
+      return { icon: 'pen', title: T('dash.step.recordT'), body: Tf('dash.step.recordB', { result: ready.text }), href: '#/p/' + id + '/signoff', label: T('dash.step.signoffLabel') };
     }
-    return { icon: 'file', title: 'Review the record', body: 'Open the project to review checks, tests, issues and sign-off.', href: '#/p/' + id + '/checklist', label: 'Open project' };
+    return { icon: 'file', title: T('dash.step.reviewT'), body: T('dash.step.reviewB'), href: '#/p/' + id + '/checklist', label: T('dash.step.projectLabel') };
   }
 
   function kpiCard(label, value, sub, iconName, bad) {
@@ -507,30 +522,30 @@
 
   function renderDashSide(count) {
     return (
-      '<aside class="dash-side" aria-label="Workspace">' +
+      '<aside class="dash-side" aria-label="' + esc(T('dash.navAria')) + '">' +
         '<a class="dash-brand" href="#top" data-scroll="top" aria-label="Caranthir">' +
           '<span class="dash-brand-mark" aria-hidden="true"><svg viewBox="0 0 158 143" width="30" height="27" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg></span>' +
-          '<span><span class="dash-brand-name">CARANTHIR</span><span class="dash-brand-sub">Handover assurance</span></span>' +
+          '<span><span class="dash-brand-name">CARANTHIR</span><span class="dash-brand-sub">' + esc(T('dash.brandSub')) + '</span></span>' +
         '</a>' +
-        '<p class="dash-side-label">Workspace</p>' +
-        '<div class="dash-ws"><span class="dash-ws-ico">' + icon('globe', 15) + '</span><span><strong>Local workspace</strong><small>On this device</small></span></div>' +
-        '<nav class="dash-nav" aria-label="Workspace sections">' +
-          '<a class="is-active" href="#dash-top" data-scroll="dash-top">' + icon('grid', 17) + 'Dashboard</a>' +
-          '<a href="#all-projects" data-scroll="all-projects">' + icon('folder', 17) + 'Projects' + (count ? '<span class="dash-count">' + count + '</span>' : '') + '</a>' +
-          '<button type="button" data-action="new-project">' + icon('plus', 17) + 'New project</button>' +
-          '<button type="button" data-action="load-demo">' + icon('play', 16) + 'Load demo</button>' +
-          '<button type="button" data-action="import-json">' + icon('upload', 16) + 'Import backup</button>' +
-          '<button type="button" data-action="export-all">' + icon('download', 16) + 'Back up all</button>' +
+        '<p class="dash-side-label">' + esc(T('dash.projects')) + '</p>' +
+        '<div class="dash-ws"><span class="dash-ws-ico">' + icon('globe', 15) + '</span><span><strong>' + esc(T('dash.local')) + '</strong><small>' + esc(T('top.onDevice')) + '</small></span></div>' +
+        '<nav class="dash-nav" aria-label="' + esc(T('dash.navAria')) + '">' +
+          '<a class="is-active" href="#dash-top" data-scroll="dash-top">' + icon('grid', 17) + esc(T('dash.dashboard')) + '</a>' +
+          '<a href="#all-projects" data-scroll="all-projects">' + icon('folder', 17) + esc(T('dash.projects')) + (count ? '<span class="dash-count">' + count + '</span>' : '') + '</a>' +
+          '<button type="button" data-action="new-project">' + icon('plus', 17) + esc(T('dash.new')) + '</button>' +
+          '<button type="button" data-action="load-demo">' + icon('play', 16) + esc(T('dash.loadDemo')) + '</button>' +
+          '<button type="button" data-action="import-json">' + icon('upload', 16) + esc(T('dash.import')) + '</button>' +
+          '<button type="button" data-action="export-all">' + icon('download', 16) + esc(T('app.backupall')) + '</button>' +
         '</nav>' +
-        '<p class="dash-side-label">Platform</p>' +
-        '<nav class="dash-nav" aria-label="Platform sections">' +
-          '<a href="#sec-acceptance" data-scroll="sec-acceptance">' + icon('check-circle', 17) + 'Acceptance testing</a>' +
-          '<a href="#sec-performance" data-scroll="sec-performance">' + icon('pulse', 17) + 'Performance</a>' +
-          '<a href="#sec-issues" data-scroll="sec-issues">' + icon('alert', 17) + 'Issues &amp; history</a>' +
-          '<a href="#sec-evidence" data-scroll="sec-evidence">' + icon('shield', 17) + 'Evidence &amp; handover</a>' +
-          '<a href="#sec-contact" data-scroll="sec-contact">' + icon('mail', 17) + 'Request demo</a>' +
+        '<p class="dash-side-label">' + esc(T('dash.platform')) + '</p>' +
+        '<nav class="dash-nav" aria-label="' + esc(T('dash.platformAria')) + '">' +
+          '<a href="#sec-acceptance" data-scroll="sec-acceptance">' + icon('check-circle', 17) + esc(T('dash.navAcc')) + '</a>' +
+          '<a href="#sec-performance" data-scroll="sec-performance">' + icon('pulse', 17) + esc(T('dash.navPerf')) + '</a>' +
+          '<a href="#sec-issues" data-scroll="sec-issues">' + icon('alert', 17) + esc(T('dash.navIssues')) + '</a>' +
+          '<a href="#sec-evidence" data-scroll="sec-evidence">' + icon('shield', 17) + esc(T('dash.navEvidence')) + '</a>' +
+          '<a href="#sec-contact" data-scroll="sec-contact">' + icon('mail', 17) + esc(T('dash.navDemo')) + '</a>' +
         '</nav>' +
-        '<div class="dash-side-foot"><strong>Caranthir Handover Report v' + esc(RO.VERSION || '3.3.0') + '</strong>Runs offline in your browser.</div>' +
+        '<div class="dash-side-foot"><strong>Caranthir Handover Report v' + esc(RO.VERSION || '3.3.0') + '</strong>' + esc(T('dash.offline')) + '</div>' +
       '</aside>'
     );
   }
@@ -542,29 +557,29 @@
   function renderReadiness(latest) {
     if (!latest) {
       return (
-        '<aside class="dcard" aria-label="Record readiness">' +
-          '<div class="dcard-head"><div><h3>Record readiness</h3><p>Latest project</p></div></div>' +
-          '<div class="dready-list">' + renderReadyRow('Field checks', '—', '') + renderReadyRow('Measured results', '—', '') + renderReadyRow('Open issues', '—', '') + renderReadyRow('Sign-off', '—', '') + '</div>' +
-          '<p class="dready-foot">Load a project to see its readiness.</p>' +
+        '<aside class="dcard" aria-label="' + esc(T('dash.ready.aria')) + '">' +
+          '<div class="dcard-head"><div><h3>' + esc(T('dash.ready.title')) + '</h3><p>' + esc(T('dash.ready.sub')) + '</p></div></div>' +
+          '<div class="dready-list">' + renderReadyRow(T('dash.ready.checks'), '—', '') + renderReadyRow(T('dash.ready.measured'), '—', '') + renderReadyRow(T('dash.kpi.open'), '—', '') + renderReadyRow(T('dash.ready.signoff'), '—', '') + '</div>' +
+          '<p class="dready-foot">' + esc(T('dash.ready.empty')) + '</p>' +
         '</aside>'
       );
     }
     const p = latest.project;
     const s = latest.stats;
     const measured = measuredOutcome(p, s);
-    const signLabel = s.signed ? 'Signed' : (s.signoffState === 'stale' ? 'Signature due' : 'Pending');
+    const signLabel = s.signed ? T('dash.ready.signed') : (s.signoffState === 'stale' ? T('dash.ready.due') : T('dash.ready.pending'));
     const signTone = s.signed ? 'ok' : (s.signoffState === 'stale' ? 'warn' : '');
     const openTone = s.open === 0 ? 'ok' : (s.openCritical > 0 ? 'bad' : 'warn');
     return (
-      '<aside class="dcard" aria-label="Record readiness">' +
-        '<div class="dcard-head"><div><h3>Record readiness</h3><p>Latest project</p></div><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(s.status.short) + '</span></div>' +
+      '<aside class="dcard" aria-label="' + esc(T('dash.ready.aria')) + '">' +
+        '<div class="dcard-head"><div><h3>' + esc(T('dash.ready.title')) + '</h3><p>' + esc(T('dash.ready.sub')) + '</p></div><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(statusShort(s.status.short)) + '</span></div>' +
         '<div class="dready-list">' +
-          renderReadyRow('Field checks', s.answered + ' / ' + s.total, s.answered === s.total ? 'ok' : '') +
-          renderReadyRow('Measured results', measured.text, measured.tone) +
-          renderReadyRow('Open issues', String(s.open), openTone) +
-          renderReadyRow('Sign-off', signLabel, signTone) +
+          renderReadyRow(T('dash.ready.checks'), s.answered + ' / ' + s.total, s.answered === s.total ? 'ok' : '') +
+          renderReadyRow(T('dash.ready.measured'), measured.text, measured.tone) +
+          renderReadyRow(T('dash.kpi.open'), String(s.open), openTone) +
+          renderReadyRow(T('dash.ready.signoff'), signLabel, signTone) +
         '</div>' +
-        '<div class="dready-foot"><span>Latest: <strong>' + esc(p.customer) + '</strong></span><a class="dcard-link" href="#/p/' + esc(p.id) + '/checklist">Open ' + icon('arrow-right', 13) + '</a></div>' +
+        '<div class="dready-foot"><span>' + esc(T('dash.ready.latest')) + ' <strong>' + esc(p.customer) + '</strong></span><a class="dcard-link" href="#/p/' + esc(p.id) + '/checklist">' + esc(T('dash.ready.open')) + ' ' + icon('arrow-right', 13) + '</a></div>' +
       '</aside>'
     );
   }
@@ -572,8 +587,8 @@
   function renderNextStep(latest) {
     const step = nextStepFor(latest);
     return (
-      '<section class="dcard" aria-label="Next step">' +
-        '<div class="dcard-head"><div><h3>Next step</h3><p>What to do next in this workspace</p></div></div>' +
+      '<section class="dcard" aria-label="' + esc(T('dash.next.aria')) + '">' +
+        '<div class="dcard-head"><div><h3>' + esc(T('dash.next.title')) + '</h3><p>' + esc(T('dash.next.sub')) + '</p></div></div>' +
         '<div class="dnext-body"><span class="dnext-ico">' + icon(step.icon, 18) + '</span><div><strong>' + esc(step.title) + '</strong><p>' + esc(step.body) + '</p></div></div>' +
         '<div class="dcard-actions">' + (step.href
           ? '<a class="dash-btn" href="' + step.href + '">' + esc(step.label) + ' ' + icon('arrow-right', 15) + '</a>'
@@ -586,17 +601,17 @@
   function renderSignoffQueue(allItems, pending) {
     const target = pending.slice().sort(function (a, b) { return projectUpdatedMs(b.project) - projectUpdatedMs(a.project); })[0] || null;
     const count = pending.length;
-    const title = count ? count + ' ' + (count === 1 ? 'record is' : 'records are') + ' waiting for sign-off' : 'No records waiting for sign-off';
+    const title = count ? Tp('dash.queue.wait', count) : T('dash.queue.clearT');
     const body = count
-      ? 'Open a project to review its checks and measured results, then capture customer acceptance.'
-      : (allItems.length ? 'Every project on this device has a current signature.' : 'Load the signed demo project or start a new record to use the sign-off queue.');
+      ? T('dash.queue.bodyOpen')
+      : (allItems.length ? T('dash.queue.bodySigned') : T('dash.queue.bodyNone'));
     return (
-      '<section class="dcard" aria-label="Sign-off queue">' +
-        '<div class="dcard-head"><div><h3>Sign-off queue</h3><p>Customer acceptance</p></div>' +
-          (target ? '<a class="dcard-link" href="#/p/' + esc(target.project.id) + '/signoff">Review sign-off ' + icon('arrow-right', 13) + '</a>' : '') +
+      '<section class="dcard" aria-label="' + esc(T('dash.queue.aria')) + '">' +
+        '<div class="dcard-head"><div><h3>' + esc(T('dash.queue.title')) + '</h3><p>' + esc(T('dash.queue.sub')) + '</p></div>' +
+          (target ? '<a class="dcard-link" href="#/p/' + esc(target.project.id) + '/signoff">' + esc(T('dash.queue.review')) + ' ' + icon('arrow-right', 13) + '</a>' : '') +
         '</div>' +
         '<div class="dqueue-body"><span class="dqueue-ico">' + icon('pen', 18) + '</span><div><strong>' + esc(title) + '</strong><p>' + esc(body) + '</p></div></div>' +
-        (target ? '<div class="dcard-actions"><a class="dash-btn dash-btn-ghost" href="#/p/' + esc(target.project.id) + '/signoff">Open sign-off</a></div>' : '') +
+        (target ? '<div class="dcard-actions"><a class="dash-btn dash-btn-ghost" href="#/p/' + esc(target.project.id) + '/signoff">' + esc(T('dash.step.signoffLabel')) + '</a></div>' : '') +
       '</section>'
     );
   }
@@ -643,56 +658,56 @@
       const p = entry.project;
       const s = entry.stats;
       return (
-        '<a class="drow" href="#/p/' + esc(p.id) + '/checklist" aria-label="Open project for ' + esc(p.customer) + '">' +
+        '<a class="drow" href="#/p/' + esc(p.id) + '/checklist" aria-label="' + esc(Tf('dash.openAria', { customer: p.customer })) + '">' +
           '<span class="drow-main"><strong>' + esc(p.customer) + '</strong><small>' + esc(p.site) + '</small></span>' +
           '<span class="drow-cell dcol-site">' + esc(p.robotModel) + '</span>' +
           '<span class="drow-cell dcol-eng">' + esc(p.engineer) + '</span>' +
-          '<span class="drow-cell"><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(s.status.short) + '</span></span>' +
-          '<span class="drow-cell"><span class="drow-open' + (s.open ? '' : ' is-clear') + '">' + (s.open ? s.open + ' open' : 'None open') + '</span></span>' +
+          '<span class="drow-cell"><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(statusShort(s.status.short)) + '</span></span>' +
+          '<span class="drow-cell"><span class="drow-open' + (s.open ? '' : ' is-clear') + '">' + esc(s.open ? Tp('dash.row.open', s.open) : T('dash.row.none')) + '</span></span>' +
         '</a>'
       );
     }).join('');
     const recentCard = (
-      '<section class="dcard" aria-label="Recent projects">' +
-        '<div class="dcard-head"><div><h3>Recent projects</h3><p>Latest site records on this device</p></div><button type="button" class="dcard-link" data-scroll="all-projects">View all ' + icon('arrow-right', 13) + '</button></div>' +
+      '<section class="dcard" aria-label="' + esc(T('dash.recent.aria')) + '">' +
+        '<div class="dcard-head"><div><h3>' + esc(T('dash.recent.title')) + '</h3><p>' + esc(T('dash.recent.sub')) + '</p></div><button type="button" class="dcard-link" data-scroll="all-projects">' + esc(T('dash.recent.viewAll')) + ' ' + icon('arrow-right', 13) + '</button></div>' +
         (recent.length
-          ? '<div class="dtable" role="table" aria-label="Recent projects">' +
-              '<div class="dtable-head" role="row"><span role="columnheader">Project</span><span class="dcol-site" role="columnheader">Robot</span><span class="dcol-eng" role="columnheader">Engineer</span><span role="columnheader">Status</span><span role="columnheader">Open</span></div>' +
+          ? '<div class="dtable" role="table" aria-label="' + esc(T('dash.recent.aria')) + '">' +
+              '<div class="dtable-head" role="row"><span role="columnheader">' + esc(T('dash.col.project')) + '</span><span class="dcol-site" role="columnheader">' + esc(T('dash.col.robot')) + '</span><span class="dcol-eng" role="columnheader">' + esc(T('dash.col.engineer')) + '</span><span role="columnheader">' + esc(T('dash.col.status')) + '</span><span role="columnheader">' + esc(T('dash.col.open')) + '</span></div>' +
               recentRows +
             '</div>'
-          : '<div class="dempty"><strong>No site projects yet</strong>Create a record or load the signed demo project to see it here.</div>') +
+          : '<div class="dempty"><strong>' + esc(T('dash.recent.emptyT')) + '</strong>' + esc(T('dash.recent.emptyB')) + '</div>') +
       '</section>'
     );
     const kpis = (
-      '<div class="dash-kpis" aria-label="Workspace summary">' +
-        kpiCard('Projects', allItems.length, allItems.length ? 'Site records on this device' : 'No site records yet', 'folder') +
-        kpiCard('Checks passed', totals.pass, totals.total ? totals.answered + ' of ' + totals.total + ' checks answered' : 'No checks recorded yet', 'check-circle') +
-        kpiCard('Open issues', totals.open, totals.overdue ? totals.overdue + ' overdue' : (totals.open ? 'All within target date' : 'Nothing open'), 'alert', totals.overdue > 0) +
-        kpiCard('Signed records', totals.signed, allItems.length ? 'SHA-256 hash at sign-off' : 'No signed records yet', 'shield') +
+      '<div class="dash-kpis" aria-label="' + esc(T('dash.summaryAria')) + '">' +
+        kpiCard(T('dash.kpi.projects'), allItems.length, allItems.length ? T('dash.kpi.projectsSub') : T('dash.kpi.projectsEmpty'), 'folder') +
+        kpiCard(T('dash.kpi.passed'), totals.pass, totals.total ? Tf('dash.kpi.passedSub', { answered: totals.answered, total: totals.total }) : T('dash.kpi.passedEmpty'), 'check-circle') +
+        kpiCard(T('dash.kpi.open'), totals.open, totals.overdue ? Tp('dash.kpi.overdue', totals.overdue) : (totals.open ? T('dash.kpi.openWithin') : T('dash.kpi.openNone')), 'alert', totals.overdue > 0) +
+        kpiCard(T('dash.kpi.signed'), totals.signed, allItems.length ? T('dash.kpi.signedSub') : T('dash.kpi.signedEmpty'), 'shield') +
       '</div>'
     );
     const allProjects = (
-      '<section class="dash-projects" id="all-projects" aria-label="All site projects">' +
+      '<section class="dash-projects" id="all-projects" aria-label="' + esc(T('dash.allAria')) + '">' +
         '<div class="section-head">' +
           '<div><p class="eyebrow">' + T('app.eyebrow') + '</p><h2 id="projects-title">' + T('app.title') + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
           (allItems.length
-            ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' ' + T('app.new') + '</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.demo') + '</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' ' + T('app.backupall') + '</button></div>'
+            ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' ' + T('app.new') + '</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.demo') + '</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="' + esc(T('dash.backupTitle')) + '">' + icon('download', 15) + ' ' + T('app.backupall') + '</button></div>'
             : '') +
         '</div>' +
         (allItems.length
           ? '<div class="project-search-row">' +
               '<div class="project-search">' +
                 '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
-                '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
-                (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+                '<input type="search" id="project-search" class="check-search-input" placeholder="' + esc(T('dash.searchPlaceholder')) + '" aria-label="' + esc(T('dash.searchAria')) + '" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
+                (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="' + esc(T('dash.clearSearch')) + '">' + icon('x', 15) + '</button>' : '') +
               '</div>' +
-              '<label class="project-sort"><span class="sr-only">Sort projects</span><select id="project-sort" class="project-sort-select" aria-label="Sort projects">' +
-                '<option value="recent"' + (ui.projectSort === 'recent' ? ' selected' : '') + '>Newest first</option>' +
-                '<option value="name"' + (ui.projectSort === 'name' ? ' selected' : '') + '>By name</option>' +
-                '<option value="status"' + (ui.projectSort === 'status' ? ' selected' : '') + '>By status</option>' +
+              '<label class="project-sort"><span class="sr-only">' + esc(T('dash.sortLabel')) + '</span><select id="project-sort" class="project-sort-select" aria-label="' + esc(T('dash.sortLabel')) + '">' +
+                '<option value="recent"' + (ui.projectSort === 'recent' ? ' selected' : '') + '>' + esc(T('dash.sortRecent')) + '</option>' +
+                '<option value="name"' + (ui.projectSort === 'name' ? ' selected' : '') + '>' + esc(T('dash.sortName')) + '</option>' +
+                '<option value="status"' + (ui.projectSort === 'status' ? ' selected' : '') + '>' + esc(T('dash.sortStatus')) + '</option>' +
               '</select></label>' +
             '</div>' +
-            (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No projects match</h3><p>Try a different word.</p><button type="button" class="btn btn-outline" data-action="clear-project-search">Clear search</button></div>')
+            (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>' + esc(T('dash.matchT')) + '</h3><p>' + esc(T('dash.matchB')) + '</p><button type="button" class="btn btn-outline" data-action="clear-project-search">' + esc(T('dash.clearSearch')) + '</button></div>')
           : renderEmptyProjects()) +
       '</section>'
     );
@@ -701,15 +716,15 @@
         renderDashSide(allItems.length) +
         '<div class="dash-main" id="dash-top">' +
           '<header class="dash-top">' +
-            '<div class="dash-top-title"><strong>Dashboard</strong><span>Local workspace · on this device</span></div>' +
+            '<div class="dash-top-title"><strong>' + esc(T('dash.dashboard')) + '</strong><span>' + esc(T('dash.topSub')) + '</span></div>' +
             '<div class="dash-top-right">' +
-              '<button type="button" class="dash-icon-btn" data-action="new-project" aria-label="New site project" title="New site project">' + icon('plus', 18) + '</button>' +
-              '<span class="dash-user"><span class="dash-avatar" aria-hidden="true">C</span><span><strong>On this device</strong><small>Local workspace</small></span></span>' +
+              '<button type="button" class="dash-icon-btn" data-action="new-project" aria-label="' + esc(T('dash.newAria')) + '" title="' + esc(T('dash.newAria')) + '">' + icon('plus', 18) + '</button>' +
+              '<span class="dash-user"><span class="dash-avatar" aria-hidden="true">C</span><span><strong>' + esc(T('top.onDevice')) + '</strong><small>' + esc(T('dash.local')) + '</small></span></span>' +
             '</div>' +
           '</header>' +
           '<div class="dash-body">' +
-            '<div class="dash-heading"><div><h1>Handover overview</h1><p>Live records from this device: projects, field checks, measured tests, issues and customer sign-off.</p></div>' +
-              '<button type="button" class="dash-cta" data-action="new-project">' + icon('plus', 17) + ' New project</button></div>' +
+            '<div class="dash-heading"><div><h1>' + esc(T('dash.overviewTitle')) + '</h1><p>' + esc(T('dash.overviewSub')) + '</p></div>' +
+              '<button type="button" class="dash-cta" data-action="new-project">' + icon('plus', 17) + ' ' + esc(T('dash.new')) + '</button></div>' +
             kpis +
             '<div class="dash-cols">' + recentCard + renderReadiness(latest) + '</div>' +
             '<div class="dash-cols dash-cols-even">' + renderNextStep(latest) + renderSignoffQueue(allItems, pending) + '</div>' +
@@ -1491,7 +1506,7 @@
           '</div>' +
           '<div class="ci-photo">' + photoControl + '</div>' +
         '</div>' +
-        '<textarea class="notes-input" data-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for ' + item.code + '">' + esc(rec.notes) + '</textarea>' +
+        '<textarea class="notes-input" data-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="' + esc(T('chk.notePlaceholder')) + '" aria-label="Notes for ' + item.code + '">' + esc(rec.notes) + '</textarea>' +
       '</article>'
     );
   }
@@ -1512,7 +1527,7 @@
         '<button type="button" class="icon-btn photo-view-btn" data-action="view-photo" data-photo-kind="custom" data-photo-id="' + item.id + '" aria-label="View full photo" title="View photo">' + icon('search', 16) + '</button>'
       );
     } else {
-      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="Add photo">' + icon('camera', 17) + '<span>Photo</span></button>';
+      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-custom-photo" data-id="' + item.id + '" aria-label="' + esc(T('photo.addAria')) + '">' + icon('camera', 17) + '<span>' + esc(T('photo.label')) + '</span></button>';
     }
     const code = 'C' + (index + 1);
     return (
@@ -1526,7 +1541,7 @@
           '</div>' +
           '<div class="ci-photo">' + photoControl + '</div>' +
         '</div>' +
-        '<textarea class="notes-input" data-custom-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="Add a note, measurement or observation" aria-label="Notes for custom check">' + esc(item.notes) + '</textarea>' +
+        '<textarea class="notes-input" data-custom-notes-for="' + item.id + '" rows="1" maxlength="3000" placeholder="' + esc(T('chk.notePlaceholder')) + '" aria-label="Notes for custom check">' + esc(item.notes) + '</textarea>' +
       '</article>'
     );
   }
@@ -1609,7 +1624,7 @@
         '<img src="' + esc(photo.data) + '" alt="Test run photo preview">' +
         '<div class="modal-photo-actions">' +
           '<button type="button" class="btn btn-outline btn-sm" data-action="pick-run-photo">' + esc(T('photo.replace')) + '</button>' +
-          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-run-photo">Remove</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-run-photo">' + esc(T('photo.remove')) + '</button>' +
         '</div>' +
       '</div>'
     );
@@ -1919,7 +1934,7 @@
         '<img src="' + esc(photo.data) + '" alt="Snapshot photo preview">' +
         '<div class="modal-photo-actions">' +
           '<button type="button" class="btn btn-outline btn-sm" data-action="pick-snapshot-photo">' + esc(T('photo.replace')) + '</button>' +
-          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-snapshot-photo">Remove</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-snapshot-photo">' + esc(T('photo.remove')) + '</button>' +
         '</div>' +
       '</div>'
     );
@@ -1981,76 +1996,76 @@
     const decision = snap.decision || { status: 'pending', by: '', at: '' };
     const ref = S.snapshotRef(snap);
     const facts = [
-      ['MISSION', snap.mission],
-      ['ZONE', snap.mapZone],
-      ['WI-FI THRESHOLD', snap.wifiHandoffThresholdDbm === null || snap.wifiHandoffThresholdDbm === undefined ? '-' : snap.wifiHandoffThresholdDbm + ' dBm'],
-      ['HANDOFFS 10 MIN', snap.handoffCount10Min === null || snap.handoffCount10Min === undefined ? '-' : String(snap.handoffCount10Min)],
-      ['SPEED', snap.speedSetting === null || snap.speedSetting === undefined ? '-' : snap.speedSetting + ' m/s'],
-      ['OBSTACLE BUFFER', snap.obstacleBufferCm === null || snap.obstacleBufferCm === undefined ? '-' : snap.obstacleBufferCm + ' cm'],
-      ['BATTERY', snap.batteryPct === null || snap.batteryPct === undefined ? '-' : snap.batteryPct + '%'],
-      ['CHARGER', snap.chargerState || 'unknown'],
-      ['SOURCE', snap.source || 'manual'],
-      ['RECORDED', RO.fmtDateTime(snap.timestamp)]
+      [T('snap.fact.mission'), snap.mission],
+      [T('snap.fact.zone'), snap.mapZone],
+      [T('snap.fact.wifi'), snap.wifiHandoffThresholdDbm === null || snap.wifiHandoffThresholdDbm === undefined ? '-' : snap.wifiHandoffThresholdDbm + ' dBm'],
+      [T('snap.fact.handoffs'), snap.handoffCount10Min === null || snap.handoffCount10Min === undefined ? '-' : String(snap.handoffCount10Min)],
+      [T('snap.fact.speed'), snap.speedSetting === null || snap.speedSetting === undefined ? '-' : snap.speedSetting + ' m/s'],
+      [T('snap.fact.buffer'), snap.obstacleBufferCm === null || snap.obstacleBufferCm === undefined ? '-' : snap.obstacleBufferCm + ' cm'],
+      [T('snap.fact.battery'), snap.batteryPct === null || snap.batteryPct === undefined ? '-' : snap.batteryPct + '%'],
+      [T('snap.fact.charger'), snap.chargerState || 'unknown'],
+      [T('snap.fact.source'), snap.source || 'manual'],
+      [T('snap.fact.recorded'), RO.fmtDateTime(snap.timestamp)]
     ].map(function (pair) { return '<div><dt>' + esc(pair[0]) + '</dt><dd>' + esc(pair[1]) + '</dd></div>'; }).join('');
 
     let proposalHtml;
     if (p.refused) {
       proposalHtml = (
-        '<div class="snap-refused"><span class="snap-refused-pill">REFUSED - OUT OF RANGE</span>' +
-        '<p><strong>Rule ' + esc(p.ruleId) + '</strong> proposed ' + esc(p.originalFixLabel || p.originalFix || 'a fix') + ' ' + esc(p.originalValueText || '') + '. That value is outside its allowed range. The app did not clamp it.</p></div>' +
+        '<div class="snap-refused"><span class="snap-refused-pill">' + esc(T('snap.refused')) + '</span>' +
+        '<p>' + esc(Tf('snap.ruleText', { rule: p.ruleId, fix: p.originalFixLabel || p.originalFix || T('snap.aFix'), value: p.originalValueText || '' })) + '</p></div>' +
         '<div class="snap-proposal-grid">' +
-          '<div><span class="mini-label">PROPOSED FIX</span><strong class="snap-fix-escalated">Escalate to vendor</strong></div>' +
-          '<div><span class="mini-label">CURRENT VALUE</span><span>' + esc(p.currentText || '-') + '</span></div>' +
-          '<div><span class="mini-label">PROPOSED VALUE</span><span class="mono">' + esc(p.originalValueText || '-') + ' (refused)</span></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.proposedFix')) + '</span><strong class="snap-fix-escalated">' + esc(T('snap.escalate')) + '</strong></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.currentValue')) + '</span><span>' + esc(p.currentText || '-') + '</span></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.proposedValue')) + '</span><span class="mono">' + esc(p.originalValueText || '-') + ' ' + esc(T('snap.refusedTag')) + '</span></div>' +
         '</div>' +
-        '<p class="snap-reason"><strong>Reason:</strong> ' + esc(p.reason) + '</p>'
+        '<p class="snap-reason"><strong>' + esc(T('snap.reason')) + '</strong> ' + esc(p.reason) + '</p>'
       );
     } else {
       proposalHtml = (
         '<div class="snap-proposal-grid">' +
-          '<div><span class="mini-label">PROPOSED FIX</span><strong class="snap-fix">' + esc(p.fixLabel || p.fix || '-') + (p.valueText ? ' to ' + esc(p.valueText) : '') + '</strong>' + (p.escalated ? '<span class="pill snap-escalate-pill">ESCALATED TO VENDOR</span>' : '') + '</div>' +
-          '<div><span class="mini-label">CURRENT VALUE</span><span>' + esc(p.currentText || '-') + '</span></div>' +
-          '<div><span class="mini-label">PROPOSED VALUE</span><span class="mono">' + esc(p.valueText || '-') + '</span></div>' +
-          '<div><span class="mini-label">CONFIDENCE</span><span class="snap-confidence" data-confidence="' + esc(p.confidence || 'low') + '">' + esc(RO.Rules.confidenceLabel(p.confidence)) + '</span></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.proposedFix')) + '</span><strong class="snap-fix">' + esc(p.valueText ? Tf('snap.fixTo', { fix: p.fixLabel || p.fix || '-', value: p.valueText }) : (p.fixLabel || p.fix || '-')) + '</strong>' + (p.escalated ? '<span class="pill snap-escalate-pill">' + esc(T('snap.escalated')) + '</span>' : '') + '</div>' +
+          '<div><span class="mini-label">' + esc(T('snap.currentValue')) + '</span><span>' + esc(p.currentText || '-') + '</span></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.proposedValue')) + '</span><span class="mono">' + esc(p.valueText || '-') + '</span></div>' +
+          '<div><span class="mini-label">' + esc(T('snap.confidence')) + '</span><span class="snap-confidence" data-confidence="' + esc(p.confidence || 'low') + '">' + esc(RO.Rules.confidenceLabel(p.confidence)) + '</span></div>' +
         '</div>' +
-        '<p class="snap-reason"><strong>Reason:</strong> ' + esc(p.reason) + '</p>'
+        '<p class="snap-reason"><strong>' + esc(T('snap.reason')) + '</strong> ' + esc(p.reason) + '</p>'
       );
     }
 
     let decisionHtml;
     if (decision.status === 'pending') {
       decisionHtml = locked
-        ? '<p class="snap-decision">Pending. This project is signed, so the snapshot is frozen.</p>'
+        ? '<p class="snap-decision">' + esc(T('snap.frozen')) + '</p>'
         : '<div class="snap-decision-row">' +
-            '<div class="field"><label for="snap-approver-' + esc(snap.id) + '">Approver name</label><input id="snap-approver-' + esc(snap.id) + '" class="snap-approver" type="text" maxlength="120" autocomplete="off" placeholder="Who approves or rejects this fix?" value="' + esc(project.engineer || '') + '"></div>' +
+            '<div class="field"><label for="snap-approver-' + esc(snap.id) + '">' + esc(T('snap.approver')) + '</label><input id="snap-approver-' + esc(snap.id) + '" class="snap-approver" type="text" maxlength="120" autocomplete="off" placeholder="' + esc(T('snap.approverPh')) + '" value="' + esc(project.engineer || '') + '"></div>' +
             '<div class="snap-decision-actions">' +
-              '<button type="button" class="btn btn-primary" data-action="snapshot-approve" data-id="' + esc(snap.id) + '">' + icon('check', 17) + ' Approve</button>' +
-              '<button type="button" class="btn btn-outline" data-action="snapshot-reject" data-id="' + esc(snap.id) + '">' + icon('x', 17) + ' Reject</button>' +
+              '<button type="button" class="btn btn-primary" data-action="snapshot-approve" data-id="' + esc(snap.id) + '">' + icon('check', 17) + ' ' + esc(T('snap.approve')) + '</button>' +
+              '<button type="button" class="btn btn-outline" data-action="snapshot-reject" data-id="' + esc(snap.id) + '">' + icon('x', 17) + ' ' + esc(T('snap.reject')) + '</button>' +
             '</div>' +
           '</div>';
     } else if (decision.status === 'approved') {
-      decisionHtml = '<p class="snap-decision is-approved"><strong>Approved</strong> by ' + esc(decision.by || '-') + ' on ' + esc(RO.fmtDateTime(decision.at)) + '.</p>';
+      decisionHtml = '<p class="snap-decision is-approved">' + esc(Tf('snap.approvedText', { by: decision.by || '-', at: RO.fmtDateTime(decision.at) })) + '</p>';
     } else {
-      decisionHtml = '<p class="snap-decision is-rejected"><strong>Rejected</strong> by ' + esc(decision.by || '-') + ' on ' + esc(RO.fmtDateTime(decision.at)) + '. No change was made.</p>';
+      decisionHtml = '<p class="snap-decision is-rejected">' + esc(Tf('snap.rejectedText', { by: decision.by || '-', at: RO.fmtDateTime(decision.at) })) + '</p>';
     }
 
     let applyHtml = '';
     if (snap.applied) {
-      applyHtml = '<p class="snap-applied"><strong>SIMULATED APPLY</strong> by ' + esc(snap.applied.by || '-') + ' on ' + esc(RO.fmtDateTime(snap.applied.at)) + '. Simulator only. No robot was contacted.</p>';
+      applyHtml = '<p class="snap-applied">' + esc(Tf('snap.appliedText', { by: snap.applied.by || '-', at: RO.fmtDateTime(snap.applied.at) })) + '</p>';
     } else if (opts.inSimulator && decision.status === 'approved' && !p.escalated && !locked) {
-      applyHtml = '<div class="sim-apply-box"><button type="button" class="btn btn-simulated-apply" data-action="sim-apply" data-id="' + esc(snap.id) + '">' + icon('play', 20) + ' SIMULATED APPLY</button><p class="sim-apply-note"><strong>Simulator only.</strong> This changes a simulator parameter and writes a simulated audit entry. No command is sent to a robot.</p></div>';
+      applyHtml = '<div class="sim-apply-box"><button type="button" class="btn btn-simulated-apply" data-action="sim-apply" data-id="' + esc(snap.id) + '">' + icon('play', 20) + ' ' + esc(T('snap.simApply')) + '</button><p class="sim-apply-note"><strong>' + esc(T('snap.simOnlyT')) + '</strong> ' + esc(T('snap.simOnlyB')) + '</p></div>';
     } else if (decision.status === 'approved' && p.escalated) {
-      applyHtml = '<p class="snap-decision is-escalated">Escalated to the vendor. No simulator apply is offered for this snapshot.</p>';
+      applyHtml = '<p class="snap-decision is-escalated">' + esc(T('snap.escalatedNote')) + '</p>';
     }
 
     return (
       '<article class="snapshot-card' + (p.escalated ? ' is-escalated' : '') + (p.refused ? ' is-refused' : '') + '" data-snapshot-id="' + esc(snap.id) + '" data-fix="' + esc(p.fix || '') + '" data-escalated="' + (p.escalated ? '1' : '0') + '" data-decision="' + esc(decision.status) + '" data-applied="' + (snap.applied ? '1' : '0') + '">' +
         '<div class="snap-head"><div><span class="snap-ref mono">' + esc(ref) + '</span><h3>' + esc(snap.mission) + '</h3></div><span class="snap-source-pill">' + esc(snap.source || 'manual') + '</span></div>' +
-        '<p class="snap-cause"><strong>Cause:</strong> ' + (snap.errorCodes ? 'Error codes ' + esc(snap.errorCodes) : 'No error codes') + ' in ' + esc(snap.mapZone || 'unknown zone') + '. Rule <span class="mono">' + esc(p.ruleId || '-') + '</span>: ' + esc(p.description || '') + '</p>' +
+        '<p class="snap-cause"><strong>' + esc(T('snap.cause')) + '</strong> ' + esc(snap.errorCodes ? Tf('snap.errorCodes', { codes: snap.errorCodes }) : T('snap.noErrorCodes')) + ' ' + esc(Tf('snap.inZone', { zone: snap.mapZone || T('snap.unknownZone') })) + ' Rule <span class="mono">' + esc(p.ruleId || '-') + '</span>: ' + esc(p.description || '') + '</p>' +
         '<dl class="snap-facts">' + facts + '</dl>' +
         proposalHtml +
-        (snap.engineerNote ? '<p class="snap-note"><strong>Engineer note:</strong> ' + esc(snap.engineerNote) + '</p>' : '') +
-        (snap.photo ? '<div class="run-item-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="snapshot" data-photo-id="' + esc(snap.id) + '" aria-label="View snapshot photo"><img src="' + esc(snap.photo.data) + '" alt="Photo attached to diagnostic snapshot"></button></div>' : '') +
+        (snap.engineerNote ? '<p class="snap-note"><strong>' + esc(T('snap.engineerNote')) + '</strong> ' + esc(snap.engineerNote) + '</p>' : '') +
+        (snap.photo ? '<div class="run-item-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="snapshot" data-photo-id="' + esc(snap.id) + '" aria-label="' + esc(T('snap.viewPhotoAria')) + '"><img src="' + esc(snap.photo.data) + '" alt="' + esc(T('snap.photoAlt')) + '"></button></div>' : '') +
         decisionHtml + applyHtml +
       '</article>'
     );
@@ -3979,7 +3994,7 @@
         '<img src="' + esc(photo.data) + '" alt="Issue photo preview">' +
         '<div class="modal-photo-actions">' +
           '<button type="button" class="btn btn-outline btn-sm" data-' + actionPrefix + '="replace">Replace photo</button>' +
-          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-' + actionPrefix + '="remove">Remove</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-' + actionPrefix + '="remove">' + esc(T('photo.remove')) + '</button>' +
         '</div>' +
       '</div>'
     );
