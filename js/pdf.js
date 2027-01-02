@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const RO = window.RobotIQ;
+  const RO = window.Caranthir;
   const PAGE_W = 210;
   const PAGE_H = 297;
   const M = 16;
