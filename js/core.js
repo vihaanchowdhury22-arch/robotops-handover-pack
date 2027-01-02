@@ -2,9 +2,10 @@
 (function () {
   'use strict';
 
-  const RO = (window.RobotIQ = window.RobotIQ || {});
+  const RO = (window.Caranthir = window.Caranthir || window.RobotIQ || {});
+  window.RobotIQ = RO; // Backwards-compatible alias for existing integrations.
 
-  RO.VERSION = '3.3.0';
+  RO.VERSION = '3.4.0';
   RO.STORAGE_KEY = 'robotops.handover.v1';
 
   RO.STANDARDS = {
@@ -445,4 +446,8 @@
     const s = size || 18;
     return '<svg class="icon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
   };
+
+  // Caranthir is the canonical API; keep RobotIQ available for older integrations.
+  window.Caranthir = RO;
+  window.RobotIQ = RO;
 })();
