@@ -54,7 +54,7 @@ To show the guard rails, edit a check or setting, then return to Sign-off: the s
 
 The printable kit for a 30-minute session is in `pilot/`:
 
-- [Attest-Pilot-Kit-2027-01-04.pdf](pilot/Attest-Pilot-Kit-2027-01-04.pdf) - three pages: the five-step script, the one-page observer sheet and the issue log.
+- [Caranthir-Pilot-Kit-2027-01-04.pdf](pilot/Caranthir-Pilot-Kit-2027-01-04.pdf) - three pages: the five-step script, the one-page observer sheet and the issue log.
 - [issue-log.csv](pilot/issue-log.csv) - an editable copy of the issue log.
 
 The kit is for the facilitator and observer. The participant only sees the live app.

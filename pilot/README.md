@@ -1,6 +1,6 @@
-# Attest real-user pilot kit (Monday 4 January 2027)
+# Caranthir real-user pilot kit (Monday 4 January 2027)
 
-Print the three pages of [Attest-Pilot-Kit-2027-01-04.pdf](Attest-Pilot-Kit-2027-01-04.pdf):
+Print the three pages of [Caranthir-Pilot-Kit-2027-01-04.pdf](Caranthir-Pilot-Kit-2027-01-04.pdf):
 
 1. Five-step script, for the facilitator.
 2. One-page observer sheet, for the observer.
