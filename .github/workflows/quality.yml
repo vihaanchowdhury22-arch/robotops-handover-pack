@@ -61,9 +61,10 @@ jobs:
       - name: Run application regression tests
         run: |
           set -e
-          PORT=8123 CARANTHIR_ADMIN_TOKEN=ci-local-test-token CARANTHIR_DATA_DIR=/tmp/caranthir-ci-data node server.cjs >/tmp/caranthir-ci-server.log 2>&1 &
+          DATA_DIR="$(mktemp -d)"
+          PORT=8123 VERCEL='' BLOB_READ_WRITE_TOKEN='' CARANTHIR_ADMIN_TOKEN=ci-local-test-token CARANTHIR_DATA_DIR="$DATA_DIR" node server.cjs >/tmp/caranthir-ci-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -rf "$DATA_DIR"' EXIT
           for i in $(seq 1 50); do
             if curl -fsS http://127.0.0.1:8123/api/health >/dev/null; then break; fi
             sleep 0.2
