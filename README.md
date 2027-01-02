@@ -98,7 +98,6 @@ GitHub Actions runs the full quality suite on pushes and pull requests to `main`
 ```sh
 node tests/rules.test.cjs        # 11 checks: rule engine, names, i18n key parity (253 keys x 6 languages)
 node tests/leads-e2e.cjs         # 10 checks: lead/track/analytics API, validation, rate limit, headers (server on port 3100)
-node tests/growth-e2e.cjs        # browser checks: SEO, attribution, form validation and submit, analytics, demo tracking, admin inbox (port 3110)
 BASE_URL=http://127.0.0.1:3000/ node tests/fixes-e2e.cjs   # 8 browser checks: names, tabs, PDF, backups, old records
 BASE_URL=http://127.0.0.1:3000/ node .local-tests/e2e.cjs  # 72-step browser regression suite
 node tests/growth-e2e.cjs        # 13 browser checks: SEO, attribution, lead capture, admin and analytics
@@ -106,7 +105,7 @@ node qa/caranthir_audit.cjs      # 18 checks: measured results, sign-off, digest
 npm audit --audit-level=moderate  # dependency vulnerability audit (0 reported in the latest check)
 ```
 
-The browser tests need Playwright and Chromium (`npx playwright install chromium`) and read `BASE_URL` (default `http://127.0.0.1:8000/`). The lead and growth tests generate an ephemeral admin token per run (or accept `CARANTHIR_TEST_ADMIN_TOKEN`) and start their own server with a temporary data folder and file storage.
+The browser tests need Playwright and Chromium (`npx playwright install chromium`) and read `BASE_URL` (default `http://127.0.0.1:8000/`). Start `server.cjs` first for `test:fixes` and `test:e2e`; the lead and growth tests start isolated servers themselves. The lead and growth tests generate an ephemeral admin token per run (or accept `CARANTHIR_TEST_ADMIN_TOKEN`) and start their own server with a temporary data folder and file storage.
 
 ## Deploy
 
