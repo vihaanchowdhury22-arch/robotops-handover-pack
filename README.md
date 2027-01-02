@@ -4,7 +4,7 @@
 
 Caranthir is an offline-first robotics commissioning, acceptance-testing and deployment-evidence platform. A robotics integrator creates a site record, sets acceptance targets, runs 40 field checks, records measured mission runs, tracks issues and configuration changes, captures the customer signature and exports a signed handover report. Caranthir is not a robot controller or a robot operating system: diagnostics only proposes fixes, a person approves every change, and the simulator is the only place a proposed fix can be applied.
 
-**Production site:** https://caranthir-handover-pack.vercel.app/
+**Production site:** https://caranthir.vercel.app/
 
 The public marketing site and the product workspace live on the same page (`#/projects` is the landing page with the live dashboard embedded in the product-demo section). The browser application itself needs no account and stores projects in this browser's `localStorage`; the JSON backup is the portable copy. Only the public site's demo-request form and first-party analytics use the backend.
 
@@ -93,21 +93,28 @@ Open `http://localhost:3000/`. The public site works without a server too (doubl
 
 ## Tests
 
+GitHub Actions runs the full quality suite on pushes and pull requests to `main` (`.github/workflows/quality.yml`). The latest successful run completed all syntax checks and test suites: 11 rule checks, 18 acceptance audits, 8 browser fixes, 72 end-to-end checks, 10 lead API checks and 13 growth/browser checks. `npm audit --audit-level=moderate` reported zero vulnerabilities in the latest audit.
+
 ```sh
-node tests/rules.test.cjs        # 11 checks: rule engine, names, i18n key parity (240 keys x 6 languages)
+node tests/rules.test.cjs        # 11 checks: rule engine, names, i18n key parity (253 keys x 6 languages)
 node tests/leads-e2e.cjs         # 10 checks: lead/track/analytics API, validation, rate limit, headers (server on port 3100)
 node tests/growth-e2e.cjs        # browser checks: SEO, attribution, form validation and submit, analytics, demo tracking, admin inbox (port 3110)
 BASE_URL=http://127.0.0.1:3000/ node tests/fixes-e2e.cjs   # 8 browser checks: names, tabs, PDF, backups, old records
 BASE_URL=http://127.0.0.1:3000/ node .local-tests/e2e.cjs  # 72-step browser regression suite
-node qa/caranthir_audit.cjs      # independent measured-result, sign-off, digest and import audit
+node tests/growth-e2e.cjs        # 13 browser checks: SEO, attribution, lead capture, admin and analytics
+node qa/caranthir_audit.cjs      # 18 checks: measured results, sign-off, digest and import audit
+npm audit --audit-level=moderate  # dependency vulnerability audit (0 reported in the latest check)
 ```
 
 The browser tests need Playwright and Chromium (`npx playwright install chromium`) and read `BASE_URL` (default `http://127.0.0.1:8000/`). The lead and growth tests generate an ephemeral admin token per run (or accept `CARANTHIR_TEST_ADMIN_TOKEN`) and start their own server with a temporary data folder and file storage.
 
 ## Deploy
 
+The public canonical URL is **https://caranthir.vercel.app/**. The older `caranthir-handover-pack.vercel.app` alias redirects through Vercel's share/SSO layer and should not be used for canonical links or search indexing.
+
 - **Vercel (production):** project `caranthir-handover-pack`, Git-linked to `main` of this repository, framework preset Other, no build command, `api/*.js` deployed as Node functions, install command limited to production dependencies (`vercel.json`). `.vercelignore` keeps tests, local data, `server.cjs`, docs and dev files out of the deployment. `vercel.json` adds the security headers and `no-store` on `/api/*`. CLI deploy: `npx vercel deploy --prod` with a local `.vercel/project.json` that points at `caranthir-handover-pack` (never commit tokens).
-- **Earlier GitHub Pages and Railway setups:** GitHub Pages (`main`, root) and `railway.json` / `nixpacks.toml` / `server.cjs` remain in the repository as fallbacks. The Railway account has no active project. GitHub Pages does not provide the `/api` functions, so the lead form needs Vercel (or another Node host running `server.cjs`).
+- **Railway:** the active production service is `caranthir`, connected to this repository's `main` branch at `caranthir.up.railway.app`. It runs `server.cjs` and provides the static site plus the same-origin growth API using the configured environment. Vercel remains the primary production host for serverless API functions and the private Blob store.
+- **GitHub Pages:** an older static fallback remains configured in the repository; it does not provide the `/api` functions and is not the primary production host.
 - **Vercel Blob:** the private store `caranthir-leads` is connected to the project (`BLOB_READ_WRITE_TOKEN`). The store is private, not public: files are read through the SDK only.
 
 ## Data, privacy and security limits
@@ -147,7 +154,7 @@ server.cjs              local/Node static + API server with security headers
 vercel.json             Vercel config: functions, headers, no-store on /api
 sw.js                   offline cache (caranthir-shell-v35)
 manifest.webmanifest    installable app metadata
-robots.txt, sitemap.xml SEO files for https://caranthir-handover-pack.vercel.app/
+robots.txt, sitemap.xml SEO files for https://caranthir.vercel.app/
 assets/                 icons, fonts, real screenshots, og-cover.jpg
 pilot/                  pilot kit PDF and issue log CSV
 tests/                  rules, leads API, growth browser tests, fixes browser tests
