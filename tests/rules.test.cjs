@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const ctx = { window: {}, console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'js', 'rules.js'), 'utf8'), ctx);
-const R = ctx.window.RobotIQ.Rules;
+const R = ctx.window.Caranthir.Rules;
 const rulesFile = R.getRules();
 const jsonFile = JSON.parse(fs.readFileSync(path.join(ROOT, 'rules.json'), 'utf8'));
 
@@ -167,8 +167,8 @@ check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app t
   const brandFiles = files.concat(['js/i18n.js', 'js/i18n/en.js', 'js/i18n/zh.js', 'js/i18n/ja.js', 'js/i18n/ko.js', 'js/i18n/de.js', 'js/i18n/es.js', 'marketing.css', 'server.cjs', 'package.json', 'nixpacks.toml', 'qa/caranthir_audit.cjs', 'qa/engine_runner.cjs', 'qa/fetch_hf.py', 'qa/hf_loop.py']);
   const oldBrand = brandFiles.filter((file) => /attest/i.test(fs.readFileSync(path.join(ROOT, file), 'utf8')));
   ok(oldBrand.length === 0, 'Old Attest name remains in: ' + oldBrand.join(', '));
-  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.3.0'"), 'app version is not 3.3.0');
-  return 'checked ' + brandFiles.length + ' files, no old brand, version 3.3.0';
+  ok(fs.readFileSync(path.join(ROOT, 'js', 'core.js'), 'utf8').includes("RO.VERSION = '3.4.0'"), 'app version is not 3.4.0');
+  return 'checked ' + brandFiles.length + ' files, no old brand, version 3.4.0';
 });
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {
