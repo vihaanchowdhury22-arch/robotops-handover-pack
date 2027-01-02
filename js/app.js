@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const RO = window.RobotIQ;
+  const RO = window.Caranthir;
   const S = RO.Store;
   const esc = RO.esc;
   const icon = RO.icon;
@@ -2993,7 +2993,7 @@
       return;
     }
     let project = null;
-    if (parsed && parsed.format === 'caranthir-signed-digest') {
+    if (parsed && (parsed.format === 'caranthir-signed-digest' || parsed.format === 'attest-signed-digest')) {
       project = S.state.projects.find(function (p) { return p.signoff && p.signoff.recordId === parsed.recordId; }) || S.state.projects.find(function (p) { return p.id === parsed.projectId; }) || null;
     }
     const r = S.verifyDigest(project, parsed);
