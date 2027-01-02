@@ -18,7 +18,7 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'caranthir-growth-test-'));
 const ADMIN = process.env.CARANTHIR_TEST_ADMIN_TOKEN || crypto.randomBytes(32).toString('hex');
 const OUT = '/tmp/caranthir-pw/growth';
-const CANONICAL = 'https://caranthir-handover-pack.vercel.app/';
+const CANONICAL = 'https://caranthir.vercel.app/';
 
 const results = [];
 let child = null;
