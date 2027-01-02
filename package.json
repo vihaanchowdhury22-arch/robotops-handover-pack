@@ -1,6 +1,6 @@
 {
   "name": "caranthir-handover-pack-tests",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "private": true,
   "description": "Caranthir Handover Report. Browser and rule-engine tests only. The app itself has no build step and no runtime dependencies.",
   "scripts": {
