@@ -32,28 +32,4 @@ if (payload.mode === 'results') {
       median: res.median,
       successRate: res.successRate,
       successLower95: res.successLower95,
-      successUpper95: res.successUpper95,
-      successCaution: res.successCaution,
-      interventionsPerHour: res.interventionsPerHour,
-      missing: res.missing,
-      checks: {
-        cycle: cycle ? cycle.pass : null,
-        success: success ? success.pass : null,
-        interventions: interventions ? interventions.pass : null,
-        runs: runsCheck ? runsCheck.pass : null
-      }
-    };
-  });
-} else if (payload.mode === 'rules') {
-  const base = {
-    mission: 'QA dataset case', mapZone: 'Zone A', speedSetting: 1.0, obstacleBufferCm: 12,
-    wifiHandoffThresholdDbm: -72, handoffCount10Min: 0, batteryPct: 80, chargerState: 'idle', errorCodes: ''
-  };
-  out = payload.snapshots.map(function (s) {
-    const p = RO.Rules.evaluate(Object.assign({}, base, s));
-    return { id: s.id, ruleId: p.ruleId, fix: p.fix, escalated: p.escalated, proposedValue: p.proposedValue };
-  });
-} else {
-  throw new Error('Unknown mode: ' + payload.mode);
-}
-process.stdout.write(JSON.stringify(out));
+      successUpper95: res.¶»§q«^

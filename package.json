@@ -1,8 +1,8 @@
 {
-  "name": "caranthir-handover-pack-tests",
-  "version": "3.3.0",
+  "name": "caranthir-acceptance-tests",
+  "version": "3.4.0",
   "private": true,
-  "description": "Caranthir Handover Report. Browser and rule-engine tests only. The app itself has no build step and no runtime dependencies.",
+  "description": "Caranthir robotics commissioning and signed handover platform. Browser and rule-engine tests only; no runtime dependencies.",
   "scripts": {
     "test:rules": "node tests/rules.test.cjs",
     "test:audit": "node qa/caranthir_audit.cjs",
