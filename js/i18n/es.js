@@ -88,5 +88,20 @@ window.CaranthirI18n.register('es', {
   'app.empty.new': 'Nuevo proyecto del sitio',
   'app.empty.demo': 'Cargar proyecto de ejemplo',
   'app.empty.import': 'Importar copia JSON',
-  'app.empty.note': 'Los proyectos se guardan en este navegador. Exporta una copia JSON para conservar una copia o pasarla a otro dispositivo.'
+  'app.empty.note': 'Los proyectos se guardan en este navegador. Exporta una copia JSON para conservar una copia o pasarla a otro dispositivo.',
+
+  /* Project tab row inside the tool */
+  'tabs.label': 'Secciones del proyecto',
+  'tab.checklist': 'Comproba\u00ADciones',
+  'tab.runs': 'Ejecutar pruebas',
+  'tab.results': 'Resultados',
+  'tab.diagnostics': 'Diagnóstico',
+  'tab.simulator': 'Simulador',
+  'tab.issues': 'Inci\u00ADdencias',
+  'tab.settings': 'Ajustes',
+  'tab.activity': 'Actividad',
+  'tab.signoff': 'Firma',
+  'tab.export': 'Exportar',
+  'tab.signed': 'Firmado',
+  'tab.stale': 'La firma está desactualizada'
 });

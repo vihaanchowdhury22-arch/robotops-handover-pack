@@ -460,7 +460,7 @@ button:disabled { cursor: not-allowed; }
 }
 .tabs-inner {
   max-width: 1240px; margin: 0 auto; padding: 0 6px;
-  display: flex; gap: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  display: flex; flex-wrap: wrap; gap: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .tabs-inner::-webkit-scrollbar { display: none; }
 .tab {
@@ -491,10 +491,28 @@ button:disabled { cursor: not-allowed; }
   .tab .icon { width: 14px; height: 14px; }
   .tab.is-active::after { left: 5px; right: 5px; }
 }
-/* Mid-width windows (920 to 1279 px): one compact row of all ten tabs. */
+/* Longer translated labels wrap inside the five-column cell on phones and drop the icon,
+   so every character stays visible. English keeps its icon layout unchanged. */
+@media (max-width: 919px) {
+  html:not([lang="en"]) .tab { white-space: normal; line-height: 1.14; text-align: center; font-size: clamp(0.56rem, 2.25vw, 0.78rem); }
+  html:not([lang="en"]) .tab > span { min-width: 0; overflow-wrap: anywhere; hyphens: manual; }
+  html:not([lang="en"]) .tab .icon { display: none; }
+}
+/* Wide windows with long translated labels: German keeps the full-size single row with tighter padding,
+   and Spanish uses the compact single-row size. English keeps the original full-size row. */
+@media (min-width: 1280px) {
+  html:lang(de) .tabs-inner { padding: 0 8px; }
+  html:lang(de) .tab { padding: 0 13px; }
+  html:lang(es) .tabs-inner { gap: 2px; padding: 0 8px; }
+  html:lang(es) .tab { flex: 1 0 auto; min-width: 0; gap: 3px; padding: 0 5px; font-size: 0.8rem; }
+  html:lang(es) .tab .icon { display: inline-block; width: 14px; height: 14px; }
+  html:lang(es) .tab.is-active::after { left: 5px; right: 5px; }
+}
+/* Mid-width windows (920 to 1279 px): a compact row of all ten tabs.
+   Tabs keep their full label width and wrap to a second row when a language needs more room. */
 @media (min-width: 920px) and (max-width: 1279px) {
   .tabs-inner { gap: 2px; padding: 0 8px; overflow-x: visible; }
-  .tab { flex: 1 1 auto; min-width: 0; gap: 3px; padding: 0 5px; font-size: 0.8rem; }
+  .tab { flex: 1 0 auto; min-width: 0; gap: 3px; padding: 0 5px; font-size: 0.8rem; }
   .tab .icon { display: inline-block; width: 14px; height: 14px; }
   .tab.is-active::after { left: 5px; right: 5px; }
 }

@@ -88,5 +88,20 @@ window.CaranthirI18n.register('ko', {
   'app.empty.new': '새 현장 프로젝트',
   'app.empty.demo': '데모 프로젝트 불러오기',
   'app.empty.import': 'JSON 백업 가져오기',
-  'app.empty.note': '프로젝트는 이 브라우저에 저장됩니다. 사본을 보관하거나 다른 기기로 옮기려면 JSON 백업을 내보내십시오.'
+  'app.empty.note': '프로젝트는 이 브라우저에 저장됩니다. 사본을 보관하거나 다른 기기로 옮기려면 JSON 백업을 내보내십시오.',
+
+  /* Project tab row inside the tool */
+  'tabs.label': '프로젝트 섹션',
+  'tab.checklist': '체크리스트',
+  'tab.runs': '테스트 실행',
+  'tab.results': '결과',
+  'tab.diagnostics': '진단',
+  'tab.simulator': '시뮬레이터',
+  'tab.issues': '문제',
+  'tab.settings': '설정',
+  'tab.activity': '활동',
+  'tab.signoff': '서명',
+  'tab.export': '내보내기',
+  'tab.signed': '서명 완료',
+  'tab.stale': '서명이 오래되었습니다'
 });

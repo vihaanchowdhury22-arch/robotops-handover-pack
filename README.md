@@ -208,7 +208,7 @@ assets/                 icons, fonts and photos
 
 ## Public site
 
-The home page is the public site: a dark product page with a top nav (dropdowns for Product and Company), a language picker for English, Simplified Chinese, Japanese, Korean, German and Spanish, a hero with a report preview, the story behind the name, and a contact section. The working tool (site projects) sits below it on the same page. The tool screen keeps English labels; the language picker translates the site copy in `js/i18n/*.js`.
+The home page is the public site: a dark product page with a top nav (dropdowns for Product and Company), a language picker for English, Simplified Chinese, Japanese, Korean, German and Spanish, a hero with a report preview, the story behind the name, and a contact section. The working tool (site projects) sits below it on the same page. The language picker translates the site copy in `js/i18n/*.js`, and it stays visible inside a project so the tab row follows the selected language. The rest of the tool screen keeps English labels.
 
 Scroll reveal uses `IntersectionObserver` and turns off when the browser asks for reduced motion. Photos are from Wikimedia Commons and the type is Oswald and IBM Plex Sans (self-hosted); see [CREDITS.md](CREDITS.md) for sources and licences.
 

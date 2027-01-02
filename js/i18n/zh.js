@@ -88,5 +88,20 @@ window.CaranthirI18n.register('zh', {
   'app.empty.new': '新建现场项目',
   'app.empty.demo': '加载演示项目',
   'app.empty.import': '导入 JSON 备份',
-  'app.empty.note': '项目保存在此浏览器中。导出 JSON 备份可以留存副本，或迁移到其他设备。'
+  'app.empty.note': '项目保存在此浏览器中。导出 JSON 备份可以留存副本，或迁移到其他设备。',
+
+  /* Project tab row inside the tool */
+  'tabs.label': '项目分区',
+  'tab.checklist': '检查清单',
+  'tab.runs': '运行测试',
+  'tab.results': '结果',
+  'tab.diagnostics': '诊断',
+  'tab.simulator': '模拟器',
+  'tab.issues': '问题',
+  'tab.settings': '设置',
+  'tab.activity': '活动',
+  'tab.signoff': '签署',
+  'tab.export': '导出',
+  'tab.signed': '已签署',
+  'tab.stale': '签名已过期'
 });

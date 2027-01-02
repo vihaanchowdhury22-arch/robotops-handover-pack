@@ -88,5 +88,20 @@ window.CaranthirI18n.register('ja', {
   'app.empty.new': '新しい現場プロジェクト',
   'app.empty.demo': 'デモプロジェクトを読み込む',
   'app.empty.import': 'JSONバックアップを読み込む',
-  'app.empty.note': 'プロジェクトはこのブラウザに保存されます。控えとしてJSONバックアップを出力するか、別の端末へ移してください。'
+  'app.empty.note': 'プロジェクトはこのブラウザに保存されます。控えとしてJSONバックアップを出力するか、別の端末へ移してください。',
+
+  /* Project tab row inside the tool */
+  'tabs.label': 'プロジェクトのセクション',
+  'tab.checklist': 'チェックリスト',
+  'tab.runs': 'テスト実行',
+  'tab.results': '結果',
+  'tab.diagnostics': '診断',
+  'tab.simulator': 'シミュレーター',
+  'tab.issues': '問題',
+  'tab.settings': '設定',
+  'tab.activity': 'アクティビティ',
+  'tab.signoff': '署名',
+  'tab.export': 'エクスポート',
+  'tab.signed': '署名済み',
+  'tab.stale': '署名が古くなっています'
 });
