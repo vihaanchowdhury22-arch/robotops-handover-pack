@@ -127,7 +127,16 @@ body:not(.home-mode) .topbar {
 .mkt-link { display: none; }
 .mkt-cta, .mkt-burger, .mkt-toplink { display: none; }
 body.home-mode .mkt-burger { display: inline-flex; }
-body:not(.home-mode) .lang-pick { display: none; }
+body:not(.home-mode) .lang-pick { display: inline-flex; }
+body:not(.home-mode) .lang-pick .lang-select { font-size: 0.8rem; }
+@media (max-width: 400px) {
+  body:not(.home-mode) .topbar-inner { padding: 0 10px; gap: 6px; }
+  body:not(.home-mode) .brand-name { letter-spacing: 0.12em; }
+  body:not(.home-mode) .topbar-right { gap: 5px; }
+  body:not(.home-mode) .save-state { font-size: 0.66rem; gap: 4px; }
+  body:not(.home-mode) .lang-pick > svg { display: none; }
+  body:not(.home-mode) .lang-pick .lang-select { font-size: 0.72rem; }
+}
 
 .mkt-cta {
   align-items: center; justify-content: center; height: 42px; padding: 0 18px; margin-left: 4px;

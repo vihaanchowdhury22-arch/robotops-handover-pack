@@ -253,5 +253,20 @@ window.CaranthirI18n.register('de', {
   'app.empty.new': "Neues Standortprojekt",
   'app.empty.demo': "Beispielprojekt laden",
   'app.empty.import': "JSON-Backup importieren",
-  'app.empty.note': "Projekte werden in diesem Browser gespeichert. Exportieren Sie ein JSON-Backup für eine Kopie oder zum Übertragen auf ein anderes Gerät."
+  'app.empty.note': "Projekte werden in diesem Browser gespeichert. Exportieren Sie ein JSON-Backup für eine Kopie oder zum Übertragen auf ein anderes Gerät.",
+
+  /* Project tab row inside the tool */
+  'tabs.label': 'Projektbereiche',
+  'tab.checklist': 'Prüfliste',
+  'tab.runs': 'Testläufe',
+  'tab.results': 'Ergebnisse',
+  'tab.diagnostics': 'Diagnose',
+  'tab.simulator': 'Simulator',
+  'tab.issues': 'Mängel',
+  'tab.settings': 'Einstel\u00ADlungen',
+  'tab.activity': 'Aktivität',
+  'tab.signoff': 'Abnahme',
+  'tab.export': 'Export',
+  'tab.signed': 'Unterschrieben',
+  'tab.stale': 'Unterschrift ist veraltet'
 });

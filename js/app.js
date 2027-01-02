@@ -1232,14 +1232,14 @@
     );
 
     const tabs = (
-      '<nav class="tabs" aria-label="Project sections">' +
+      '<nav class="tabs" aria-label="' + esc(T('tabs.label')) + '">' +
         '<div class="tabs-inner">' +
           TABS.map(function (item) {
             let extra = '';
             if (item.id === 'issues' && stats.open > 0) extra = '<span class="tab-badge">' + stats.open + '</span>';
-            if (item.id === 'signoff' && stats.signoffState === 'current') extra = '<span class="tab-dot" aria-label="Signed"></span>';
-            if (item.id === 'signoff' && stats.signoffState === 'stale') extra = '<span class="tab-dot is-warn" aria-label="Signature out of date"></span>';
-            return '<a class="tab' + (tab === item.id ? ' is-active' : '') + '" href="#/p/' + pid + '/' + item.id + '"' + (tab === item.id ? ' aria-current="page"' : '') + '>' + icon(item.icon, 17) + '<span>' + item.label + '</span>' + extra + '</a>';
+            if (item.id === 'signoff' && stats.signoffState === 'current') extra = '<span class="tab-dot" aria-label="' + esc(T('tab.signed')) + '"></span>';
+            if (item.id === 'signoff' && stats.signoffState === 'stale') extra = '<span class="tab-dot is-warn" aria-label="' + esc(T('tab.stale')) + '"></span>';
+            return '<a class="tab' + (tab === item.id ? ' is-active' : '') + '" href="#/p/' + pid + '/' + item.id + '"' + (tab === item.id ? ' aria-current="page"' : '') + '>' + icon(item.icon, 17) + '<span>' + esc(T('tab.' + item.id)) + '</span>' + extra + '</a>';
           }).join('') +
         '</div>' +
       '</nav>'

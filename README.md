@@ -140,12 +140,12 @@ js/pdf.js               PDF layout and export
 js/sim.js               built-in robot simulator model (no hardware, no network)
 js/demo-assets.js       embedded demo photos
 js/vendor/jspdf.umd.min.js   jsPDF 2.5.1, bundled locally (MIT)
-js/i18n.js, js/i18n/*.js     translation layer and six language packs (240 keys each)
+js/i18n.js, js/i18n/*.js     translation layer and six language packs (253 keys each)
 api/                    Vercel functions: demo-request, leads, track, analytics, health
 api/_lib/               shared server modules: http, auth, validate, store (Vercel Blob or file), notify, handlers
 server.cjs              local/Node static + API server with security headers
 vercel.json             Vercel config: functions, headers, no-store on /api
-sw.js                   offline cache (caranthir-shell-v34)
+sw.js                   offline cache (caranthir-shell-v35)
 manifest.webmanifest    installable app metadata
 robots.txt, sitemap.xml SEO files for https://caranthir-handover-pack.vercel.app/
 assets/                 icons, fonts, real screenshots, og-cover.jpg

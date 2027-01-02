@@ -268,5 +268,20 @@ window.CaranthirI18n.register('en', {
   'app.empty.new': 'New site project',
   'app.empty.demo': 'Load demo project',
   'app.empty.import': 'Import JSON backup',
-  'app.empty.note': 'Projects are stored in this browser. Export a JSON backup to keep a copy or move to another device.'
+  'app.empty.note': 'Projects are stored in this browser. Export a JSON backup to keep a copy or move to another device.',
+
+  /* Project tab row inside the tool */
+  'tabs.label': 'Project sections',
+  'tab.checklist': 'Checklist',
+  'tab.runs': 'Run tests',
+  'tab.results': 'Results',
+  'tab.diagnostics': 'Diagnostics',
+  'tab.simulator': 'Simulator',
+  'tab.issues': 'Issues',
+  'tab.settings': 'Settings',
+  'tab.activity': 'Activity',
+  'tab.signoff': 'Sign-off',
+  'tab.export': 'Export',
+  'tab.signed': 'Signed',
+  'tab.stale': 'Signature out of date'
 });
