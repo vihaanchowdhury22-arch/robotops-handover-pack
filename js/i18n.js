@@ -4,6 +4,7 @@
   'use strict';
 
   var STORAGE_KEY = 'caranthir.lang';
+  var LEGACY_STORAGE_KEY = 'attest.lang';
   var LANGS = [
     { code: 'en', label: 'English', htmlLang: 'en' },
     { code: 'zh', label: '简体中文', htmlLang: 'zh-Hans' },
@@ -33,7 +34,7 @@
 
   function detect() {
     var saved = null;
-    try { saved = localStorage.getItem(STORAGE_KEY); } catch (error) { /* storage can be blocked */ }
+    try { saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY); } catch (error) { /* storage can be blocked */ }
     if (saved && dict[saved]) return saved;
     var nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
     if (nav.indexOf('zh') === 0) return 'zh';
@@ -72,7 +73,7 @@
     var opts = options || {};
     current = dict[code] ? code : 'en';
     if (opts.persist !== false) {
-      try { localStorage.setItem(STORAGE_KEY, current); } catch (error) { /* storage can be blocked */ }
+      try { localStorage.setItem(STORAGE_KEY, current); localStorage.removeItem(LEGACY_STORAGE_KEY); } catch (error) { /* storage can be blocked */ }
     }
     document.documentElement.lang = info(current).htmlLang;
     apply(document);
@@ -98,4 +99,5 @@
     init: init,
     detect: detect
   };
+  window.AttestI18n = window.CaranthirI18n; // Legacy alias for cached language packs.
 })();
