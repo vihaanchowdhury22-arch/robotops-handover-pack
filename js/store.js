@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const RO = window.RobotIQ;
+  const RO = window.Caranthir;
   const KEY = RO.STORAGE_KEY;
 
   let state = { schema: 1, projects: [], templates: [] };
@@ -647,7 +647,7 @@
     const sha = digest && typeof digest.sha256 === 'string' ? digest.sha256 : '';
     const recordId = digest && typeof digest.recordId === 'string' ? digest.recordId : '';
     const code = verificationCode(sha);
-    if (!digest || digest.format !== 'caranthir-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
+    if (!digest || digest.format !== 'caranthir-signed-digest' && digest.format !== 'attest-signed-digest' || !code || !/^[A-Za-z0-9_-]{4,40}$/.test(recordId) || digest.verificationCode !== code) {
       return {
         state: 'invalid', label: 'NOT A DIGEST',
         message: 'This file is not a valid Caranthir signed digest, or its verification code does not match its hash.',
