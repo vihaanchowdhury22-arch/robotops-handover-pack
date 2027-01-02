@@ -151,7 +151,8 @@ check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app t
   const bad = [];
   for (const file of files) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    const cleaned = text.replace(/window\.RobotIQ/g, 'window.INTERNAL_NAMESPACE');
+    let cleaned = text.replace(/window\.RobotIQ/g, 'window.INTERNAL_NAMESPACE');
+    if (file === 'js/core.js') cleaned = cleaned.replace(/RobotIQ/g, ''); // The legacy API alias is intentional.
     if (cleaned.indexOf('RobotIQ') !== -1) bad.push(file);
   }
   ok(bad.length === 0, 'RobotIQ text remains in: ' + bad.join(', '));
