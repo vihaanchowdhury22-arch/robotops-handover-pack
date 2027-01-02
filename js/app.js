@@ -8,6 +8,29 @@
   const icon = RO.icon;
   const I18n = window.CaranthirI18n;
   function T(key) { return I18n.t(key); }
+  function Tf(key, vars) {
+    let text = T(key);
+    if (vars) Object.keys(vars).forEach(function (name) { text = text.split('{' + name + '}').join(String(vars[name])); });
+    return text;
+  }
+  function Tp(key, n, vars) {
+    return Tf(key + (Number(n) === 1 ? '.one' : '.other'), Object.assign({}, vars || {}, { n: n }));
+  }
+  function statusLabel(label) {
+    const map = {
+      'Signed - ready to export': 'status.signed',
+      'Signed - targets not met': 'status.signedFail',
+      'Signed - results not ready': 'status.signedIncomplete',
+      'Signature out of date': 'status.stale',
+      'In commissioning': 'status.commissioning',
+      'Critical issue open': 'status.blocked',
+      'Measured targets not met': 'status.resultsFail',
+      'Measured results not ready': 'status.resultsIncomplete',
+      'Not enough runs to confirm PASS': 'status.resultsCaution',
+      'Ready for sign-off': 'status.ready'
+    };
+    return map[label] ? T(map[label]) : label;
+  }
 
   // Caranthir keystone mark in ink, for paper backgrounds.
   function sealMark(size) {
@@ -74,13 +97,13 @@
   function updateSaveIndicator(state, detail) {
     saveStateEl.dataset.state = state;
     if (state === 'saved') {
-      saveTextEl.textContent = detail || 'On this device';
+      saveTextEl.textContent = detail || T('top.onDevice');
     } else if (state === 'saving') {
       saveTextEl.textContent = 'Saving...';
     } else if (state === 'error') {
       saveTextEl.textContent = S.meta.lastError === 'quota' ? 'Storage full' : 'Not saved';
     } else {
-      saveTextEl.textContent = 'On this device';
+      saveTextEl.textContent = T('top.onDevice');
     }
   }
 
@@ -110,7 +133,7 @@
   function showUpdateBanner() {
     if (!updateBannerEl) return;
     updateBannerEl.hidden = false;
-    updateBannerEl.innerHTML = '<div class="update-banner-inner">' + icon('refresh', 18) + '<span><strong>A new version is ready.</strong> Reload to update this app.</span><button type="button" class="btn btn-outline btn-sm" data-action="reload-app">Reload now</button></div>';
+    updateBannerEl.innerHTML = '<div class="update-banner-inner">' + icon('refresh', 18) + '<span><strong>' + esc(T('top.updateTitle')) + '</strong> ' + esc(T('top.updateRest')) + '</span><button type="button" class="btn btn-outline btn-sm" data-action="reload-app">' + esc(T('top.reload')) + '</button></div>';
   }
 
   function commit() {
@@ -120,7 +143,7 @@
     }
     const ok = S.save();
     if (ok) {
-      updateSaveIndicator('saved', 'Saved ' + RO.fmtTime(S.meta.lastSavedAt));
+      updateSaveIndicator('saved', Tf('top.saved', { time: RO.fmtTime(S.meta.lastSavedAt) }));
     } else {
       updateSaveIndicator('error');
     }
@@ -657,6 +680,11 @@
       if (sel && sel.value !== applied) sel.value = applied;
     });
     rerender();
+    if (saveStateEl && saveStateEl.dataset.state !== 'saving' && saveStateEl.dataset.state !== 'error') {
+      if (S.meta.lastSavedAt) updateSaveIndicator('saved', Tf('top.saved', { time: RO.fmtTime(S.meta.lastSavedAt) }));
+      else updateSaveIndicator('idle');
+    }
+    if (updateBannerEl && !updateBannerEl.hidden) showUpdateBanner();
   }
 
   function initMarketingNav() {
@@ -719,21 +747,21 @@
     const st = stats.status;
     return (
       '<article class="project-card" data-project-id="' + esc(project.id) + '">' +
-        '<a class="project-link" href="#/p/' + esc(project.id) + '/checklist" aria-label="Open project for ' + esc(project.customer) + '">' +
-          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span>' + (stats.overdue ? '<span class="pill overdue-pill">' + stats.overdue + ' overdue</span>' : '') + (S.needsBackup(project) ? '<span class="backup-pill">' + icon('clock', 13) + 'Backup due</span>' : '') + '</div>' +
+        '<a class="project-link" href="#/p/' + esc(project.id) + '/checklist" aria-label="' + esc(Tf('card.openAria', { customer: project.customer })) + '">' +
+          '<div class="pc-top"><span class="status-chip" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(statusLabel(st.label)) + '</span>' + (stats.overdue ? '<span class="pill overdue-pill">' + esc(Tp('card.overdue', stats.overdue)) + '</span>' : '') + (S.needsBackup(project) ? '<span class="backup-pill">' + icon('clock', 13) + esc(T('card.backupDue')) + '</span>' : '') + '</div>' +
           '<h3 class="pc-title">' + esc(project.customer) + '</h3>' +
           '<p class="pc-site">' + esc(project.site) + '</p>' +
           '<div class="pc-robot"><span>' + esc(project.robotModel) + '</span><span class="mono">S/N ' + esc(project.serial) + '</span></div>' +
           '<div class="pc-progress">' +
-            '<div class="pc-progress-label"><span>' + stats.percent + '% of checks complete</span><span class="mono">' + stats.answered + ' / ' + stats.total + '</span></div>' +
+            '<div class="pc-progress-label"><span>' + stats.percent + '% ' + esc(T('card.checks')) + '</span><span class="mono">' + stats.answered + ' / ' + stats.total + '</span></div>' +
             '<div class="bar"><span style="width:' + stats.percent + '%"></span></div>' +
           '</div>' +
           '<div class="pc-foot">' +
             '<div class="pc-meta"><span>' + icon('pen', 14) + esc(project.engineer) + '</span><span>' + icon('file', 14) + esc(RO.fmtDate(project.date)) + '</span></div>' +
-            '<span class="pc-open">' + (stats.open ? '<span class="open-pill">' + stats.open + ' open</span>' : '<span class="clear-pill">No open issues</span>') + icon('arrow-right', 17) + '</span>' +
+            '<span class="pc-open">' + (stats.open ? '<span class="open-pill">' + esc(Tp('card.open', stats.open)) + '</span>' : '<span class="clear-pill">' + esc(T('card.noOpen')) + '</span>') + icon('arrow-right', 17) + '</span>' +
           '</div>' +
         '</a>' +
-        '<button type="button" class="icon-btn pc-delete" data-action="delete-project" data-id="' + esc(project.id) + '" aria-label="Delete project for ' + esc(project.customer) + '" title="Delete project">' + icon('trash', 17) + '</button>' +
+        '<button type="button" class="icon-btn pc-delete" data-action="delete-project" data-id="' + esc(project.id) + '" aria-label="' + esc(Tf('card.deleteAria', { customer: project.customer })) + '" title="Delete project">' + icon('trash', 17) + '</button>' +
       '</article>'
     );
   }
@@ -746,32 +774,32 @@
     const pid = esc(project.id);
 
     const band = (
-      '<section class="project-band" aria-label="Project summary">' +
+      '<section class="project-band" aria-label="' + esc(T('band.aria')) + '">' +
         '<div class="band-inner">' +
           '<div class="band-top">' +
-            '<a href="#/projects" class="back-link">' + icon('arrow-left', 16) + ' All projects</a>' +
-            '<button type="button" class="band-edit" data-action="edit-project">' + icon('pencil', 14) + ' Edit details</button>' +
-            '<button type="button" class="band-duplicate" data-action="duplicate-project">' + icon('plus', 14) + ' Duplicate</button>' +
+            '<a href="#/projects" class="back-link">' + icon('arrow-left', 16) + ' ' + esc(T('band.all')) + '</a>' +
+            '<button type="button" class="band-edit" data-action="edit-project">' + icon('pencil', 14) + ' ' + esc(T('band.edit')) + '</button>' +
+            '<button type="button" class="band-duplicate" data-action="duplicate-project">' + icon('plus', 14) + ' ' + esc(T('band.duplicate')) + '</button>' +
           '</div>' +
           '<div class="band-main">' +
             '<div class="band-title">' +
-              '<div class="band-eyebrow"><span class="status-chip on-dark" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(st.label) + '</span></div>' +
+              '<div class="band-eyebrow"><span class="status-chip on-dark" data-tone="' + st.tone + '"><span class="status-dot"></span>' + esc(statusLabel(st.label)) + '</span></div>' +
               '<h1>' + esc(project.customer) + '</h1>' +
               '<p class="band-site">' + esc(project.site) + '</p>' +
             '</div>' +
             '<dl class="band-meta">' +
-              '<div><dt>Robot</dt><dd>' + esc(project.robotModel) + '</dd></div>' +
-              '<div><dt>Serial number</dt><dd class="mono">' + esc(project.serial) + '</dd></div>' +
-              '<div><dt>Commissioning date</dt><dd>' + esc(RO.fmtDate(project.date)) + '</dd></div>' +
-              '<div><dt>Engineer</dt><dd>' + esc(project.engineer) + '</dd></div>' +
+              '<div><dt>' + esc(T('band.robot')) + '</dt><dd>' + esc(project.robotModel) + '</dd></div>' +
+              '<div><dt>' + esc(T('band.serial')) + '</dt><dd class="mono">' + esc(project.serial) + '</dd></div>' +
+              '<div><dt>' + esc(T('band.date')) + '</dt><dd>' + esc(RO.fmtDate(project.date)) + '</dd></div>' +
+              '<div><dt>' + esc(T('band.engineer')) + '</dt><dd>' + esc(project.engineer) + '</dd></div>' +
             '</dl>' +
           '</div>' +
           '<div class="band-progress">' +
             '<div class="bp-label">' +
-              '<span><strong>' + stats.percent + '%</strong> of checklist complete</span>' +
-              '<span class="bp-counts">' + stats.answered + ' of ' + stats.total + ' answered <span class="dot-sep">/</span> ' + stats.pass + ' pass <span class="dot-sep">/</span> ' + stats.fail + ' fail <span class="dot-sep">/</span> ' + stats.na + ' n/a</span>' +
+              '<span><strong>' + stats.percent + '%</strong> ' + esc(T('band.complete')) + '</span>' +
+              '<span class="bp-counts">' + esc(Tf('band.counts', { answered: stats.answered, total: stats.total, pass: stats.pass, fail: stats.fail, na: stats.na })) + '</span>' +
             '</div>' +
-            '<div class="progress-track" role="progressbar" aria-label="Checklist complete" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + stats.percent + '"><span style="width:' + stats.percent + '%"></span></div>' +
+            '<div class="progress-track" role="progressbar" aria-label="' + esc(T('band.progressAria')) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + stats.percent + '"><span style="width:' + stats.percent + '%"></span></div>' +
           '</div>' +
         '</div>' +
       '</section>'
@@ -866,19 +894,19 @@
     const narrowed = filter !== 'all' || !!needle;
     matchCount += customVisible.length;
     let filterNote;
-    if (query) filterNote = matchCount + ' of ' + stats.total + ' checks match "' + query + '".';
-    else if (filter === 'all') filterNote = 'Showing all ' + stats.total + ' checks.';
-    else if (filter === 'todo') filterNote = 'Showing checks with no result yet.';
-    else filterNote = 'Showing failed checks only.';
+    if (query) filterNote = Tf('chk.showingMatch', { shown: matchCount, total: stats.total, query: query });
+    else if (filter === 'all') filterNote = Tf('chk.showingAll', { total: stats.total });
+    else if (filter === 'todo') filterNote = T('chk.showingTodo');
+    else filterNote = T('chk.showingFailed');
     const overview = (
       '<div class="check-overview">' +
         '<div class="overview-stats">' +
-          '<div class="ov-stat ov-pass"><span class="ov-num">' + stats.pass + '</span><span class="ov-label">Passed</span></div>' +
-          '<div class="ov-stat ov-fail"><span class="ov-num">' + stats.fail + '</span><span class="ov-label">Failed</span></div>' +
-          '<div class="ov-stat ov-na"><span class="ov-num">' + stats.na + '</span><span class="ov-label">N/A</span></div>' +
-          '<div class="ov-stat ov-open"><span class="ov-num">' + stats.unanswered + '</span><span class="ov-label">Not checked</span></div>' +
+          '<div class="ov-stat ov-pass"><span class="ov-num">' + stats.pass + '</span><span class="ov-label">' + esc(T('chk.passed')) + '</span></div>' +
+          '<div class="ov-stat ov-fail"><span class="ov-num">' + stats.fail + '</span><span class="ov-label">' + esc(T('chk.failed')) + '</span></div>' +
+          '<div class="ov-stat ov-na"><span class="ov-num">' + stats.na + '</span><span class="ov-label">' + esc(T('chk.na')) + '</span></div>' +
+          '<div class="ov-stat ov-open"><span class="ov-num">' + stats.unanswered + '</span><span class="ov-label">' + esc(T('chk.notChecked')) + '</span></div>' +
         '</div>' +
-        '<div class="group-jump" role="group" aria-label="Jump to a checklist group">' +
+        '<div class="group-jump" role="group" aria-label="' + esc(T('chk.jumpAria')) + '">' +
           RO.CHECKLIST.map(function (group) {
             const recs = group.items.map(function (item) { return project.checklist[item.id]; });
             const answered = recs.filter(function (r) { return r && r.result; }).length;
@@ -888,28 +916,28 @@
           }).join('') +
         '</div>' +
         '<div class="check-filter">' +
-          '<div class="filter-seg" role="group" aria-label="Filter checklist">' +
-            '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">All <span>' + stats.total + '</span></button>' +
-            '<button type="button" class="filter-btn' + (filter === 'todo' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="todo" aria-pressed="' + (filter === 'todo') + '">To do <span>' + stats.unanswered + '</span></button>' +
-            '<button type="button" class="filter-btn' + (filter === 'failed' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="failed" aria-pressed="' + (filter === 'failed') + '">Failed <span>' + stats.fail + '</span></button>' +
+          '<div class="filter-seg" role="group" aria-label="' + esc(T('chk.filterAria')) + '">' +
+            '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">' + esc(T('chk.all')) + ' <span>' + stats.total + '</span></button>' +
+            '<button type="button" class="filter-btn' + (filter === 'todo' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="todo" aria-pressed="' + (filter === 'todo') + '">' + esc(T('chk.todo')) + ' <span>' + stats.unanswered + '</span></button>' +
+            '<button type="button" class="filter-btn' + (filter === 'failed' ? ' is-active' : '') + '" data-action="set-check-filter" data-filter="failed" aria-pressed="' + (filter === 'failed') + '">' + esc(T('chk.failed')) + ' <span>' + stats.fail + '</span></button>' +
           '</div>' +
           '<p class="check-filter-note">' + esc(filterNote) + '</p>' +
         '</div>' +
         '<div class="check-next-row">' +
           (nextItem
-            ? '<button type="button" class="next-check-btn" data-action="goto-next-check"><span class="next-check-label">' + icon('arrow-right', 15) + ' Next unchecked check</span><span class="next-check-ref mono">' + nextItem.code + '</span></button>'
-            : '<span class="next-check-done">' + icon('check-circle', 16) + ' All checks have a result.</span>') +
+            ? '<button type="button" class="next-check-btn" data-action="goto-next-check"><span class="next-check-label">' + icon('arrow-right', 15) + ' ' + esc(T('chk.next')) + '</span><span class="next-check-ref mono">' + nextItem.code + '</span></button>'
+            : '<span class="next-check-done">' + icon('check-circle', 16) + ' ' + esc(T('chk.allDone')) + '</span>') +
           (stats.unanswered > 0
-            ? '<div class="bulk-checks" role="group" aria-label="Set all remaining checks at once">' +
-                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="pass">' + icon('check', 14) + ' Pass remaining (' + stats.unanswered + ')</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="na">' + icon('minus', 14) + ' N/A remaining (' + stats.unanswered + ')</button>' +
+            ? '<div class="bulk-checks" role="group" aria-label="' + esc(T('chk.bulkAria')) + '">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="pass">' + icon('check', 14) + ' ' + esc(Tf('chk.passRemaining', { n: stats.unanswered })) + '</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-action="bulk-set" data-result="na">' + icon('minus', 14) + ' ' + esc(Tf('chk.naRemaining', { n: stats.unanswered })) + '</button>' +
               '</div>'
             : '') +
         '</div>' +
         '<div class="check-search">' +
           '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
-          '<input type="search" id="check-search" class="check-search-input" placeholder="Search checks, codes and notes" aria-label="Search checks, codes and notes" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
-          (query ? '<button type="button" class="check-search-clear" data-action="clear-check-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+          '<input type="search" id="check-search" class="check-search-input" placeholder="' + esc(T('chk.searchPh')) + '" aria-label="' + esc(T('chk.searchPh')) + '" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
+          (query ? '<button type="button" class="check-search-clear" data-action="clear-check-search" aria-label="' + esc(T('chk.clearSearch')) + '">' + icon('x', 15) + '</button>' : '') +
         '</div>' +
       '</div>'
     );
@@ -935,7 +963,7 @@
             '<span class="group-index mono">' + group.num + '</span>' +
             '<div class="group-title"><p class="group-code mono">' + group.code + '</p><h3 id="group-title-' + group.id + '">' + esc(group.title) + '</h3></div>' +
             '<div class="group-progress">' +
-              '<span class="group-count">' + answered + ' / ' + group.items.length + ' answered</span>' +
+              '<span class="group-count">' + esc(Tf('chk.answeredCount', { answered: answered, total: group.items.length })) + '</span>' +
               '<div class="mini-bar" data-tone="' + (failed ? 'fail' : (complete ? 'ok' : 'todo')) + '"><span style="width:' + Math.round((answered / group.items.length) * 100) + '%"></span></div>' +
             '</div>' +
           '</header>' +
@@ -948,27 +976,27 @@
       '<section class="custom-checks-section" id="group-custom" aria-labelledby="group-title-custom">' +
         '<header class="group-head">' +
           '<span class="group-index mono">C</span>' +
-          '<div class="group-title"><p class="group-code mono">CUSTOM</p><h3 id="group-title-custom">Custom checks</h3></div>' +
+          '<div class="group-title"><p class="group-code mono">CUSTOM</p><h3 id="group-title-custom">' + esc(T('chk.custom')) + '</h3></div>' +
           '<div class="group-progress">' +
-            '<span class="group-count">' + customChecks.filter(function (c) { return c && c.result; }).length + ' / ' + customChecks.length + ' answered</span>' +
+            '<span class="group-count">' + esc(Tf('chk.answeredCount', { answered: customChecks.filter(function (c) { return c && c.result; }).length, total: customChecks.length })) + '</span>' +
             '<div class="custom-head-actions">' +
-              '<button type="button" class="btn btn-outline btn-sm" data-action="open-templates">' + icon('list', 15) + ' Templates</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" data-action="add-custom-check">' + icon('plus', 15) + ' Add custom check</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="open-templates">' + icon('list', 15) + ' ' + esc(T('chk.templates')) + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="add-custom-check">' + icon('plus', 15) + ' ' + esc(T('chk.addCustom')) + '</button>' +
             '</div>' +
           '</div>' +
         '</header>' +
         (customChecks.length
           ? '<div class="group-items">' + customVisible.map(function (item) { return renderCustomCheckItem(item, customChecks.indexOf(item)); }).join('') + '</div>'
-          : '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('clipboard', 28) + '</div><h3>No custom checks yet</h3><p>Add a site-specific check to track it here.</p><button type="button" class="btn btn-primary" data-action="add-custom-check">' + icon('plus', 18) + ' Add custom check</button></div>') +
+          : '<div class="empty-panel custom-empty"><div class="empty-icon">' + icon('clipboard', 28) + '</div><h3>' + esc(T('chk.noCustomTitle')) + '</h3><p>' + esc(T('chk.noCustomBody')) + '</p><button type="button" class="btn btn-primary" data-action="add-custom-check">' + icon('plus', 18) + ' ' + esc(T('chk.addCustom')) + '</button></div>') +
       '</section>'
     );
 
     const defaultBlock = (groups
       ? '<div class="check-groups">' + groups + '</div>'
-      : customVisible.length && narrowed ? '' : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + (query ? 'No checks match' : (filter === 'failed' ? 'No failed checks' : 'Nothing left to check')) + '</h3><p>' + (query ? 'No check title, code or note contains "' + esc(query) + '". Try a different word.' : (filter === 'failed' ? 'No check is marked Fail. Checks that pass or are marked N/A are hidden in this view.' : 'Every check has a result. Change a check to Pass, Fail or N/A to see it here again.')) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + (query ? 'Clear search' : 'Show all checks') + '</button></div>');
+      : customVisible.length && narrowed ? '' : '<div class="empty-panel check-empty"><div class="empty-icon">' + icon(query ? 'search' : (filter === 'failed' ? 'check-circle' : 'clipboard'), 28) + '</div><h3>' + esc(query ? T('chk.emptyMatch') : (filter === 'failed' ? T('chk.emptyFailed') : T('chk.emptyDone'))) + '</h3><p>' + esc(query ? Tf('chk.emptyMatchBody', { query: query }) : (filter === 'failed' ? T('chk.emptyFailedBody') : T('chk.emptyDoneBody'))) + '</p><button type="button" class="btn btn-outline" data-action="' + (query ? 'clear-check-search' : 'set-check-filter') + '"' + (query ? '' : ' data-filter="all"') + '>' + esc(query ? T('chk.clearSearch') : T('chk.showAll')) + '</button></div>');
 
     return (
-      panelHead('01 / FIELD CHECKS', 'Commissioning checklist', 'Record one result for every check. A failed check opens an issue automatically.', '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' View issues' + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
+      panelHead(T('panel.checklist.kicker'), esc(T('panel.checklist.title')), esc(T('panel.checklist.sub')), '<button type="button" class="btn btn-outline btn-sm" data-action="jump-issues">' + icon('alert', 16) + ' ' + esc(T('panel.checklist.action')) + (stats.open ? ' <span class="btn-count">' + stats.open + '</span>' : '') + '</button>') +
       overview +
       defaultBlock +
       customHtml
@@ -996,16 +1024,16 @@
         '<button type="button" class="icon-btn photo-view-btn" data-action="view-photo" data-photo-kind="check" data-photo-id="' + item.id + '" aria-label="View full photo for ' + item.code + '" title="View photo">' + icon('search', 16) + '</button>'
       );
     } else {
-      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-photo" data-item="' + item.id + '" aria-label="Add photo for ' + item.code + '">' + icon('camera', 17) + '<span>Photo</span></button>';
+      photoControl = '<button type="button" class="btn btn-outline btn-photo" data-action="pick-photo" data-item="' + item.id + '" aria-label="Add photo for ' + item.code + '">' + icon('camera', 17) + '<span>' + esc(T('photo.label')) + '</span></button>';
     }
     return (
       '<article class="check-item" data-check-id="' + item.id + '" data-result="' + (result || '') + '">' +
         '<div class="ci-head"><span class="ci-code mono">' + item.code + '</span>' + standardTags(item) + '<h4>' + esc(item.title) + '</h4></div>' +
         '<div class="ci-row">' +
           '<div class="result-seg" role="group" aria-label="Result for ' + item.code + '">' +
-            seg('pass', 'Pass', 'check', 'seg-pass') +
-            seg('fail', 'Fail', 'x', 'seg-fail') +
-            seg('na', 'N/A', 'minus', 'seg-na') +
+            seg('pass', esc(T('runs.pass')), 'check', 'seg-pass') +
+            seg('fail', esc(T('runs.fail')), 'x', 'seg-fail') +
+            seg('na', esc(T('chk.na')), 'minus', 'seg-na') +
           '</div>' +
           '<div class="ci-photo">' + photoControl + '</div>' +
         '</div>' +
@@ -1038,9 +1066,9 @@
         '<div class="ci-head"><span class="ci-code mono">' + code + '</span><h4>' + esc(item.title) + '</h4><div class="custom-check-actions"><button type="button" class="icon-btn" data-action="edit-custom-check" data-id="' + item.id + '" aria-label="Edit custom check title">' + icon('pencil', 16) + '</button><button type="button" class="icon-btn" data-action="delete-custom-check" data-id="' + item.id + '" aria-label="Delete custom check">' + icon('trash', 16) + '</button></div></div>' +
         '<div class="ci-row">' +
           '<div class="result-seg" role="group" aria-label="Result for custom check">' +
-            seg('pass', 'Pass', 'check', 'seg-pass') +
-            seg('fail', 'Fail', 'x', 'seg-fail') +
-            seg('na', 'N/A', 'minus', 'seg-na') +
+            seg('pass', esc(T('runs.pass')), 'check', 'seg-pass') +
+            seg('fail', esc(T('runs.fail')), 'x', 'seg-fail') +
+            seg('na', esc(T('chk.na')), 'minus', 'seg-na') +
           '</div>' +
           '<div class="ci-photo">' + photoControl + '</div>' +
         '</div>' +
@@ -1114,19 +1142,19 @@
 
   function runCompareHint(draft) {
     const actual = parseFloat(draft.actual);
-    if (!isFinite(actual) || actual <= 0) return 'Start the timer, or type the time in seconds.';
-    if (draft.targetSeconds === null || draft.targetSeconds === undefined) return 'No target cycle time set. Set it in Acceptance targets.';
-    if (actual <= draft.targetSeconds) return 'Within target: ' + fmtSeconds(actual, 1) + ' s against ' + fmtSeconds(draft.targetSeconds, 1) + ' s.';
-    return 'Over target: ' + fmtSeconds(actual, 1) + ' s against ' + fmtSeconds(draft.targetSeconds, 1) + ' s.';
+    if (!isFinite(actual) || actual <= 0) return T('runs.hintStart');
+    if (draft.targetSeconds === null || draft.targetSeconds === undefined) return T('runs.hintNoTarget');
+    if (actual <= draft.targetSeconds) return Tf('runs.hintWithin', { actual: fmtSeconds(actual, 1), target: fmtSeconds(draft.targetSeconds, 1) });
+    return Tf('runs.hintOver', { actual: fmtSeconds(actual, 1), target: fmtSeconds(draft.targetSeconds, 1) });
   }
 
   function runPhotoMarkup(photo) {
-    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-run-photo">' + icon('camera', 18) + ' Add photo</button>';
+    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-run-photo">' + icon('camera', 18) + ' ' + esc(T('runs.addPhoto')) + '</button>';
     return (
       '<div class="modal-photo">' +
         '<img src="' + esc(photo.data) + '" alt="Test run photo preview">' +
         '<div class="modal-photo-actions">' +
-          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-run-photo">Replace photo</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-run-photo">' + esc(T('photo.replace')) + '</button>' +
           '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-run-photo">Remove</button>' +
         '</div>' +
       '</div>'
@@ -1147,7 +1175,7 @@
     if (toggle) {
       toggle.dataset.running = draft.running ? '1' : '0';
       toggle.setAttribute('aria-pressed', draft.running ? 'true' : 'false');
-      toggle.innerHTML = draft.running ? icon('stop', 24) + ' Stop timer' : icon('play', 24) + ' Start timer';
+      toggle.innerHTML = draft.running ? icon('stop', 24) + ' ' + esc(T('runs.stopTimer')) : icon('play', 24) + ' ' + esc(T('runs.startTimer'));
     }
     const actualInput = document.getElementById('run-actual');
     if (actualInput && document.activeElement !== actualInput) actualInput.value = draft.actual;
@@ -1178,10 +1206,10 @@
 
   function targetRows(targets) {
     const rows = [
-      { key: 'cycleTime', label: 'Target cycle time', value: targets.cycleTime, text: targets.cycleTime === null ? 'Not set' : fmtSeconds(targets.cycleTime, 1) + ' s per mission', hint: 'Mean and median actual time must be at or below this.' },
-      { key: 'minSuccessRate', label: 'Minimum success rate', value: targets.minSuccessRate, text: targets.minSuccessRate === null ? 'Not set' : fmtSeconds(targets.minSuccessRate, 1) + '%', hint: 'Share of runs that must pass.' },
-      { key: 'maxInterventionsPerHour', label: 'Maximum interventions', value: targets.maxInterventionsPerHour, text: targets.maxInterventionsPerHour === null ? 'Not set' : fmtSeconds(targets.maxInterventionsPerHour, 1) + ' per hour', hint: 'Human interventions divided by total run time.' },
-      { key: 'minRuns', label: 'Minimum runs', value: targets.minRuns, text: targets.minRuns === null ? 'Not set' : String(targets.minRuns) + (targets.minRuns === 1 ? ' run' : ' runs'), hint: 'Number of mission runs to record before acceptance.' }
+      { key: 'cycleTime', label: 'Target cycle time', value: targets.cycleTime, text: targets.cycleTime === null ? T('runs.valueNotSet') : Tf('runs.textCycle', { v: fmtSeconds(targets.cycleTime, 1) }), hint: 'Mean and median actual time must be at or below this.' },
+      { key: 'minSuccessRate', label: 'Minimum success rate', value: targets.minSuccessRate, text: targets.minSuccessRate === null ? T('runs.valueNotSet') : Tf('runs.textSuccess', { v: fmtSeconds(targets.minSuccessRate, 1) }), hint: 'Share of runs that must pass.' },
+      { key: 'maxInterventionsPerHour', label: 'Maximum interventions', value: targets.maxInterventionsPerHour, text: targets.maxInterventionsPerHour === null ? T('runs.valueNotSet') : Tf('runs.textInterventions', { v: fmtSeconds(targets.maxInterventionsPerHour, 1) }), hint: 'Human interventions divided by total run time.' },
+      { key: 'minRuns', label: 'Minimum runs', value: targets.minRuns, text: targets.minRuns === null ? T('runs.valueNotSet') : Tp('runs.textRuns', targets.minRuns), hint: 'Number of mission runs to record before acceptance.' }
     ];
     return rows;
   }
@@ -1189,19 +1217,20 @@
   function renderRunsPanel(project, stats) {
     const targets = project.targets || {};
     const missing = [];
-    if (targets.cycleTime === null || targets.cycleTime === undefined) missing.push('target cycle time');
-    if (targets.minSuccessRate === null || targets.minSuccessRate === undefined) missing.push('minimum success rate');
-    if (targets.maxInterventionsPerHour === null || targets.maxInterventionsPerHour === undefined) missing.push('maximum interventions per hour');
-    if (targets.minRuns === null || targets.minRuns === undefined) missing.push('minimum runs');
+    if (targets.cycleTime === null || targets.cycleTime === undefined) missing.push(T('runs.missing.cycle'));
+    if (targets.minSuccessRate === null || targets.minSuccessRate === undefined) missing.push(T('runs.missing.success'));
+    if (targets.maxInterventionsPerHour === null || targets.maxInterventionsPerHour === undefined) missing.push(T('runs.missing.interventions'));
+    if (targets.minRuns === null || targets.minRuns === undefined) missing.push(T('runs.missing.runs'));
     const locked = isProjectLocked(project);
     const runs = Array.isArray(project.runs) ? project.runs : [];
     const draft = ensureRunDraft(project);
 
+    const targetLabelKeys = { cycleTime: 'runs.tCycle', minSuccessRate: 'runs.tSuccess', maxInterventionsPerHour: 'runs.tInterventions', minRuns: 'runs.tRuns' };
     const targetCards = targetRows(targets).map(function (row) {
       const isEmpty = row.value === null || row.value === undefined;
       return (
         '<div class="target-item' + (isEmpty ? ' is-missing' : '') + '">' +
-          '<span class="target-label">' + esc(row.label) + '</span>' +
+          '<span class="target-label">' + esc(T(targetLabelKeys[row.key])) + '</span>' +
           '<span class="target-value">' + esc(row.text) + '</span>' +
         '</div>'
       );
@@ -1209,10 +1238,10 @@
 
     let notices = '';
     if (missing.length) {
-      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Acceptance targets are missing.</strong> Set: ' + esc(missing.join(', ')) + '. Results stay NOT READY until every target is set.</div></div>';
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div>' + Tf('runs.noticeMissing', { list: esc(missing.join(', ')) }) + '</div></div>';
     }
     if (locked && stats.signoffState === 'current') {
-      notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> The record is frozen. Test runs and targets cannot be edited. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
+      notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div>' + Tf('notice.signedRuns', { link: '<a href="#/p/' + esc(project.id) + '/signoff">' + esc(T('signoff.linkSignoff')) + '</a>' }) + '</div></div>';
     }
 
     let timerBlock;
@@ -1226,24 +1255,24 @@
       timerBlock = (
         '<form id="run-form" class="run-form" novalidate>' +
           '<div class="run-card">' +
-            '<div class="field"><label for="run-mission">Mission name <span class="req">*</span></label>' +
+            '<div class="field"><label for="run-mission">' + esc(T('runs.mission')) + ' <span class="req">*</span></label>' +
               '<input id="run-mission" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Aisle A pickup to Despatch 1" value="' + esc(draft.mission) + '">' +
             '</div>' +
-            '<div class="run-timer" role="timer" aria-label="Elapsed time">' +
-              '<span class="run-timer-label">ELAPSED TIME</span>' +
+            '<div class="run-timer" role="timer" aria-label="' + esc(T('runs.elapsed')) + '">' +
+              '<span class="run-timer-label">' + esc(T('runs.elapsed')) + '</span>' +
               '<span id="run-timer-value" class="run-timer-value mono">' + fmtStopwatch(currentRunElapsedMs()) + '</span>' +
             '</div>' +
             '<div class="run-timer-actions">' +
-              '<button type="button" id="run-timer-toggle" class="btn btn-primary run-timer-btn" data-action="run-timer-toggle" data-running="' + (draft.running ? '1' : '0') + '" aria-pressed="' + (draft.running ? 'true' : 'false') + '">' + (draft.running ? icon('stop', 24) + ' Stop timer' : icon('play', 24) + ' Start timer') + '</button>' +
-              '<button type="button" class="btn btn-outline run-timer-reset" data-action="run-timer-reset">Reset</button>' +
+              '<button type="button" id="run-timer-toggle" class="btn btn-primary run-timer-btn" data-action="run-timer-toggle" data-running="' + (draft.running ? '1' : '0') + '" aria-pressed="' + (draft.running ? 'true' : 'false') + '">' + (draft.running ? icon('stop', 24) + ' ' + esc(T('runs.stopTimer')) : icon('play', 24) + ' ' + esc(T('runs.startTimer'))) + '</button>' +
+              '<button type="button" class="btn btn-outline run-timer-reset" data-action="run-timer-reset">' + esc(T('runs.reset')) + '</button>' +
             '</div>' +
             '<div class="run-grid">' +
-              '<div class="field"><label for="run-actual">Actual time (seconds) <span class="req">*</span></label>' +
+              '<div class="field"><label for="run-actual">' + esc(T('runs.actual')) + ' <span class="req">*</span></label>' +
                 '<input id="run-actual" type="number" inputmode="decimal" min="0" step="0.1" value="' + esc(draft.actual) + '" placeholder="e.g. 54.2">' +
                 '<p class="hint" id="run-target-hint">' + esc(runCompareHint(draft)) + '</p>' +
               '</div>' +
               '<div class="field">' +
-                '<span class="run-field-label" id="run-interventions-label">Human interventions</span>' +
+                '<span class="run-field-label" id="run-interventions-label">' + esc(T('runs.interventions')) + '</span>' +
                 '<div class="run-counter" role="group" aria-labelledby="run-interventions-label">' +
                   '<button type="button" class="btn btn-outline run-count-btn" data-action="run-intervention" data-delta="-1" aria-label="Remove one intervention">' + icon('minus', 18) + '</button>' +
                   '<span id="run-interventions" class="run-count-value mono">' + draft.interventions + '</span>' +
@@ -1252,19 +1281,19 @@
               '</div>' +
             '</div>' +
             '<div class="run-result-row">' +
-              '<span class="run-field-label">Run result</span>' +
-              '<div class="result-seg run-result-seg" id="run-result-seg" role="group" aria-label="Run result">' +
-                resultBtn('pass', 'Pass', 'check', 'seg-pass') +
-                resultBtn('fail', 'Fail', 'x', 'seg-fail') +
+              '<span class="run-field-label">' + esc(T('runs.result')) + '</span>' +
+              '<div class="result-seg run-result-seg" id="run-result-seg" role="group" aria-label="' + esc(T('runs.result')) + '">' +
+                resultBtn('pass', esc(T('runs.pass')), 'check', 'seg-pass') +
+                resultBtn('fail', esc(T('runs.fail')), 'x', 'seg-fail') +
               '</div>' +
             '</div>' +
-            '<div class="field"><label for="run-note">Note (optional)</label>' +
+            '<div class="field"><label for="run-note">' + esc(T('runs.note')) + '</label>' +
               '<textarea id="run-note" rows="2" maxlength="2000" placeholder="e.g. Waited at Crossing B. Docked on first approach.">' + esc(draft.note) + '</textarea>' +
             '</div>' +
-            '<div class="field"><span class="run-field-label">Photo (optional)</span><div id="run-photo-field" class="issue-photo-field">' + runPhotoMarkup(draft.photo) + '</div></div>' +
+            '<div class="field"><span class="run-field-label">' + esc(T('runs.photo')) + '</span><div id="run-photo-field" class="issue-photo-field">' + runPhotoMarkup(draft.photo) + '</div></div>' +
             '<div id="run-error" class="form-error" role="alert" hidden></div>' +
             '<div class="run-save-row">' +
-              (draft.editingId ? '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' Save run changes</button><button type="button" class="btn btn-outline btn-lg" data-action="cancel-edit-run">Cancel edit</button>' : '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' Save run</button>') +
+              (draft.editingId ? '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' ' + esc(T('runs.saveChanges')) + '</button><button type="button" class="btn btn-outline btn-lg" data-action="cancel-edit-run">' + esc(T('runs.cancelEdit')) + '</button>' : '<button type="button" class="btn btn-primary btn-lg" data-action="save-run">' + icon('check', 19) + ' ' + esc(T('runs.save')) + '</button>') +
             '</div>' +
           '</div>' +
         '</form>'
@@ -1278,31 +1307,31 @@
           return (
             '<li class="run-item" data-run-id="' + esc(run.id) + '">' +
               '<div class="run-item-top">' +
-                '<div class="run-item-title"><span class="pill ' + (passed ? 'run-pass-pill' : 'run-fail-pill') + '">' + (passed ? 'Pass' : 'Fail') + '</span><strong>' + esc(run.mission) + '</strong></div>' +
+                '<div class="run-item-title"><span class="pill ' + (passed ? 'run-pass-pill' : 'run-fail-pill') + '">' + esc(passed ? T('runs.pass') : T('runs.fail')) + '</span><strong>' + esc(run.mission) + '</strong></div>' +
                 '<div class="run-item-actions">' +
                   (!locked ? '<button type="button" class="icon-btn" data-action="edit-run" data-id="' + esc(run.id) + '" aria-label="Edit test run" title="Edit run">' + icon('pencil', 16) + '</button><button type="button" class="icon-btn" data-action="delete-run" data-id="' + esc(run.id) + '" aria-label="Delete test run" title="Delete run">' + icon('trash', 16) + '</button>' : '') +
                 '</div>' +
               '</div>' +
-              '<p class="run-item-meta"><span class="mono">' + fmtSeconds(run.actualSeconds, 1) + ' s</span>' + (target === null ? '<span class="dot-sep">/</span>No target' : '<span class="dot-sep">/</span>Target ' + fmtSeconds(target, 1) + ' s') + '<span class="dot-sep">/</span>' + RO.fmtCount(run.interventions, 'intervention', 'interventions') + '<span class="dot-sep">/</span>Saved ' + esc(RO.fmtDateTime(run.savedAt)) + '</p>' +
+              '<p class="run-item-meta"><span class="mono">' + fmtSeconds(run.actualSeconds, 1) + ' s</span>' + (target === null ? '<span class="dot-sep">/</span>' + esc(T('runs.noTarget')) : '<span class="dot-sep">/</span>' + esc(Tf('runs.runTarget', { v: fmtSeconds(target, 1) }))) + '<span class="dot-sep">/</span>' + esc(Tp('runs.inv', run.interventions)) + '<span class="dot-sep">/</span>' + esc(Tf('runs.runSaved', { when: RO.fmtDateTime(run.savedAt) })) + '</p>' +
               (run.note ? '<p class="run-item-note">' + esc(run.note) + '</p>' : '') +
               (run.photo ? '<div class="run-item-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="run" data-photo-id="' + esc(run.id) + '" aria-label="View full photo for this test run"><img src="' + esc(run.photo.data) + '" alt="Photo attached to test run"></button></div>' : '') +
             '</li>'
           );
         }).join('') + '</ol>'
-      : '<div class="empty-panel run-empty"><div class="empty-icon">' + icon('play', 28) + '</div><h3>No test runs recorded yet</h3><p>Start the timer for each mission run, then save the run. Every run adds to the measured results.</p></div>';
+      : '<div class="empty-panel run-empty"><div class="empty-icon">' + icon('play', 28) + '</div><h3>' + esc(T('runs.noRunsTitle')) + '</h3><p>' + esc(T('runs.noRunsBody')) + '</p></div>';
 
-    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="open-targets">' + icon('sliders', 16) + ' Set targets</button>';
+    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="open-targets">' + icon('sliders', 16) + ' ' + esc(T('panel.runs.action')) + '</button>';
 
     return (
-      panelHead('02 / MISSION TESTS', 'Run tests', 'Measure each mission run with the timer. Record the actual time, the run result and every human intervention.', action) +
+      panelHead(T('panel.runs.kicker'), esc(T('panel.runs.title')), esc(T('panel.runs.sub')), action) +
       '<div class="runs-stack">' +
         notices +
-        '<section class="targets-card" aria-label="Acceptance targets">' +
-          '<div class="targets-head"><h3>Acceptance targets</h3>' + (locked ? '<span class="recorded-chip">' + icon('lock', 14) + ' Frozen</span>' : '<span class="recorded-chip">' + (missing.length ? missing.length + ' not set' : 'All set') + '</span>') + '</div>' +
+        '<section class="targets-card" aria-label="' + esc(T('runs.targets')) + '">' +
+          '<div class="targets-head"><h3>' + esc(T('runs.targets')) + '</h3>' + (locked ? '<span class="recorded-chip">' + icon('lock', 14) + ' ' + esc(T('runs.frozen')) + '</span>' : '<span class="recorded-chip">' + esc(missing.length ? Tf('runs.notSetCount', { n: missing.length }) : T('runs.allSet')) + '</span>') + '</div>' +
           '<div class="targets-grid">' + targetCards + '</div>' +
         '</section>' +
-        '<section class="runs-recorded" aria-label="Recorded test runs">' +
-          '<div class="runs-recorded-head"><h3>Recorded runs <span class="count-badge">' + runs.length + '</span></h3><a class="ready-link" href="#/p/' + esc(project.id) + '/results">View results' + icon('arrow-right', 14) + '</a></div>' +
+        '<section class="runs-recorded" aria-label="' + esc(T('runs.recordedAria')) + '">' +
+          '<div class="runs-recorded-head"><h3>' + esc(T('runs.recorded')) + ' <span class="count-badge">' + runs.length + '</span></h3><a class="ready-link" href="#/p/' + esc(project.id) + '/results">' + esc(T('runs.viewResults')) + icon('arrow-right', 14) + '</a></div>' +
           runsHtml +
         '</section>' +
         timerBlock +
@@ -1316,12 +1345,12 @@
     const res = S.computeResults(project);
     const outcome = res.overall;
     let badge = 'NOT READY';
-    let badgeSub = 'Set the missing acceptance targets.';
-    if (outcome === 'pass') { badge = 'PASS'; badgeSub = 'Every acceptance target is met.'; }
-    else if (outcome === 'fail') { badge = 'FAIL'; badgeSub = 'One or more acceptance targets are not met.'; }
-    else if (!res.runCount) { badgeSub = 'No test runs recorded yet.'; }
-    else if (res.missing.length) { badgeSub = 'Set the missing acceptance targets.'; }
-    else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) { badgeSub = 'Not enough runs yet. Record at least ' + res.targets.minRuns + '.'; }
+    let badgeSub = T('res.badgeNotReady');
+    if (outcome === 'pass') { badge = 'PASS'; badgeSub = T('res.badgePass'); }
+    else if (outcome === 'fail') { badge = 'FAIL'; badgeSub = T('res.badgeFail'); }
+    else if (!res.runCount) { badgeSub = T('res.badgeNoRuns'); }
+    else if (res.missing.length) { badgeSub = T('res.badgeNotReady'); }
+    else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) { badgeSub = Tf('res.badgeMinRuns', { n: res.targets.minRuns }); }
 
     const metric = function (label, value, sub) {
       return '<div class="result-metric"><span class="rm-label">' + esc(label) + '</span><span class="rm-value">' + esc(value) + '</span>' + (sub ? '<span class="rm-sub">' + esc(sub) + '</span>' : '') + '</div>';
@@ -1329,60 +1358,99 @@
     const target = res.targets.cycleTime;
     const metrics = (
       '<div class="result-stats">' +
-        metric('Runs', String(res.runCount), res.targets.minRuns === null ? 'Minimum not set' : 'Minimum ' + res.targets.minRuns) +
-        metric('Mean cycle time', res.mean === null ? '-' : fmtSeconds(res.mean, 2) + ' s', target === null ? 'Target not set' : 'Target ' + fmtSeconds(target, 1) + ' s') +
-        metric('Median cycle time', res.median === null ? '-' : fmtSeconds(res.median, 2) + ' s', target === null ? 'Target not set' : 'Target ' + fmtSeconds(target, 1) + ' s') +
-        metric('Success rate', res.successRate === null ? '-' : fmtSeconds(res.successRate, 1) + '%', res.targets.minSuccessRate === null ? 'Minimum not set' : 'Minimum ' + fmtSeconds(res.targets.minSuccessRate, 1) + '%') +
-        metric('Interventions per hour', res.interventionsPerHour === null ? '-' : fmtSeconds(res.interventionsPerHour, 2) + ' / h', res.targets.maxInterventionsPerHour === null ? 'Maximum not set' : 'Maximum ' + fmtSeconds(res.targets.maxInterventionsPerHour, 1) + ' / h') +
-        metric('Total run time', res.runCount ? fmtSeconds(res.totalSeconds, 1) + ' s' : '-', res.runCount ? RO.fmtCount(res.totalInterventions, 'intervention', 'interventions') + ' in total' : 'No runs yet') +
+        metric(T('res.runs'), String(res.runCount), res.targets.minRuns === null ? T('res.minNotSet') : Tf('res.minValue', { v: res.targets.minRuns })) +
+        metric(T('res.mean'), res.mean === null ? '-' : fmtSeconds(res.mean, 2) + ' s', target === null ? T('res.targetNotSet') : Tf('res.targetValue', { v: fmtSeconds(target, 1) })) +
+        metric(T('res.median'), res.median === null ? '-' : fmtSeconds(res.median, 2) + ' s', target === null ? T('res.targetNotSet') : Tf('res.targetValue', { v: fmtSeconds(target, 1) })) +
+        metric(T('res.success'), res.successRate === null ? '-' : fmtSeconds(res.successRate, 1) + '%', res.targets.minSuccessRate === null ? T('res.minNotSet') : Tf('res.minValue', { v: fmtSeconds(res.targets.minSuccessRate, 1) + '%' })) +
+        metric(T('res.interventions'), res.interventionsPerHour === null ? '-' : fmtSeconds(res.interventionsPerHour, 2) + ' / h', res.targets.maxInterventionsPerHour === null ? T('res.maxNotSet') : Tf('res.maxValue', { v: fmtSeconds(res.targets.maxInterventionsPerHour, 1) })) +
+        metric(T('res.totalTime'), res.runCount ? fmtSeconds(res.totalSeconds, 1) + ' s' : '-', res.runCount ? esc(Tf('res.inTotal', { n: Tp('runs.inv', res.totalInterventions) })) : T('res.noRunsYet')) +
       '</div>'
     );
 
+    function fmtShort(value) {
+      if (value === null || value === undefined) return '-';
+      return String(Math.round(Number(value) * 100) / 100);
+    }
+    function checkLabel(check) {
+      const key = { cycle: 'res.labCycle', success: 'res.success', interventions: 'res.interventions', runs: 'res.labRuns' }[check.key];
+      return key ? T(key) : check.label;
+    }
+    function checkTargetText(check) {
+      if (check.target === null) return T('runs.valueNotSet');
+      const v = fmtShort(check.target);
+      if (check.key === 'cycle') return Tf('res.tgtCycle', { v: v });
+      if (check.key === 'success') return Tf('res.tgtSuccess', { v: v });
+      if (check.key === 'interventions') return Tf('res.tgtInterventions', { v: v });
+      if (check.key === 'runs') return Tp('res.tgtRuns', check.target, {});
+      return check.targetText;
+    }
+    function checkActualText(check) {
+      if (!res.runCount) return T('res.noRunsYet');
+      if (check.key === 'cycle') return Tf('res.actCycle', { m: fmtShort(res.mean), med: fmtShort(res.median) });
+      if (check.key === 'success') return Tp('res.actSuccess', res.runCount, { rate: fmtShort(res.successRate), passed: res.passed, count: res.runCount });
+      if (check.key === 'interventions') return Tf('res.actInterventions', { v: fmtShort(res.interventionsPerHour), total: res.totalInterventions, secs: fmtShort(res.totalSeconds) });
+      if (check.key === 'runs') return Tp('runs.textRuns', res.runCount);
+      return check.actualText;
+    }
+    function checkMissingText(check) {
+      const key = { cycle: 'res.missCycle', success: 'res.missSuccess', interventions: 'res.missInterventions', runs: 'res.missRuns' }[check.key];
+      return key ? T(key) : check.missingText;
+    }
     const checks = res.checks.map(function (check) {
       const state = check.missing ? 'missing' : (check.pass === null ? 'pending' : (check.pass ? 'pass' : 'fail'));
-      const stateLabel = state === 'missing' ? 'Target missing' : (state === 'pending' ? 'Not ready' : (state === 'pass' ? 'PASS' : 'FAIL'));
+      const stateLabel = state === 'missing' ? esc(T('res.stateMissing')) : (state === 'pending' ? esc(T('res.statePending')) : (state === 'pass' ? 'PASS' : 'FAIL'));
       return (
         '<li class="result-check" data-check="' + check.key + '" data-state="' + state + '">' +
-          '<div class="rc-main"><strong>' + esc(check.label) + '</strong><span class="rc-target">' + esc(check.targetText) + '</span><span class="rc-actual">' + esc(check.actualText) + '</span></div>' +
+          '<div class="rc-main"><strong>' + esc(checkLabel(check)) + '</strong><span class="rc-target">' + esc(checkTargetText(check)) + '</span><span class="rc-actual">' + esc(checkActualText(check)) + '</span></div>' +
           '<span class="rc-pill">' + stateLabel + '</span>' +
-          (state === 'missing' ? '<p class="rc-error">' + esc(check.missingText) + ' <a href="#/p/' + esc(project.id) + '/runs">Set targets</a></p>' : '') +
+          (state === 'missing' ? '<p class="rc-error">' + esc(checkMissingText(check)) + ' <a href="#/p/' + esc(project.id) + '/runs">' + esc(T('res.linkSetTargets')) + '</a></p>' : '') +
         '</li>'
       );
     }).join('');
 
     let notices = '';
+    const runsHref = '#/p/' + esc(project.id) + '/runs';
+    const linkSetTargets = '<a href="' + runsHref + '">' + esc(T('res.linkSetTargets')) + '</a>';
+    const linkGoRuns = '<a href="' + runsHref + '">' + esc(T('res.linkGoRuns')) + '</a>';
+    const missingKey = {
+      'Target cycle time in seconds': 'signoff.missing.cycle',
+      'Minimum success rate in percent': 'signoff.missing.success',
+      'Maximum interventions per hour': 'signoff.missing.interventions',
+      'Minimum number of runs': 'signoff.missing.runs'
+    };
     if (res.missing.length) {
-      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Acceptance targets are missing.</strong> ' + esc(res.missing.join(', ')) + '. <a href="#/p/' + esc(project.id) + '/runs">Set targets</a></div></div>';
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div>' + Tf('res.noticeMissing', { list: esc(res.missing.map(function (m) { return missingKey[m] ? T(missingKey[m]) : m; }).join(', ')), link: linkSetTargets }) + '</div></div>';
     }
     if (!res.runCount) {
-      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div><strong>No test runs recorded yet.</strong> Run at least one mission test to measure the targets. <a href="#/p/' + esc(project.id) + '/runs">Go to Run tests</a></div></div>';
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + Tf('res.noticeNoRuns', { link: linkGoRuns }) + '</div></div>';
     } else if (res.targets.minRuns !== null && res.runCount < res.targets.minRuns) {
-      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div><strong>Not enough test runs yet.</strong> ' + res.runCount + ' of ' + res.targets.minRuns + ' required runs recorded. <a href="#/p/' + esc(project.id) + '/runs">Go to Run tests</a></div></div>';
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + Tf('res.noticeMinRuns', { have: res.runCount, need: res.targets.minRuns, link: linkGoRuns }) + '</div></div>';
     }
     if (res.successCaution) {
       const cautionBlocked = res.overall === 'pass';
-      notices += '<div class="notice ' + (cautionBlocked ? 'notice-warn' : 'notice-info') + ' confidence-caution" data-role="confidence-caution">' + icon(cautionBlocked ? 'alert' : 'info', 18) + '<div><strong>' + (cautionBlocked ? 'Not enough runs to confirm PASS.' : 'Small-sample caution.') + '</strong> ' + res.passed + ' of ' + res.runCount + ' runs pass (' + fmtSeconds(res.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(res.successLower95, 1) + '%, below the ' + fmtSeconds(res.targets.minSuccessRate, 1) + '% target. ' + (cautionBlocked ? 'Sign-off with PASS is blocked until more runs raise the lower bound to the target.' : 'Add more runs before claiming the target with 95% confidence.') + '</div></div>';
+      const cautionVars = { passed: res.passed, count: res.runCount, rate: fmtSeconds(res.successRate, 1), lower: fmtSeconds(res.successLower95, 1), target: fmtSeconds(res.targets.minSuccessRate, 1) };
+      notices += '<div class="notice ' + (cautionBlocked ? 'notice-warn' : 'notice-info') + ' confidence-caution" data-role="confidence-caution">' + icon(cautionBlocked ? 'alert' : 'info', 18) + '<div>' + Tf(cautionBlocked ? 'res.cautionBlock' : 'res.cautionSmall', cautionVars) + '</div></div>';
     }
 
     const runRows = res.runCount
-      ? '<div class="results-runs"><h3>Recorded runs</h3><div class="results-table-wrap"><table class="results-table">' +
-          '<thead><tr><th>Mission</th><th>Target s</th><th>Actual s</th><th>Result</th><th>Interventions</th></tr></thead><tbody>' +
+      ? '<div class="results-runs"><h3>' + esc(T('res.recordedRuns')) + '</h3><div class="results-table-wrap"><table class="results-table">' +
+          '<thead><tr><th>' + esc(T('res.col.mission')) + '</th><th>' + esc(T('res.col.target')) + '</th><th>' + esc(T('res.col.actual')) + '</th><th>' + esc(T('res.col.result')) + '</th><th>' + esc(T('res.col.interventions')) + '</th></tr></thead><tbody>' +
           project.runs.map(function (run) {
-            return '<tr><td>' + esc(run.mission) + '</td><td class="mono">' + (run.targetSeconds === null || run.targetSeconds === undefined ? '-' : fmtSeconds(run.targetSeconds, 1)) + '</td><td class="mono">' + fmtSeconds(run.actualSeconds, 1) + '</td><td><span class="pill ' + (run.result === 'pass' ? 'run-pass-pill' : 'run-fail-pill') + '">' + (run.result === 'pass' ? 'Pass' : 'Fail') + '</span></td><td class="mono">' + run.interventions + '</td></tr>';
+            return '<tr><td>' + esc(run.mission) + '</td><td class="mono">' + (run.targetSeconds === null || run.targetSeconds === undefined ? '-' : fmtSeconds(run.targetSeconds, 1)) + '</td><td class="mono">' + fmtSeconds(run.actualSeconds, 1) + '</td><td><span class="pill ' + (run.result === 'pass' ? 'run-pass-pill' : 'run-fail-pill') + '">' + esc(run.result === 'pass' ? T('runs.pass') : T('runs.fail')) + '</span></td><td class="mono">' + run.interventions + '</td></tr>';
           }).join('') +
           '</tbody></table></div></div>'
       : '';
 
     return (
-      panelHead('03 / MEASURED RESULTS', 'Acceptance results', 'Measured results against the acceptance targets set for this project.', '<a class="btn btn-outline btn-sm" href="#/p/' + esc(project.id) + '/runs">' + icon('play', 15) + ' Run tests</a>') +
+      panelHead(T('panel.results.kicker'), esc(T('panel.results.title')), esc(T('panel.results.sub')), '<a class="btn btn-outline btn-sm" href="#/p/' + esc(project.id) + '/runs">' + icon('play', 15) + ' ' + esc(T('tab.runs')) + '</a>') +
       '<div class="results-stack">' +
         notices +
         '<section class="result-banner" data-outcome="' + outcome + '">' +
           '<div class="result-badge" data-outcome="' + outcome + '" role="status">' + badge + '</div>' +
-          '<div class="result-banner-copy"><p class="eyebrow">OVERALL ACCEPTANCE</p><h3>' + badgeSub + '</h3><p>' + (res.runCount ? RO.fmtCount(res.runCount, 'test run', 'test runs') + ' recorded. ' : '') + 'Targets apply to cycle time, success rate, interventions per hour and number of runs.</p></div>' +
+          '<div class="result-banner-copy"><p class="eyebrow">' + esc(T('res.overall')) + '</p><h3>' + esc(badgeSub) + '</h3><p>' + (res.runCount ? esc(Tp('res.recordedCount', res.runCount, { n: res.runCount })) + ' ' : '') + esc(T('res.footnote')) + '</p></div>' +
         '</section>' +
         metrics +
-        '<section class="result-checks-card" aria-label="Acceptance target checks"><h3>Against each acceptance target</h3><ul class="result-checks">' + checks + '</ul></section>' +
+        '<section class="result-checks-card" aria-label="' + esc(T('res.checksAria')) + '"><h3>' + esc(T('res.against')) + '</h3><ul class="result-checks">' + checks + '</ul></section>' +
         runRows +
       '</div>'
     );
@@ -1391,12 +1459,12 @@
   /* ================= Diagnostics ================= */
 
   function snapshotPhotoMarkup(photo) {
-    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-snapshot-photo">' + icon('camera', 18) + ' Add photo</button>';
+    if (!photo) return '<button type="button" class="btn btn-outline" data-action="pick-snapshot-photo">' + icon('camera', 18) + ' ' + esc(T('runs.addPhoto')) + '</button>';
     return (
       '<div class="modal-photo">' +
         '<img src="' + esc(photo.data) + '" alt="Snapshot photo preview">' +
         '<div class="modal-photo-actions">' +
-          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-snapshot-photo">Replace photo</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="pick-snapshot-photo">' + esc(T('photo.replace')) + '</button>' +
           '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="remove-snapshot-photo">Remove</button>' +
         '</div>' +
       '</div>'
@@ -1423,7 +1491,7 @@
     const photo = ui.snapDraft ? ui.snapDraft.photo : null;
     return (
       '<form id="snapshot-form" class="snap-form-card" novalidate>' +
-        '<div class="snap-form-head"><div><p class="eyebrow">NEW SNAPSHOT</p><h3>Record a diagnostic snapshot</h3></div><span class="recorded-chip">' + icon('robot', 14) + ' Recommendation only</span></div>' +
+        '<div class="snap-form-head"><div><p class="eyebrow">' + esc(T('diag.newSnap')) + '</p><h3>' + esc(T('diag.recordSnap')) + '</h3></div><span class="recorded-chip">' + icon('robot', 14) + ' ' + esc(T('diag.recoOnly')) + '</span></div>' +
         '<p class="modal-intro">Project, robot model and serial come from this project: <strong>' + esc(project.customer) + '</strong> / ' + esc(project.robotModel) + ' / ' + esc(project.serial) + '.</p>' +
         '<div class="form-grid2">' +
           '<div class="field"><label for="snap-mission">Mission <span class="req">*</span></label><input id="snap-mission" name="snap-mission" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Aisle A pickup to Despatch 1"></div>' +
@@ -1446,7 +1514,7 @@
         '<div class="field"><label for="snap-note">Engineer note (optional)</label><textarea id="snap-note" name="snap-note" rows="2" maxlength="1500" placeholder="What did you see, and where?"></textarea></div>' +
         '<div class="field"><span class="run-field-label">Photo (optional)</span><div id="snap-photo-field" class="issue-photo-field">' + snapshotPhotoMarkup(photo) + '</div></div>' +
         '<div id="snapshot-error" class="form-error" role="alert" hidden></div>' +
-        '<div class="snap-form-actions"><button type="submit" class="btn btn-primary btn-lg">' + icon('pulse', 18) + ' Save snapshot and run rules</button><button type="button" class="btn btn-outline" data-action="import-snapshot">' + icon('upload', 17) + ' Import snapshot JSON</button></div>' +
+        '<div class="snap-form-actions"><button type="submit" class="btn btn-primary btn-lg">' + icon('pulse', 18) + ' ' + esc(T('diag.saveSnap')) + '</button><button type="button" class="btn btn-outline" data-action="import-snapshot">' + icon('upload', 17) + ' ' + esc(T('panel.diag.action')) + '</button></div>' +
       '</form>'
     );
   }
@@ -1547,11 +1615,11 @@
             '</li>'
           );
         }).join('')
-      : '<li class="audit-empty">No audit entries yet. Save a snapshot, approve or reject it, or run the simulator demo to start the chain.</li>';
+      : '<li class="audit-empty">' + esc(T('diag.auditEmpty')) + '</li>';
     return (
       '<section id="audit-section" class="audit-card" aria-labelledby="audit-title">' +
-        '<div class="audit-head"><div><p class="eyebrow">AUDIT TRAIL</p><h3 id="audit-title">Hash-chained audit trail</h3></div>' +
-          '<div class="audit-head-actions"><span id="audit-status" class="audit-status" data-audit-state="' + (audit.ok ? 'valid' : 'broken') + '">' + (audit.ok ? 'CHAIN VALID' : 'CHAIN BROKEN') + '</span><button type="button" class="btn btn-outline btn-sm" data-action="verify-audit">' + icon('shield', 16) + ' Verify audit chain</button></div>' +
+        '<div class="audit-head"><div><p class="eyebrow">' + esc(T('diag.auditEyebrow')) + '</p><h3 id="audit-title">' + esc(T('diag.auditTitle')) + '</h3></div>' +
+          '<div class="audit-head-actions"><span id="audit-status" class="audit-status" data-audit-state="' + (audit.ok ? 'valid' : 'broken') + '">' + esc(audit.ok ? T('diag.chainValid') : T('diag.chainBroken')) + '</span><button type="button" class="btn btn-outline btn-sm" data-action="verify-audit">' + icon('shield', 16) + ' ' + esc(T('diag.verifyAudit')) + '</button></div>' +
         '</div>' +
         '<p class="audit-message" id="audit-message" data-audit-state="' + (audit.ok ? 'valid' : 'broken') + '">' + esc(audit.message) + '</p>' +
         '<ol class="audit-list">' + items + '</ol>' +
@@ -1576,30 +1644,30 @@
       return '<li><span class="mono">' + esc(key) + '</span> - ' + esc(def.label) + ' (' + esc(range) + ')</li>';
     }).join('');
 
-    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' Import snapshot JSON</button>';
+    const action = locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' ' + esc(T('panel.diag.action')) + '</button>';
     let notices = '';
-    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> Diagnostic snapshots and audit entries are frozen. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
-    if (!audit.ok) notices += '<div class="notice notice-bad" role="alert">' + icon('alert', 18) + '<div><strong>Audit trail broken.</strong> ' + esc(audit.message) + '</div></div>';
+    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div>' + Tf('notice.signedDiag', { link: '<a href="#/p/' + esc(project.id) + '/signoff">' + esc(T('signoff.linkSignoff')) + '</a>' }) + '</div></div>';
+    if (!audit.ok) notices += '<div class="notice notice-bad" role="alert">' + icon('alert', 18) + '<div>' + Tf('diag.auditBroken', { msg: esc(audit.message) }) + '</div></div>';
 
     const snapshotHtml = snapshots.length
       ? '<div class="snapshot-list" id="snapshot-list">' + snapshots.slice().reverse().map(function (snap) { return renderSnapshotCard(snap, { inSimulator: false }); }).join('') + '</div>'
-      : '<div class="empty-panel snap-empty"><div class="empty-icon">' + icon('pulse', 28) + '</div><h3>No diagnostic snapshots yet</h3><p>Record a snapshot above, import a snapshot JSON file, or run a mission in the Simulator. The rule engine proposes one fix from the allowlist and never sends a command to a robot.</p></div>';
+      : '<div class="empty-panel snap-empty"><div class="empty-icon">' + icon('pulse', 28) + '</div><h3>' + esc(T('diag.noSnapsTitle')) + '</h3><p>' + esc(T('diag.noSnapsBody')) + '</p></div>';
 
     return (
-      panelHead('04 / DIAGNOSTICS', 'Diagnostics', 'Snapshots and rule-based recommendations. The app is recommendation only: it never sends a command to a robot and never changes a robot setting by itself.', action) +
+      panelHead(T('panel.diag.kicker'), esc(T('panel.diag.title')), esc(T('panel.diag.sub')), action) +
       '<div class="diag-stack">' +
         notices +
         '<div class="diag-grid">' +
           (locked ? '' : snapshotFormHtml(project)) +
           '<section class="rules-card" aria-labelledby="rules-title">' +
-            '<details open><summary><span><p class="eyebrow">RULES FILE</p><h3 id="rules-title">rules.json <span class="count-badge">' + rules.rules.length + ' rules</span></h3></span><span class="rules-toggle">Show or hide</span></summary>' +
+            '<details open><summary><span><p class="eyebrow">' + esc(T('diag.rulesFile')) + '</p><h3 id="rules-title">rules.json <span class="count-badge">' + esc(Tp('diag.rulesCount', rules.rules.length)) + '</span></h3></span><span class="rules-toggle">' + esc(T('diag.showHide')) + '</span></summary>' +
               '<p class="hint">Readable JSON file at <span class="mono">rules.json</span>. One matching rule per snapshot. An out-of-range value or no match returns <span class="mono">escalate_to_vendor</span>; values are never clamped.</p>' +
-              '<div class="allowlist"><span class="mini-label">ALLOWLIST</span><ul>' + allowItems + '</ul></div>' +
+              '<div class="allowlist"><span class="mini-label">' + esc(T('diag.allowlist')) + '</span><ul>' + allowItems + '</ul></div>' +
               '<ol class="rule-list">' + ruleItems + '</ol>' +
             '</details>' +
           '</section>' +
         '</div>' +
-        '<section class="snapshots-section" aria-labelledby="snapshots-title"><div class="runs-recorded-head"><h3 id="snapshots-title">Snapshots <span class="count-badge">' + snapshots.length + '</span></h3>' + (locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' Import snapshot JSON</button>') + '</div>' + snapshotHtml + '</section>' +
+        '<section class="snapshots-section" aria-labelledby="snapshots-title"><div class="runs-recorded-head"><h3 id="snapshots-title">' + esc(T('diag.snapshots')) + ' <span class="count-badge">' + snapshots.length + '</span></h3>' + (locked ? '' : '<button type="button" class="btn btn-outline btn-sm" data-action="import-snapshot">' + icon('upload', 16) + ' ' + esc(T('panel.diag.action')) + '</button>') + '</div>' + snapshotHtml + '</section>' +
         renderAuditSection(project) +
       '</div>'
     );
@@ -1631,7 +1699,7 @@
         token: 0,
         demoRunning: false,
         missionInput: '',
-        caption: 'No mission is running. Press Start mission for a clean simulated run, or Run demo scenario to play the full story. The simulator never contacts a robot.'
+        caption: null
       };
       ui.sim.engine = createSimEngine();
     }
@@ -1692,7 +1760,7 @@
     const locked = isProjectLocked(project);
     const sim = ensureSim(project);
     const target = targetSecondsFor(project);
-    const missionValue = sim.missionInput || ((project.runs || []).length ? project.runs[project.runs.length - 1].mission : 'Simulated mission');
+    const missionValue = sim.missionInput || ((project.runs || []).length ? project.runs[project.runs.length - 1].mission : T('sim.defaultMission'));
     const infeasible = !target;
     const demoDisabled = locked || infeasible || sim.demoRunning;
     const multipliers = [1, 2, 4, 8, 10, 20].map(function (value) {
@@ -1705,50 +1773,50 @@
       return '<div class="sim-stat"><span class="sim-stat-label">' + esc(label) + '</span><span class="sim-stat-value mono" id="' + id + '">-</span></div>';
     };
     let notices = '';
-    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div><strong>This project is signed.</strong> The record is frozen, so the simulator cannot record runs or snapshots. <a href="#/p/' + esc(project.id) + '/signoff">Go to sign-off</a> to clear the sign-off first.</div></div>';
-    if (infeasible) notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>Target cycle time is not set.</strong> Set a target cycle time in <a href="#/p/' + esc(project.id) + '/runs">Run tests</a>. The simulator records each mission against that target.</div></div>';
+    if (locked) notices += '<div class="notice notice-info">' + icon('lock', 18) + '<div>' + Tf('notice.signedSim', { link: '<a href="#/p/' + esc(project.id) + '/signoff">' + esc(T('signoff.linkSignoff')) + '</a>' }) + '</div></div>';
+    if (infeasible) notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div>' + Tf('sim.noticeNoTarget', { link: '<a href="#/p/' + esc(project.id) + '/runs">' + esc(T('tab.runs')) + '</a>' }) + '</div></div>';
     const relevant = (project.snapshots || []).slice().reverse().filter(function (snap) {
       const p = snap.proposal || {};
       return snap.source === 'simulator' || snap.source === 'demo' || (snap.decision && snap.decision.status === 'approved' && !snap.applied && !p.escalated);
     }).slice(0, 4);
     const snapHtml = relevant.length
       ? '<div class="snapshot-list" id="sim-snapshot-list">' + relevant.map(function (snap) { return renderSnapshotCard(snap, { inSimulator: true }); }).join('') + '</div>'
-      : '<p class="hint sim-snap-empty">Snapshots created by a simulator stall appear here. Approve a snapshot to turn on SIMULATED APPLY.</p>';
+      : '<p class="hint sim-snap-empty">' + esc(T('sim.snapEmpty')) + '</p>';
 
     return (
-      panelHead('05 / SIMULATOR', 'Robot simulator', 'A built-in top-down warehouse with no hardware and no network. Faults, fixes and SIMULATED APPLY only change this simulator.', '') +
+      panelHead(T('panel.sim.kicker'), esc(T('panel.sim.title')), esc(T('panel.sim.sub')), '') +
       '<div class="sim-stack">' +
         notices +
-        '<section class="sim-card" aria-label="Simulator">' +
-          '<p id="sim-caption" class="sim-caption" role="status" aria-live="polite">' + esc(sim.caption) + '</p>' +
-          '<div class="sim-stage"><canvas id="sim-canvas" class="sim-canvas" width="900" height="540" role="img" aria-label="Top-down warehouse with four aisles, two charging docks, one drop zone and the simulated robot"></canvas></div>' +
+        '<section class="sim-card" aria-label="' + esc(T('sim.cardAria')) + '">' +
+          '<p id="sim-caption" class="sim-caption" role="status" aria-live="polite">' + esc(sim.caption || T('sim.defaultCaption')) + '</p>' +
+          '<div class="sim-stage"><canvas id="sim-canvas" class="sim-canvas" width="900" height="540" role="img" aria-label="' + esc(T('sim.canvasAria')) + '"></canvas></div>' +
           '<div class="sim-stats">' +
-            stat('sim-state', 'State') + stat('sim-zone', 'Zone') + stat('sim-speed', 'Speed') + stat('sim-battery', 'Battery') + stat('sim-wifi', 'Wi-Fi strength') +
-            stat('sim-threshold', 'Handoff threshold') + stat('sim-buffer', 'Obstacle buffer') + stat('sim-elapsed', 'Cycle time') + stat('sim-target', 'Target') + stat('sim-interventions', 'Interventions') +
+            stat('sim-state', T('sim.state')) + stat('sim-zone', T('sim.zone')) + stat('sim-speed', T('sim.speed')) + stat('sim-battery', T('sim.battery')) + stat('sim-wifi', T('sim.wifi')) +
+            stat('sim-threshold', T('sim.threshold')) + stat('sim-buffer', T('sim.buffer')) + stat('sim-elapsed', T('sim.cycle')) + stat('sim-target', T('sim.target')) + stat('sim-interventions', T('sim.interventions')) +
           '</div>' +
           '<div class="sim-controls">' +
-            '<div class="field sim-mission-field"><label for="sim-mission">Mission name</label><input id="sim-mission" type="text" maxlength="160" autocomplete="off" value="' + esc(missionValue) + '"' + (locked ? ' disabled' : '') + '></div>' +
-            '<div class="field sim-mult-field"><label for="sim-multiplier">Speed multiplier</label><select id="sim-multiplier"' + (locked ? ' disabled' : '') + '>' + multipliers + '</select></div>' +
+            '<div class="field sim-mission-field"><label for="sim-mission">' + esc(T('sim.mission')) + '</label><input id="sim-mission" type="text" maxlength="160" autocomplete="off" value="' + esc(missionValue) + '"' + (locked ? ' disabled' : '') + '></div>' +
+            '<div class="field sim-mult-field"><label for="sim-multiplier">' + esc(T('sim.multiplier')) + '</label><select id="sim-multiplier"' + (locked ? ' disabled' : '') + '>' + multipliers + '</select></div>' +
           '</div>' +
           '<div class="sim-actions">' +
-            '<button type="button" class="btn btn-primary btn-lg" data-action="sim-start"' + (locked || infeasible || sim.demoRunning ? ' disabled' : '') + '>' + icon('play', 20) + ' Start mission</button>' +
-            '<button type="button" class="btn btn-outline btn-lg" data-action="sim-intervention"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('plus', 20) + ' Log intervention</button>' +
-            '<button type="button" class="btn btn-outline" data-action="sim-abort"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('stop', 17) + ' Abort mission</button>' +
-            '<button type="button" class="btn btn-outline" data-action="sim-reset"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('refresh', 17) + ' Reset</button>' +
-            '<button type="button" class="btn btn-demo" data-action="sim-demo"' + (demoDisabled ? ' disabled' : '') + '>' + icon('play', 18) + ' Run demo scenario</button>' +
+            '<button type="button" class="btn btn-primary btn-lg" data-action="sim-start"' + (locked || infeasible || sim.demoRunning ? ' disabled' : '') + '>' + icon('play', 20) + ' ' + esc(T('sim.start')) + '</button>' +
+            '<button type="button" class="btn btn-outline btn-lg" data-action="sim-intervention"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('plus', 20) + ' ' + esc(T('sim.log')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="sim-abort"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('stop', 17) + ' ' + esc(T('sim.abort')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="sim-reset"' + (locked || sim.demoRunning ? ' disabled' : '') + '>' + icon('refresh', 17) + ' ' + esc(T('sim.reset')) + '</button>' +
+            '<button type="button" class="btn btn-demo" data-action="sim-demo"' + (demoDisabled ? ' disabled' : '') + '>' + icon('play', 18) + ' ' + esc(T('sim.demo')) + '</button>' +
           '</div>' +
         '</section>' +
         '<section class="sim-faults-card" aria-labelledby="sim-faults-title">' +
-          '<div class="runs-recorded-head"><h3 id="sim-faults-title">Fault injection</h3><span class="hint">Press a fault to turn it on or off. The simulator never touches real equipment.</span></div>' +
+          '<div class="runs-recorded-head"><h3 id="sim-faults-title">' + esc(T('sim.faultsTitle')) + '</h3><span class="hint">' + esc(T('sim.faultsHint')) + '</span></div>' +
           '<div class="sim-faults">' + faultButtons + '</div>' +
         '</section>' +
         '<section class="sim-snapshots-card" aria-labelledby="sim-snapshots-title">' +
-          '<div class="runs-recorded-head"><h3 id="sim-snapshots-title">Diagnostics from the simulator</h3><span class="hint">Approve a snapshot, then press SIMULATED APPLY.</span></div>' +
+          '<div class="runs-recorded-head"><h3 id="sim-snapshots-title">' + esc(T('sim.snapTitle')) + '</h3><span class="hint">' + esc(T('sim.snapHint')) + '</span></div>' +
           snapHtml +
         '</section>' +
         '<section class="sim-events-card" aria-labelledby="sim-events-title">' +
-          '<div class="runs-recorded-head"><h3 id="sim-events-title">Event log</h3><span class="hint">Newest event first. A mission tick runs 10 times a second.</span></div>' +
-          '<ol class="sim-events" id="sim-events"><li class="sim-event-empty">No events yet. Start a mission.</li></ol>' +
+          '<div class="runs-recorded-head"><h3 id="sim-events-title">' + esc(T('sim.eventsTitle')) + '</h3><span class="hint">' + esc(T('sim.eventsHint')) + '</span></div>' +
+          '<ol class="sim-events" id="sim-events"><li class="sim-event-empty">' + esc(T('sim.noEvents')) + '</li></ol>' +
         '</section>' +
       '</div>'
     );
@@ -1763,19 +1831,20 @@
       const el = document.getElementById(id);
       if (el && el.textContent !== text) el.textContent = text;
     };
-    const stateLabels = { idle: 'Idle', moving: 'Moving', waiting: 'Waiting', charging: 'Charging', faulted: 'Faulted' };
+    const stateLabels = { idle: T('sim.stateIdle'), moving: T('sim.stateMoving'), waiting: T('sim.stateWaiting'), charging: T('sim.stateCharging'), faulted: T('sim.stateFaulted') };
     set('sim-state', stateLabels[st.state] || st.state);
     set('sim-zone', st.zone);
-    set('sim-speed', Number(st.speedSetting).toFixed(2) + ' m/s' + (st.zoneSpeedPct !== null ? ' / zone limit ' + st.zoneSpeedPct + '%' : ''));
+    set('sim-speed', Number(st.speedSetting).toFixed(2) + ' m/s' + (st.zoneSpeedPct !== null ? ' / ' + T('sim.zoneLimit') + ' ' + st.zoneSpeedPct + '%' : ''));
     set('sim-battery', Math.round(st.battery) + '%');
     set('sim-wifi', Math.round(st.wifiStrength) + ' dBm');
     set('sim-threshold', st.wifiThreshold + ' dBm');
     set('sim-buffer', st.obstacleBufferCm + ' cm');
     set('sim-elapsed', st.elapsedSeconds.toFixed(1) + ' s');
-    set('sim-target', st.targetSeconds === null || st.targetSeconds === undefined ? 'Not set' : st.targetSeconds + ' s');
+    set('sim-target', st.targetSeconds === null || st.targetSeconds === undefined ? T('sim.notSet') : st.targetSeconds + ' s');
     set('sim-interventions', String(st.interventions));
     const cap = document.getElementById('sim-caption');
-    if (cap && cap.textContent !== sim.caption) cap.textContent = sim.caption;
+    const capText = sim.caption || T('sim.defaultCaption');
+    if (cap && cap.textContent !== capText) cap.textContent = capText;
     Array.prototype.forEach.call(document.querySelectorAll('.sim-fault-btn[data-fault]'), function (btn) {
       const on = !!st.faults[btn.dataset.fault];
       btn.classList.toggle('is-active', on);
@@ -1787,7 +1856,7 @@
         ? st.events.slice(-25).reverse().map(function (event) {
             return '<li class="sim-event" data-event-type="' + esc(event.type) + '"><span class="sim-event-time mono">' + event.elapsed.toFixed(1) + ' s</span><span class="sim-event-type">' + esc(event.type) + '</span><span class="sim-event-text">' + esc(event.text) + '</span></li>';
           }).join('')
-        : '<li class="sim-event-empty">No events yet. Start a mission.</li>';
+        : '<li class="sim-event-empty">' + esc(T('sim.noEvents')) + '</li>';
       const lastEvent = st.events.length ? st.events[st.events.length - 1] : null;
       const sig = st.events.length + '|' + (lastEvent ? lastEvent.at + '|' + lastEvent.type + '|' + lastEvent.elapsed : '');
       if (eventsEl.dataset.sig !== sig) {
@@ -2176,12 +2245,14 @@
   /* ================= Issues ================= */
 
   function issueSeverityPill(severity) {
-    const label = RO.SEVERITY_MAP[severity] ? RO.SEVERITY_MAP[severity].label : 'Major';
+    const key = { critical: 'issues.sevCritical', major: 'issues.sevMajor', minor: 'issues.sevMinor' }[severity];
+    const label = key ? T(key) : (RO.SEVERITY_MAP[severity] ? RO.SEVERITY_MAP[severity].label : 'Major');
     return '<span class="pill sev-pill sev-' + esc(severity) + '">' + esc(label) + '</span>';
   }
 
   function issueStatusPill(status) {
-    const label = RO.STATUS_MAP[status] ? RO.STATUS_MAP[status].label : 'Open';
+    const key = { open: 'issues.open', in_progress: 'issues.inProgress', resolved: 'issues.resolved' }[status];
+    const label = key ? T(key) : (RO.STATUS_MAP[status] ? RO.STATUS_MAP[status].label : 'Open');
     return '<span class="pill status-pill status-' + esc(status) + '">' + esc(label) + '</span>';
   }
 
@@ -2217,30 +2288,30 @@
     const filtered = sorted.filter(issueMatches);
     const filterBar = (
       '<div class="filter-bar">' +
-        '<div class="filter-seg" role="group" aria-label="Filter issues">' +
-          '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">All <span>' + project.issues.length + '</span></button>' +
-          '<button type="button" class="filter-btn' + (filter === 'open' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="open" aria-pressed="' + (filter === 'open') + '">Open <span>' + stats.open + '</span></button>' +
-          '<button type="button" class="filter-btn' + (filter === 'resolved' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="resolved" aria-pressed="' + (filter === 'resolved') + '">Resolved <span>' + stats.resolved + '</span></button>' +
+        '<div class="filter-seg" role="group" aria-label="' + esc(T('issues.filterAria')) + '">' +
+          '<button type="button" class="filter-btn' + (filter === 'all' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="all" aria-pressed="' + (filter === 'all') + '">' + esc(T('issues.all')) + ' <span>' + project.issues.length + '</span></button>' +
+          '<button type="button" class="filter-btn' + (filter === 'open' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="open" aria-pressed="' + (filter === 'open') + '">' + esc(T('issues.open')) + ' <span>' + stats.open + '</span></button>' +
+          '<button type="button" class="filter-btn' + (filter === 'resolved' ? ' is-active' : '') + '" data-action="set-issue-filter" data-filter="resolved" aria-pressed="' + (filter === 'resolved') + '">' + esc(T('issues.resolved')) + ' <span>' + stats.resolved + '</span></button>' +
         '</div>' +
         '<div class="issue-tally">' +
-          '<span class="tally-dot critical"></span>' + stats.openBy.critical + ' critical' +
-          '<span class="tally-dot major"></span>' + stats.openBy.major + ' major' +
-          '<span class="tally-dot minor"></span>' + stats.openBy.minor + ' minor' +
-          (stats.overdue ? '<span class="tally-dot overdue"></span>' + stats.overdue + ' overdue' : '') +
+          '<span class="tally-dot critical"></span>' + stats.openBy.critical + ' ' + esc(T('issues.sevCritical')) +
+          '<span class="tally-dot major"></span>' + stats.openBy.major + ' ' + esc(T('issues.sevMajor')) +
+          '<span class="tally-dot minor"></span>' + stats.openBy.minor + ' ' + esc(T('issues.sevMinor')) +
+          (stats.overdue ? '<span class="tally-dot overdue"></span>' + esc(Tp('card.overdue', stats.overdue)) : '') +
         '</div>' +
       '</div>' +
       '<div class="filter-bar filter-bar-quiet">' +
-        '<div class="filter-seg" role="group" aria-label="Filter issues by severity">' +
-          '<button type="button" class="filter-btn' + (sevFilter === 'all' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="all" aria-pressed="' + (sevFilter === 'all') + '">All</button>' +
-          '<button type="button" class="filter-btn' + (sevFilter === 'critical' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="critical" aria-pressed="' + (sevFilter === 'critical') + '">Critical</button>' +
-          '<button type="button" class="filter-btn' + (sevFilter === 'major' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="major" aria-pressed="' + (sevFilter === 'major') + '">Major</button>' +
-          '<button type="button" class="filter-btn' + (sevFilter === 'minor' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="minor" aria-pressed="' + (sevFilter === 'minor') + '">Minor</button>' +
+        '<div class="filter-seg" role="group" aria-label="' + esc(T('issues.sevAria')) + '">' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'all' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="all" aria-pressed="' + (sevFilter === 'all') + '">' + esc(T('issues.all')) + '</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'critical' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="critical" aria-pressed="' + (sevFilter === 'critical') + '">' + esc(T('issues.sevCritical')) + '</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'major' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="major" aria-pressed="' + (sevFilter === 'major') + '">' + esc(T('issues.sevMajor')) + '</button>' +
+          '<button type="button" class="filter-btn' + (sevFilter === 'minor' ? ' is-active' : '') + '" data-action="set-issue-severity" data-severity="minor" aria-pressed="' + (sevFilter === 'minor') + '">' + esc(T('issues.sevMinor')) + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="check-search">' +
         '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
-        '<input type="search" id="issue-search" class="check-search-input" placeholder="Search issues by title, owner, ref or note" aria-label="Search issues by title, owner, ref or note" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
-        (query ? '<button type="button" class="check-search-clear" data-action="clear-issue-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
+        '<input type="search" id="issue-search" class="check-search-input" placeholder="' + esc(T('issues.searchPh')) + '" aria-label="' + esc(T('issues.searchPh')) + '" autocomplete="off" maxlength="80" value="' + esc(query) + '">' +
+        (query ? '<button type="button" class="check-search-clear" data-action="clear-issue-search" aria-label="' + esc(T('chk.clearSearch')) + '">' + icon('x', 15) + '</button>' : '') +
       '</div>'
     );
 
@@ -2249,20 +2320,21 @@
       body = (
         '<div class="empty-panel">' +
           '<div class="empty-icon">' + icon('check-circle', 28) + '</div>' +
-          '<h3>No issues logged</h3>' +
-          '<p>If a check fails, an issue is added here automatically. You can also add an issue at any time.</p>' +
-          '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' Add issue</button>' +
+          '<h3>' + esc(T('issues.noIssuesTitle')) + '</h3>' +
+          '<p>' + esc(T('issues.noIssuesBody')) + '</p>' +
+          '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' ' + esc(T('panel.issues.action')) + '</button>' +
         '</div>'
       );
     } else if (!filtered.length) {
-      const emptyTitle = needle ? 'No issues match' : (sevFilter !== 'all' ? 'No ' + sevFilter + ' issues' : (filter === 'open' ? 'No open issues' : 'No resolved issues yet'));
-      const emptyMsg = needle ? 'No issue title, owner, ref or note contains "' + esc(query) + '". Try a different word.' : (sevFilter !== 'all' ? 'No issue has that severity in this view.' : (filter === 'open' ? 'Every issue on this project is resolved.' : 'Resolved issues will appear here once they are closed out.'));
+      const sevKeys = { critical: 'issues.sevCritical', major: 'issues.sevMajor', minor: 'issues.sevMinor' };
+      const emptyTitle = needle ? T('issues.matchTitle') : (sevFilter !== 'all' ? Tf('issues.noneSeverity', { severity: T(sevKeys[sevFilter]) }) : (filter === 'open' ? T('issues.noneOpen') : T('issues.noneResolved')));
+      const emptyMsg = needle ? Tf('issues.noneMatchMsg', { query: query }) : (sevFilter !== 'all' ? T('issues.noneSeverityMsg') : (filter === 'open' ? T('issues.allResolved') : T('issues.resolvedAppear')));
       body = (
         '<div class="empty-panel">' +
           '<div class="empty-icon">' + icon(needle ? 'search' : (filter === 'open' ? 'check-circle' : 'clipboard'), 28) + '</div>' +
-          '<h3>' + emptyTitle + '</h3>' +
-          '<p>' + emptyMsg + '</p>' +
-          (needle || sevFilter !== 'all' ? '<button type="button" class="btn btn-outline" data-action="clear-issue-search">Clear filters</button>' : '') +
+          '<h3>' + esc(emptyTitle) + '</h3>' +
+          '<p>' + esc(emptyMsg) + '</p>' +
+          (needle || sevFilter !== 'all' ? '<button type="button" class="btn btn-outline" data-action="clear-issue-search">' + esc(T('issues.clearFilters')) + '</button>' : '') +
         '</div>'
       );
     } else {
@@ -2270,7 +2342,7 @@
     }
 
     return (
-      panelHead('06 / ISSUES LOG', 'Issues log', 'Track what is open, who owns it and how it was closed. Open issues must be resolved or accepted at sign-off.', '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' Add issue</button>') +
+      panelHead(T('panel.issues.kicker'), esc(T('panel.issues.title')), esc(T('panel.issues.sub')), '<button type="button" class="btn btn-primary" data-action="add-issue">' + icon('plus', 18) + ' ' + esc(T('panel.issues.action')) + '</button>') +
       filterBar + body
     );
   }
@@ -2285,26 +2357,26 @@
           '<span class="issue-ref mono">' + esc(RO.shortIssueRef(issue)) + '</span>' +
           issueSeverityPill(issue.severity) +
           issueStatusPill(issue.status) +
-          (overdue ? '<span class="pill overdue-pill">Overdue</span>' : '') +
-          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + 'Check ' + linked.code + standardTags(linked) + '</span>' : '') +
+          (overdue ? '<span class="pill overdue-pill">' + esc(T('issues.overdue')) + '</span>' : '') +
+          (linked ? '<span class="issue-link">' + icon('clipboard', 13) + esc(T('issues.check')) + ' ' + linked.code + standardTags(linked) + '</span>' : '') +
         '</div>' +
         '<h3 class="issue-title">' + esc(issue.title) + '</h3>' +
-        '<p class="issue-meta">Owner <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>Raised ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>Resolved ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + (issue.dueDate ? '<span class="dot-sep">/</span><span class="issue-due' + (overdue ? ' is-overdue' : '') + '">' + (overdue ? 'Overdue, target was ' : 'Target ') + esc(RO.fmtDate(issue.dueDate)) + '</span>' : '') + '</p>' +
+        '<p class="issue-meta">' + esc(T('issues.owner')) + ' <strong>' + esc(issue.owner) + '</strong><span class="dot-sep">/</span>' + esc(T('issues.raised')) + ' ' + esc(RO.fmtDateTime(issue.createdAt)) + (issue.resolvedAt ? '<span class="dot-sep">/</span>' + esc(T('issues.resolvedOn')) + ' ' + esc(RO.fmtDateTime(issue.resolvedAt)) : '') + (issue.dueDate ? '<span class="dot-sep">/</span><span class="issue-due' + (overdue ? ' is-overdue' : '') + '">' + esc(overdue ? T('issues.overdueWas') : T('issues.targetWas')) + ' ' + esc(RO.fmtDate(issue.dueDate)) + '</span>' : '') + '</p>' +
         (issue.description || issue.resolutionNote
           ? '<div class="issue-body' + (issue.photo ? ' has-photo' : '') + '">' +
               '<div class="issue-copy">' +
                 (issue.description ? '<p>' + esc(issue.description) + '</p>' : '') +
-                (issue.resolutionNote ? '<p class="issue-resolution"><strong>Resolution</strong> ' + esc(issue.resolutionNote) + '</p>' : '') +
+                (issue.resolutionNote ? '<p class="issue-resolution"><strong>' + esc(T('issues.resolution')) + '</strong> ' + esc(issue.resolutionNote) + '</p>' : '') +
               '</div>' +
               (issue.photo ? '<div class="issue-photo"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="issue" data-photo-id="' + esc(issue.id) + '" aria-label="View full photo for ' + esc(RO.shortIssueRef(issue)) + '"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></button></div>' : '') +
             '</div>'
           : (issue.photo ? '<div class="issue-photo issue-photo-alone"><button type="button" class="issue-photo-btn" data-action="view-photo" data-photo-kind="issue" data-photo-id="' + esc(issue.id) + '" aria-label="View full photo for ' + esc(RO.shortIssueRef(issue)) + '"><img src="' + esc(issue.photo.data) + '" alt="Photo attached to ' + esc(RO.shortIssueRef(issue)) + '"></button></div>' : '')) +
         '<div class="issue-actions">' +
           (isOpen
-            ? '<button type="button" class="btn btn-outline btn-sm" data-action="resolve-issue" data-id="' + esc(issue.id) + '">' + icon('check', 16) + ' Mark resolved</button>'
-            : '<button type="button" class="btn btn-outline btn-sm" data-action="reopen-issue" data-id="' + esc(issue.id) + '">' + icon('refresh', 15) + ' Reopen</button>') +
-          '<button type="button" class="btn btn-quiet btn-sm" data-action="edit-issue" data-id="' + esc(issue.id) + '">' + icon('pencil', 15) + ' Edit</button>' +
-          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="delete-issue" data-id="' + esc(issue.id) + '">' + icon('trash', 15) + ' Delete</button>' +
+            ? '<button type="button" class="btn btn-outline btn-sm" data-action="resolve-issue" data-id="' + esc(issue.id) + '">' + icon('check', 16) + ' ' + esc(T('issues.markResolved')) + '</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="reopen-issue" data-id="' + esc(issue.id) + '">' + icon('refresh', 15) + ' ' + esc(T('issues.reopen')) + '</button>') +
+          '<button type="button" class="btn btn-quiet btn-sm" data-action="edit-issue" data-id="' + esc(issue.id) + '">' + icon('pencil', 15) + ' ' + esc(T('issues.edit')) + '</button>' +
+          '<button type="button" class="btn btn-quiet btn-sm btn-danger-quiet" data-action="delete-issue" data-id="' + esc(issue.id) + '">' + icon('trash', 15) + ' ' + esc(T('issues.delete')) + '</button>' +
         '</div>' +
       '</article>'
     );
@@ -2318,9 +2390,9 @@
       const hasValue = !!(rec.value && rec.value.trim());
       const history = Array.isArray(rec.history) ? rec.history : [];
       const historyHtml = history.length
-        ? '<details class="sc-history"><summary>Change history <span class="mono">(' + history.length + ')</span></summary><ol>' +
+        ? '<details class="sc-history"><summary>' + esc(T('settings.changeHistory')) + ' <span class="mono">(' + history.length + ')</span></summary><ol>' +
             history.slice().reverse().map(function (h) {
-              return '<li><span class="hist-change mono">' + esc(h.from || '(blank)') + ' &rarr; ' + esc(h.to) + (def.unit ? ' ' + esc(def.unit) : '') + '</span><span class="hist-meta">' + esc(h.changedBy) + ' · ' + esc(RO.fmtDate(h.changedAt)) + '</span>' + (h.note ? '<span class="hist-note">' + esc(h.note) + '</span>' : '') + '</li>';
+              return '<li><span class="hist-change mono">' + esc(h.from || T('settings.blank')) + ' &rarr; ' + esc(h.to) + (def.unit ? ' ' + esc(def.unit) : '') + '</span><span class="hist-meta">' + esc(h.changedBy) + ' · ' + esc(RO.fmtDate(h.changedAt)) + '</span>' + (h.note ? '<span class="hist-note">' + esc(h.note) + '</span>' : '') + '</li>';
             }).join('') +
           '</ol></details>'
         : '';
@@ -2328,10 +2400,10 @@
         '<article class="setting-card' + (hasValue ? '' : ' is-empty') + '" data-setting-id="' + def.id + '">' +
           '<div class="sc-head">' +
             '<div><p class="sc-code mono">' + def.code + '</p><h3>' + esc(def.label) + '</h3></div>' +
-            '<button type="button" class="btn btn-outline btn-sm" data-action="edit-setting" data-id="' + def.id + '">' + icon(hasValue ? 'pencil' : 'plus', 15) + (hasValue ? ' Edit' : ' Record') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-action="edit-setting" data-id="' + def.id + '">' + icon(hasValue ? 'pencil' : 'plus', 15) + ' ' + esc(hasValue ? T('settings.edit') : T('settings.record')) + '</button>' +
           '</div>' +
-          '<div class="sc-value' + (hasValue ? '' : ' is-empty') + '">' + (hasValue ? esc(rec.value) + (def.unit ? '<span class="sc-unit">' + esc(def.unit) + '</span>' : '') : 'Not recorded') + '</div>' +
-          '<p class="sc-meta">' + (hasValue ? 'Changed by <strong>' + esc(rec.changedBy || 'Unknown') + '</strong> on ' + esc(RO.fmtDate(rec.changedAt)) : esc(def.hint)) + '</p>' +
+          '<div class="sc-value' + (hasValue ? '' : ' is-empty') + '">' + (hasValue ? esc(rec.value) + (def.unit ? '<span class="sc-unit">' + esc(def.unit) + '</span>' : '') : esc(T('settings.notRecorded'))) + '</div>' +
+          '<p class="sc-meta">' + (hasValue ? Tf('settings.changedBy', { name: '<strong>' + esc(rec.changedBy || T('settings.unknown')) + '</strong>', date: esc(RO.fmtDate(rec.changedAt)) }) : esc(def.hint)) + '</p>' +
           (hasValue && rec.note ? '<p class="sc-note">' + esc(rec.note) + '</p>' : '') +
           historyHtml +
         '</article>'
@@ -2339,7 +2411,7 @@
     }).join('');
 
     return (
-      panelHead('07 / SETTINGS RECORD', 'Settings record', 'Record the key robot settings at handover. Every change keeps the old value, who changed it and when.', '<span class="recorded-chip">' + stats.settingsRecorded + ' of ' + RO.SETTINGS.length + ' recorded</span>') +
+      panelHead(T('panel.settings.kicker'), esc(T('panel.settings.title')), esc(T('panel.settings.sub')), '<span class="recorded-chip">' + esc(Tf('panel.settings.count', { recorded: stats.settingsRecorded, total: RO.SETTINGS.length })) + '</span>') +
       '<div class="settings-grid">' + cards + '</div>'
     );
   }
@@ -2413,7 +2485,7 @@
   function renderActivityPanel(project, stats) {
     const events = buildActivity(project);
     const kindIcon = { project: 'file', check: 'clipboard', issue: 'alert', setting: 'sliders', signoff: 'pen', backup: 'download' };
-    const kindLabel = { project: 'Project', check: 'Check', issue: 'Issue', setting: 'Setting', signoff: 'Sign-off', backup: 'Backup' };
+    const kindLabel = { project: T('kind.project'), check: T('kind.check'), issue: T('kind.issue'), setting: T('kind.setting'), signoff: T('kind.signoff'), backup: T('kind.backup') };
     const groups = {};
     const order = [];
     events.forEach(function (ev) {
@@ -2428,11 +2500,11 @@
     order.forEach(function (k) { if (!seen.has(k)) { seen.add(k); uniqueKeys.push(k); } });
     let body = '';
     if (!events.length) {
-      body = '<div class="empty-panel"><div class="empty-icon">' + icon('clock', 28) + '</div><h3>No activity yet</h3><p>Activity appears as you work on this project.</p></div>';
+      body = '<div class="empty-panel"><div class="empty-icon">' + icon('clock', 28) + '</div><h3>' + esc(T('activity.noEventsTitle')) + '</h3><p>' + esc(T('activity.noEventsBody')) + '</p></div>';
     } else {
       body = '<div class="activity-timeline">' + uniqueKeys.map(function (key) {
         const dayEvents = groups[key];
-        const label = key === 'unknown' ? 'Unknown date' : RO.fmtDate(key);
+        const label = key === 'unknown' ? T('activity.unknownDate') : RO.fmtDate(key);
         return (
           '<section class="activity-day">' +
             '<h3 class="activity-day-title">' + esc(label) + '</h3>' +
@@ -2453,7 +2525,7 @@
       }).join('') + '</div>';
     }
     return (
-      panelHead('08 / ACTIVITY', 'Activity timeline', 'A reverse-chronological record of changes to this project, built from the saved data.', '<span class="recorded-chip">' + RO.fmtCount(events.length, 'event', 'events') + '</span>') +
+      panelHead(T('panel.activity.kicker'), esc(T('panel.activity.title')), esc(T('panel.activity.sub')), '<span class="recorded-chip">' + esc(Tp('panel.activity.count', events.length)) + '</span>') +
       body
     );
   }
@@ -2487,18 +2559,18 @@
         '<li class="history-item">' +
           '<div class="history-item-main">' +
             '<div class="history-head"><strong>' + esc(entry.typedName) + '</strong><span class="history-date">' + esc(RO.fmtDate(entry.date)) + '</span></div>' +
-            '<p class="history-meta">' + esc(entry.customerName) + ' · ' + (entry.reason === 'cleared' ? 'Cleared' : 'Replaced by a newer sign-off') + (entry.endedAt ? ' on ' + esc(RO.fmtDateTime(entry.endedAt)) : '') + ' · Recorded ' + esc(RO.fmtDateTime(entry.signedAt)) + '</p>' +
+            '<p class="history-meta">' + esc(entry.customerName) + ' · ' + esc(entry.reason === 'cleared' ? T('signoff.cleared') : T('signoff.replaced')) + (entry.endedAt ? ' ' + esc(Tf('signoff.onDate', { date: RO.fmtDateTime(entry.endedAt) })) : '') + ' · ' + esc(T('signoff.recorded')) + ' ' + esc(RO.fmtDateTime(entry.signedAt)) + '</p>' +
             (entry.note ? '<p class="history-note">' + esc(entry.note) + '</p>' : '') +
             (accepted ? '<ul class="history-accepted">' + accepted + '</ul>' : '') +
           '</div>' +
-          (entry.signature ? '<div class="history-sign"><img src="' + esc(entry.signature) + '" alt="Signature of ' + esc(entry.typedName) + '"></div>' : '') +
+          (entry.signature ? '<div class="history-sign"><img src="' + esc(entry.signature) + '" alt="' + esc(Tf('signoff.signatureAlt', { name: entry.typedName })) + '"></div>' : '') +
         '</li>'
       );
     }).join('');
     return (
       '<details class="signoff-history">' +
-        '<summary>Earlier sign-offs <span class="mono">(' + history.length + ')</span></summary>' +
-        '<p class="history-intro">Past sign-offs kept for the record. They are not current. Only a current signature allows PDF export.</p>' +
+        '<summary>' + esc(T('signoff.earlier')) + ' <span class="mono">(' + history.length + ')</span></summary>' +
+        '<p class="history-intro">' + esc(T('signoff.historyIntro')) + '</p>' +
         '<ol class="history-list">' + items + '</ol>' +
       '</details>'
     );
@@ -2510,48 +2582,48 @@
     const pid = esc(project.id);
     const resultOutcome = signoff.resultAtSignoff || S.computeResults(project).overall;
     const resultLabel = resultOutcome === 'pass' ? 'PASS' : (resultOutcome === 'fail' ? 'FAIL' : 'NOT READY');
-    const heading = resultOutcome === 'pass' ? 'Signed and accepted' : (resultOutcome === 'fail' ? 'Signed with targets not met' : 'Signed with measured results not ready');
+    const heading = resultOutcome === 'pass' ? T('signoff.headingPass') : (resultOutcome === 'fail' ? T('signoff.headingFail') : T('signoff.headingNotReady'));
     const chipTone = resultOutcome === 'pass' ? 'ok' : (resultOutcome === 'fail' ? 'bad' : 'warn');
-    const chipText = resultOutcome === 'pass' ? 'Current' : 'Current - ' + resultLabel;
+    const chipText = resultOutcome === 'pass' ? T('signoff.current') : Tf('signoff.currentResult', { result: resultLabel });
     const acceptedHtml = accepted.length
       ? '<ul class="accepted-list">' + accepted.map(function (issue) {
-          return '<li>' + issueSeverityPill(issue.severity) + '<div><strong>' + esc(issue.title) + '</strong><span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span><span>Owner: ' + esc(issue.owner) + '</span></div></li>';
+          return '<li>' + issueSeverityPill(issue.severity) + '<div><strong>' + esc(issue.title) + '</strong><span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span><span>' + esc(Tf('signoff.owner', { name: issue.owner })) + '</span></div></li>';
         }).join('') + '</ul>'
-      : '<p class="muted">No open issues were accepted at sign-off.</p>';
+      : '<p class="muted">' + esc(T('signoff.acceptedNone')) + '</p>';
     return (
-      panelHead('09 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer has reviewed the record and accepted the open issues listed here.') +
+      panelHead(T('panel.signoff.kicker'), esc(T('panel.signoff.title')), esc(T('panel.signoff.subSigned'))) +
       '<div class="signed-card">' +
         '<div class="signed-head">' +
           '<span class="seal">' + icon('check', 24) + '</span>' +
-          '<div class="signed-head-copy"><p class="eyebrow">SIGN-OFF RECORDED</p><h3>' + heading + '</h3><p>Signed ' + esc(RO.fmtDateTime(signoff.signedAt)) + ' by ' + esc(signoff.typedName) + ' for ' + esc(signoff.customerName) + '. Measured result: ' + resultLabel + '.</p></div>' +
-          '<span class="status-chip" data-tone="' + chipTone + '"><span class="status-dot"></span>' + chipText + '</span>' +
+          '<div class="signed-head-copy"><p class="eyebrow">' + esc(T('signoff.eyebrow')) + '</p><h3>' + esc(heading) + '</h3><p>' + esc(Tf('signoff.signedLine', { when: RO.fmtDateTime(signoff.signedAt), who: signoff.typedName, customer: signoff.customerName, result: resultLabel })) + '</p></div>' +
+          '<span class="status-chip" data-tone="' + chipTone + '"><span class="status-dot"></span>' + esc(chipText) + '</span>' +
         '</div>' +
         '<div class="signed-body">' +
           '<div class="signature-display">' +
-            '<p class="mini-label">CUSTOMER SIGNATURE</p>' +
-            '<div class="signature-image"><img src="' + esc(signoff.signature) + '" alt="Signature of ' + esc(signoff.typedName) + '"></div>' +
+            '<p class="mini-label">' + esc(T('signoff.customerSig')) + '</p>' +
+            '<div class="signature-image"><img src="' + esc(signoff.signature) + '" alt="' + esc(Tf('signoff.signatureAlt', { name: signoff.typedName })) + '"></div>' +
             '<div class="sig-line"></div>' +
             '<p class="sig-caption">' + esc(signoff.typedName) + ' · ' + esc(signoff.customerName) + '</p>' +
           '</div>' +
           '<dl class="signed-facts">' +
-            '<div><dt>Customer name</dt><dd>' + esc(signoff.customerName) + '</dd></div>' +
-            '<div><dt>Typed name</dt><dd>' + esc(signoff.typedName) + '</dd></div>' +
-            '<div><dt>Sign-off date</dt><dd>' + esc(RO.fmtDate(signoff.date)) + '</dd></div>' +
-            '<div><dt>Recorded</dt><dd>' + esc(RO.fmtDateTime(signoff.signedAt)) + '</dd></div>' +
-            '<div><dt>Measured result</dt><dd>' + resultLabel + '</dd></div>' +
+            '<div><dt>' + esc(T('signoff.customerName')) + '</dt><dd>' + esc(signoff.customerName) + '</dd></div>' +
+            '<div><dt>' + esc(T('signoff.typedName')) + '</dt><dd>' + esc(signoff.typedName) + '</dd></div>' +
+            '<div><dt>' + esc(T('signoff.date')) + '</dt><dd>' + esc(RO.fmtDate(signoff.date)) + '</dd></div>' +
+            '<div><dt>' + esc(T('signoff.recorded')) + '</dt><dd>' + esc(RO.fmtDateTime(signoff.signedAt)) + '</dd></div>' +
+            '<div><dt>' + esc(T('signoff.measuredResult')) + '</dt><dd>' + resultLabel + '</dd></div>' +
           '</dl>' +
         '</div>' +
         '<div class="signed-proof">' +
-          '<div class="proof-row"><p class="mini-label">RECORD ID</p><p class="record-id mono">' + esc(signoff.recordId || 'Not assigned') + '</p></div>' +
-          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p><p class="hint">The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p></div>' +
-          '<div class="proof-row"><p class="mini-label">SHA-256 RECORD HASH</p><p class="record-hash mono">' + esc(signoff.sha256 || 'Not recorded. Sign again to create a hash.') + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">' + esc(T('signoff.recordId')) + '</p><p class="record-id mono">' + esc(signoff.recordId || T('signoff.notAssigned')) + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">' + esc(T('signoff.verificationCode')) + '</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || T('signoff.notAvailable')) + '</p><p class="hint">' + esc(T('signoff.verifyHint')) + '</p></div>' +
+          '<div class="proof-row"><p class="mini-label">' + esc(T('signoff.hash')) + '</p><p class="record-hash mono">' + esc(signoff.sha256 || T('signoff.noHash')) + '</p></div>' +
         '</div>' +
-        '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
-        (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">CUSTOMER NOTE</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
+        '<div class="accepted-box"><h4>' + esc(T('signoff.acceptedTitle')) + '</h4>' + acceptedHtml + '</div>' +
+        (signoff.note ? '<blockquote class="customer-note"><p class="mini-label">' + esc(T('signoff.customerNote')) + '</p><p>' + esc(signoff.note) + '</p></blockquote>' : '') +
         renderSignoffHistory(project) +
         '<div class="signed-actions">' +
-          '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' Build handover report</a>' +
-          '<button type="button" class="btn btn-quiet btn-danger-quiet" data-action="clear-signoff">Clear sign-off</button>' +
+          '<a class="btn btn-primary" href="#/p/' + pid + '/export">' + icon('file', 18) + ' ' + esc(T('signoff.buildReport')) + '</a>' +
+          '<button type="button" class="btn btn-quiet btn-danger-quiet" data-action="clear-signoff">' + esc(T('signoff.clear')) + '</button>' +
         '</div>' +
       '</div>'
     );
@@ -2600,53 +2672,60 @@
       return (rank[a.severity] - rank[b.severity]) || (RO.parseDate(a.createdAt) - RO.parseDate(b.createdAt));
     });
 
+    const linkTo = function (tab, labelKey) { return '<a href="#/p/' + pid + '/' + tab + '">' + esc(T(labelKey)) + '</a>'; };
+    const missingKey = {
+      'Target cycle time in seconds': 'signoff.missing.cycle',
+      'Minimum success rate in percent': 'signoff.missing.success',
+      'Maximum interventions per hour': 'signoff.missing.interventions',
+      'Minimum number of runs': 'signoff.missing.runs'
+    };
     let notices = '';
     if (stale) {
-      notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Signature out of date.</strong> This project changed after it was signed on ' + esc(RO.fmtDateTime(old.signedAt)) + '. Review the record and sign again to export a new report.</div></div>';
+      notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div>' + Tf('signoff.noticeStale', { when: esc(RO.fmtDateTime(old.signedAt)) }) + '</div></div>';
     }
     if (blockers.unanswered > 0) {
-      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.unanswered, 'check still needs', 'checks still need') + ' a result.</strong> Finish the checklist before signing. <a href="#/p/' + pid + '/checklist">Go to checklist</a></div></div>';
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div>' + Tp('signoff.noticeUnanswered', blockers.unanswered, { link: linkTo('checklist', 'signoff.linkChecklist') }) + '</div></div>';
     }
     if (blockers.criticalOpen.length > 0) {
-      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div><strong>' + RO.fmtCount(blockers.criticalOpen.length, 'critical issue is', 'critical issues are') + ' still open.</strong> Critical issues must be resolved before sign-off and cannot be accepted. <a href="#/p/' + pid + '/issues">Open issues</a></div></div>';
+      notices += '<div class="notice notice-bad">' + icon('alert', 18) + '<div>' + Tp('signoff.noticeCritical', blockers.criticalOpen.length, { link: linkTo('issues', 'signoff.linkIssues') }) + '</div></div>';
     }
     if (blockers.unanswered === 0 && blockers.criticalOpen.length === 0) {
       if (result.overall === 'pass' && !blockers.cautionBlock) {
-        notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div><strong>Ready for sign-off.</strong> All ' + stats.total + ' checks are answered, no critical issues are open and measured results PASS.</div></div>';
+        notices += '<div class="notice notice-ok">' + icon('check-circle', 18) + '<div>' + Tf('signoff.noticeReady', { total: stats.total }) + '</div></div>';
       } else if (result.overall === 'pass') {
         // The small-sample caution notice below explains why sign-off is blocked.
       } else if (result.overall === 'fail') {
-        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Measured results are FAIL.</strong> One or more acceptance targets are not met. Signing records a FAIL result, so the signer must confirm it below.</div></div>';
+        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div>' + T('signoff.noticeFail') + '</div></div>';
       } else {
-        let why = 'Acceptance targets were not demonstrated.';
-        if (result.missing.length) why = 'Missing targets: ' + result.missing.join(', ') + '.';
-        else if (!result.runCount) why = 'No test runs are recorded.';
-        else if (result.targets.minRuns !== null && result.runCount < result.targets.minRuns) why = 'Only ' + result.runCount + ' of ' + result.targets.minRuns + ' required runs are recorded.';
-        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div><strong>Measured results are NOT READY.</strong> ' + esc(why) + ' Signing records that the acceptance targets were not demonstrated, so the signer must confirm it below.</div></div>';
+        let why = T('signoff.whyNotDemonstrated');
+        if (result.missing.length) why = Tf('signoff.whyMissing', { list: esc(result.missing.map(function (m) { return missingKey[m] ? T(missingKey[m]) : m; }).join(', ')) });
+        else if (!result.runCount) why = T('signoff.whyNoRuns');
+        else if (result.targets.minRuns !== null && result.runCount < result.targets.minRuns) why = Tf('signoff.whyMinRuns', { have: result.runCount, need: result.targets.minRuns });
+        notices += '<div class="notice notice-warn">' + icon('alert', 18) + '<div>' + Tf('signoff.noticeNotReady', { why: why }) + '</div></div>';
       }
     }
     if (blockers.cautionBlock) {
-      notices += '<div class="notice notice-bad confidence-caution" data-role="confidence-caution">' + icon('alert', 18) + '<div><strong>Not enough runs to confirm PASS.</strong> ' + (result.runCount === 1 ? 'Only 1 run is' : 'Only ' + result.runCount + ' runs are') + ' recorded. That is too few to prove a ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% success rate at 95% confidence. The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%. Sign-off with PASS is blocked. <a href="#/p/' + pid + '/runs">Add more runs</a> until the lower bound reaches the target.</div></div>';
+      notices += '<div class="notice notice-bad confidence-caution" data-role="confidence-caution">' + icon('alert', 18) + '<div>' + Tp('signoff.cautionBlock', result.runCount, { count: result.runCount, target: fmtSeconds(result.targets.minSuccessRate, 1), rate: fmtSeconds(result.successRate, 1), lower: fmtSeconds(result.successLower95, 1), link: linkTo('runs', 'signoff.linkAddRuns') }) + '</div></div>';
     } else if (result.successCaution) {
-      notices += '<div class="notice notice-info confidence-caution">' + icon('info', 18) + '<div><strong>Small-sample caution.</strong> The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%, below the ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% target. Add more runs to confirm the target with 95% confidence.</div></div>';
+      notices += '<div class="notice notice-info confidence-caution">' + icon('info', 18) + '<div>' + Tf('signoff.cautionSmall', { rate: fmtSeconds(result.successRate, 1), lower: fmtSeconds(result.successLower95, 1), target: fmtSeconds(result.targets.minSuccessRate, 1) }) + '</div></div>';
     }
     let resultGate = '';
     if (result.overall !== 'pass') {
       const resultLabel = result.overall === 'fail' ? 'FAIL' : 'NOT READY';
-      resultGate = '<div class="accept-block result-ack-block"><div class="accept-head"><h4>Confirm the measured result</h4><p>Signing a project whose measured result is ' + resultLabel + ' records that outcome in the signed record.</p></div><label class="accept-row"><input type="checkbox" id="signoff-result-ack" class="result-ack" name="acceptResults"' + (draft.acceptResults ? ' checked' : '') + '><span class="accept-copy"><span class="accept-title">I confirm that the measured acceptance result is ' + resultLabel + ' and that the customer signs with this result recorded.</span></span></label></div>';
+      resultGate = '<div class="accept-block result-ack-block"><div class="accept-head"><h4>' + esc(T('signoff.confirmTitle')) + '</h4><p>' + esc(Tf('signoff.confirmBody', { result: resultLabel })) + '</p></div><label class="accept-row"><input type="checkbox" id="signoff-result-ack" class="result-ack" name="acceptResults"' + (draft.acceptResults ? ' checked' : '') + '><span class="accept-copy"><span class="accept-title">' + esc(Tf('signoff.confirmCheck', { result: resultLabel })) + '</span></span></label></div>';
     }
     if (blockers.settingsMissing > 0) {
-      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the report. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
+      notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + Tp('signoff.noticeSettings', blockers.settingsMissing, { link: linkTo('settings', 'signoff.linkUpdateSettings') }) + '</div></div>';
     }
 
     let issuesHtml = '';
     if (!openSorted.length) {
-      issuesHtml = '<div class="accept-empty">' + icon('check-circle', 18) + 'No open issues. Nothing to accept.</div>';
+      issuesHtml = '<div class="accept-empty">' + icon('check-circle', 18) + esc(T('signoff.acceptNone')) + '</div>';
     } else {
       issuesHtml = '<div class="accept-list">' + openSorted.map(function (issue) {
         const critical = issue.severity === 'critical';
         const checked = !critical && acceptedInit.has(issue.id);
-        const copy = '<span class="accept-copy"><span class="accept-title">' + issueSeverityPill(issue.severity) + '<span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span> ' + esc(issue.title) + '</span><span class="accept-meta">Owner: ' + esc(issue.owner) + (critical ? ' · Resolve this critical issue before sign-off. It cannot be accepted.' : '') + '</span></span>';
+        const copy = '<span class="accept-copy"><span class="accept-title">' + issueSeverityPill(issue.severity) + '<span class="mono">' + esc(RO.shortIssueRef(issue)) + '</span> ' + esc(issue.title) + '</span><span class="accept-meta">' + esc(Tf('signoff.owner', { name: issue.owner })) + (critical ? ' · ' + esc(T('signoff.criticalNote')) : '') + '</span></span>';
         if (critical) {
           return '<div class="accept-row is-blocked">' + '<span class="accept-box">' + icon('lock', 16) + '</span>' + copy + '</div>';
         }
@@ -2654,31 +2733,31 @@
       }).join('') + '</div>';
     }
 
-    const heading = stale ? 'Sign again to update the report' : 'Sign off this handover';
+    const heading = stale ? T('signoff.headingStale') : T('signoff.headingForm');
     return (
-      panelHead('09 / CUSTOMER ACCEPTANCE', 'Customer sign-off', 'The customer confirms the checks were reviewed and accepts the open issues marked below.') +
+      panelHead(T('panel.signoff.kicker'), esc(T('panel.signoff.title')), esc(T('panel.signoff.subForm'))) +
       '<form id="signoff-form" class="signoff-form" novalidate>' +
         notices + resultGate +
         '<div class="signoff-card">' +
-          '<h3>' + heading + '</h3>' +
+          '<h3>' + esc(heading) + '</h3>' +
           '<div class="form-grid2">' +
-            '<div class="field"><label for="signoff-customer">Customer name <span class="req">*</span></label><input id="signoff-customer" name="customerName" type="text" maxlength="160" autocomplete="organization" value="' + esc(draft.customerName || '') + '"></div>' +
-            '<div class="field"><label for="signoff-typed">Name of person signing (typed) <span class="req">*</span></label><input id="signoff-typed" name="typedName" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Daniel Whitmore" value="' + esc(draft.typedName || '') + '"></div>' +
-            '<div class="field"><label for="signoff-date">Sign-off date <span class="req">*</span></label><input id="signoff-date" name="date" type="date" value="' + esc(draft.date || RO.todayISO()) + '"></div>' +
+            '<div class="field"><label for="signoff-customer">' + esc(T('signoff.formCustomer')) + ' <span class="req">*</span></label><input id="signoff-customer" name="customerName" type="text" maxlength="160" autocomplete="organization" value="' + esc(draft.customerName || '') + '"></div>' +
+            '<div class="field"><label for="signoff-typed">' + esc(T('signoff.formTyped')) + ' <span class="req">*</span></label><input id="signoff-typed" name="typedName" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Daniel Whitmore" value="' + esc(draft.typedName || '') + '"></div>' +
+            '<div class="field"><label for="signoff-date">' + esc(T('signoff.formDate')) + ' <span class="req">*</span></label><input id="signoff-date" name="date" type="date" value="' + esc(draft.date || RO.todayISO()) + '"></div>' +
           '</div>' +
           '<div class="accept-block">' +
-            '<div class="accept-head"><h4>Open issues to accept</h4><p>Tick each open issue the customer accepts at handover. Resolve any issue the customer does not accept, then sign.</p></div>' +
+            '<div class="accept-head"><h4>' + esc(T('signoff.acceptTitle')) + '</h4><p>' + esc(T('signoff.acceptSub')) + '</p></div>' +
             issuesHtml +
           '</div>' +
           '<div class="signature-field">' +
-            '<div class="signature-head"><div><h4>Customer signature <span class="req">*</span></h4><p>Sign with a finger, stylus or mouse.</p></div><button type="button" class="btn btn-quiet btn-sm" data-action="clear-signature">' + icon('refresh', 15) + ' Clear</button></div>' +
-            '<div class="signature-pad"><canvas id="signature-canvas" aria-label="Customer signature pad"></canvas><span class="signature-hint">Sign here</span><span class="signature-baseline"></span></div>' +
+            '<div class="signature-head"><div><h4>' + esc(T('signoff.signatureTitle')) + ' <span class="req">*</span></h4><p>' + esc(T('signoff.signatureSub')) + '</p></div><button type="button" class="btn btn-quiet btn-sm" data-action="clear-signature">' + icon('refresh', 15) + ' ' + esc(T('signoff.clearSig')) + '</button></div>' +
+            '<div class="signature-pad"><canvas id="signature-canvas" aria-label="' + esc(T('signoff.padAria')) + '"></canvas><span class="signature-hint">' + esc(T('signoff.signHere')) + '</span><span class="signature-baseline"></span></div>' +
           '</div>' +
-          '<div class="field"><label for="signoff-note">Note (optional)</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(draft.note || '') + '</textarea></div>' +
+          '<div class="field"><label for="signoff-note">' + esc(T('signoff.formNote')) + '</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(draft.note || '') + '</textarea></div>' +
           '<div id="signoff-error" class="form-error" role="alert" hidden></div>' +
           '<div class="signoff-submit">' +
-            '<button type="submit" class="btn btn-primary btn-lg"' + (blockers.cautionBlock ? ' disabled' : '') + '>' + icon('pen', 18) + (stale ? ' Re-sign and update acceptance' : ' Record sign-off') + '</button>' +
-            '<p class="hint">' + (blockers.cautionBlock ? 'Sign-off is blocked until more runs confirm the success target at 95% confidence.' : 'The signature is saved with this project on this device. Any later edit marks it out of date until you sign again.') + '</p>' +
+            '<button type="submit" class="btn btn-primary btn-lg"' + (blockers.cautionBlock ? ' disabled' : '') + '>' + icon('pen', 18) + ' ' + esc(stale ? T('signoff.resignBtn') : T('signoff.recordBtn')) + '</button>' +
+            '<p class="hint">' + esc(blockers.cautionBlock ? T('signoff.hintBlocked') : T('signoff.hintSaved')) + '</p>' +
           '</div>' +
         '</div>' +
       '</form>' +
@@ -2839,113 +2918,112 @@
     rows.push({
       state: checklistOk ? 'ok' : 'bad',
       icon: checklistOk ? 'check-circle' : 'alert',
-      title: 'Checklist',
-      detail: checklistOk ? 'All ' + stats.total + ' checks are answered.' : RO.fmtCount(blockers.unanswered, 'check still has', 'checks still have') + ' no result.',
-      link: checklistOk ? '' : { href: '#/p/' + pid + '/checklist', label: 'Finish checklist' }
+      title: T('export.row.checklist'),
+      detail: checklistOk ? Tf('export.row.allAnswered', { total: stats.total }) : Tp('export.row.checksLeft', blockers.unanswered, {}),
+      link: checklistOk ? '' : { href: '#/p/' + pid + '/checklist', label: T('export.row.finishChecklist') }
     });
     if (criticalOk && openDone) {
       rows.push({
-        state: 'ok', icon: 'check-circle', title: 'Issues',
-        detail: openCount === 0 ? 'No open issues.' : RO.fmtCount(openCount, 'open issue is', 'open issues are') + ' accepted at sign-off.',
-        link: openCount ? { href: '#/p/' + pid + '/issues', label: 'View issues' } : ''
+        state: 'ok', icon: 'check-circle', title: T('export.row.issues'),
+        detail: openCount === 0 ? T('export.row.noOpen') : Tp('export.row.openAccepted', openCount, {}),
+        link: openCount ? { href: '#/p/' + pid + '/issues', label: T('export.row.viewIssues') } : ''
       });
     } else if (criticalOk) {
       rows.push({
-        state: 'bad', icon: 'alert', title: 'Issues',
-        detail: RO.fmtCount(openCount, 'open issue', 'open issues') + ' must be resolved or accepted by the customer at sign-off.',
-        link: { href: '#/p/' + pid + '/issues', label: 'Review issues' }
+        state: 'bad', icon: 'alert', title: T('export.row.issues'),
+        detail: Tp('export.row.openMustAccept', openCount, {}),
+        link: { href: '#/p/' + pid + '/issues', label: T('export.row.reviewIssues') }
       });
     } else {
       rows.push({
-        state: 'bad', icon: 'alert', title: 'Issues',
-        detail: RO.fmtCount(blockers.criticalOpen.length, 'critical issue is', 'critical issues are') + ' still open. Resolve before sign-off.',
-        link: { href: '#/p/' + pid + '/issues', label: 'Resolve issues' }
+        state: 'bad', icon: 'alert', title: T('export.row.issues'),
+        detail: Tp('export.row.criticalOpen', blockers.criticalOpen.length, {}),
+        link: { href: '#/p/' + pid + '/issues', label: T('export.row.resolveIssues') }
       });
     }
     rows.push({
       state: settingsOk ? 'ok' : 'warn',
       icon: settingsOk ? 'check-circle' : 'info',
-      title: 'Settings',
-      detail: settingsOk ? 'All ' + RO.SETTINGS.length + ' key settings are recorded.' : RO.fmtCount(blockers.settingsMissing, 'setting is', 'settings are') + ' blank and will show as not recorded.',
-      link: settingsOk ? '' : { href: '#/p/' + pid + '/settings', label: 'Update settings' }
+      title: T('export.row.settings'),
+      detail: settingsOk ? Tf('export.row.allSettings', { total: RO.SETTINGS.length }) : Tp('export.row.settingsBlank', blockers.settingsMissing, {}),
+      link: settingsOk ? '' : { href: '#/p/' + pid + '/settings', label: T('export.row.updateSettings') }
     });
     rows.push({
       state: signed ? 'ok' : 'bad',
       icon: signed ? 'check-circle' : 'alert',
-      title: 'Customer sign-off',
-      detail: signed ? 'Signed by ' + project.signoff.typedName + ' on ' + RO.fmtDate(project.signoff.date) + '.' : (stale ? 'Signature is out of date. Sign again after the latest edits.' : 'Not signed yet.'),
-      link: signed ? '' : { href: '#/p/' + pid + '/signoff', label: stale ? 'Sign again' : 'Go to sign-off' }
+      title: T('export.row.signoff'),
+      detail: signed ? Tf('export.row.signedBy', { who: project.signoff.typedName, date: RO.fmtDate(project.signoff.date) }) : (stale ? T('export.row.signoffStale') : T('export.row.notSigned')),
+      link: signed ? '' : { href: '#/p/' + pid + '/signoff', label: stale ? T('export.row.signAgain') : T('signoff.linkSignoff') }
     });
 
     const canExport = checklistOk && criticalOk && signed;
     const signoffCode = signed && project.signoff && project.signoff.sha256 ? S.verificationCode(project.signoff.sha256) : '';
     const backupDue = S.needsBackup(project);
     let backupText;
-    if (!project.lastBackupAt) backupText = 'No JSON backup downloaded yet for this project.';
-    else if (backupDue) backupText = 'Last JSON backup: ' + RO.fmtDateTime(project.lastBackupAt) + '. This project changed after that backup. Download a new one.';
-    else backupText = 'Last JSON backup: ' + RO.fmtDateTime(project.lastBackupAt) + '.';
+    if (!project.lastBackupAt) backupText = T('export.backupNone');
+    else if (backupDue) backupText = Tf('export.backupDueMsg', { when: RO.fmtDateTime(project.lastBackupAt) });
+    else backupText = Tf('export.backupLast', { when: RO.fmtDateTime(project.lastBackupAt) });
     const usage = S.storageUsage();
     const usageTone = usage.percent >= 90 ? 'bad' : (usage.percent >= 70 ? 'warn' : 'ok');
     const thisProjectBytes = usage.projects.reduce(function (found, item) { return item.id === project.id ? item.bytes : found; }, 0);
-    let usageNote = 'This project uses ' + RO.fmtBytes(thisProjectBytes) + '. Photos use the most space. Download a JSON backup to keep a copy outside this browser.';
-    if (usageTone === 'warn') usageNote = 'This project uses ' + RO.fmtBytes(thisProjectBytes) + '. Storage is getting full. Remove photos you no longer need, or back up and delete old projects.';
-    if (usageTone === 'bad') usageNote = 'Storage is nearly full. New photos may fail to save. Back up the projects you need, then remove old projects or photos.';
+    const usageKey = { ok: 'export.usageOk', warn: 'export.usageWarn', bad: 'export.usageBad' }[usageTone];
+    const usageNote = Tf(usageKey, { size: RO.fmtBytes(thisProjectBytes) });
     const readyRows = rows.map(function (row) {
       const iconName = row.icon;
       return (
         '<li class="ready-row" data-state="' + row.state + '">' +
           '<span class="ready-icon">' + icon(iconName, 20) + '</span>' +
-          '<div class="ready-copy"><strong>' + row.title + '</strong><span>' + row.detail + '</span></div>' +
-          (row.link ? '<a class="ready-link" href="' + row.link.href + '">' + row.link.label + icon('arrow-right', 14) + '</a>' : '<span class="ready-ok">' + icon('check', 16) + '<span class="sr-only">Ready</span></span>') +
+          '<div class="ready-copy"><strong>' + esc(row.title) + '</strong><span>' + esc(row.detail) + '</span></div>' +
+          (row.link ? '<a class="ready-link" href="' + row.link.href + '">' + esc(row.link.label) + icon('arrow-right', 14) + '</a>' : '<span class="ready-ok">' + icon('check', 16) + '<span class="sr-only">' + esc(T('export.ready')) + '</span></span>') +
         '</li>'
       );
     }).join('');
 
     return (
-      panelHead('10 / EXPORT', 'Build the handover report', 'Export the signed record as a PDF, or back up the whole project as a JSON file.') +
+      panelHead(T('panel.export.kicker'), esc(T('panel.export.title')), esc(T('panel.export.sub'))) +
       '<div class="export-grid">' +
         '<section class="export-card export-primary">' +
           '<div class="export-card-head">' +
             '<div class="export-icon">' + icon('file', 25) + '</div>' +
-            '<div><h3>Handover Report PDF</h3><p>A4 document with a cover page, checklist results, issues log, settings record and change history, plus the customer signature and accepted open issues.</p></div>' +
+            '<div><h3>' + esc(T('export.pdfTitle')) + '</h3><p>' + esc(T('export.pdfBody')) + '</p></div>' +
           '</div>' +
           '<ul class="ready-list">' + readyRows + '</ul>' +
           '<div class="export-cta">' +
-            '<button type="button" id="export-pdf-btn" class="btn btn-primary btn-lg" data-action="export-pdf"' + (canExport ? '' : ' disabled') + '>' + icon('download', 19) + ' Export Handover Report PDF</button>' +
-            '<p class="hint">' + (canExport ? 'The PDF is generated on this device. Nothing is uploaded.' : 'Complete the red steps above to turn on PDF export.') + '</p>' +
+            '<button type="button" id="export-pdf-btn" class="btn btn-primary btn-lg" data-action="export-pdf"' + (canExport ? '' : ' disabled') + '>' + icon('download', 19) + ' ' + esc(T('export.pdfButton')) + '</button>' +
+            '<p class="hint">' + esc(canExport ? T('export.pdfHint') : T('export.pdfHintBlocked')) + '</p>' +
           '</div>' +
         '</section>' +
         '<section class="export-card">' +
           '<div class="export-card-head">' +
             '<div class="export-icon export-icon-alt">' + icon('download', 24) + '</div>' +
-            '<div><h3>Project backup (JSON)</h3><p>One file with everything in this project: checks, notes, photos, issues, settings and signature. Use it to move the project to another device or restore it later.</p></div>' +
+            '<div><h3>' + esc(T('export.backupTitle')) + '</h3><p>' + esc(T('export.backupBody')) + '</p></div>' +
           '</div>' +
           '<div class="backup-actions">' +
-            '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' Download JSON backup</button>' +
-            '<button type="button" class="btn btn-outline" data-action="export-csv">' + icon('download', 18) + ' Export checklist CSV</button>' +
-            '<button type="button" class="btn btn-outline" data-action="copy-summary">' + icon('clipboard', 18) + ' Copy summary text</button>' +
-            '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
-            '<button type="button" class="btn btn-outline" data-action="verify-file">' + icon('shield', 18) + ' Verify backup file</button>' +
+            '<button type="button" class="btn btn-dark" data-action="export-json">' + icon('download', 18) + ' ' + esc(T('export.downloadJson')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="export-csv">' + icon('download', 18) + ' ' + esc(T('export.checklistCsv')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="copy-summary">' + icon('clipboard', 18) + ' ' + esc(T('export.copySummary')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' ' + esc(T('export.importJson')) + '</button>' +
+            '<button type="button" class="btn btn-outline" data-action="verify-file">' + icon('shield', 18) + ' ' + esc(T('export.verifyFile')) + '</button>' +
           '</div>' +
           '<div class="digest-block">' +
-            '<p class="mini-label">SIGNED DIGEST</p>' +
+            '<p class="mini-label">' + esc(T('export.digestLabel')) + '</p>' +
             '<div class="backup-actions digest-actions">' +
-              '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' Download signed digest</button>' +
-              '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' Verify signed digest</button>' +
+              '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' ' + esc(T('export.downloadDigest')) + '</button>' +
+              '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' ' + esc(T('export.verifyDigest')) + '</button>' +
             '</div>' +
-            '<p class="hint">' + (signoffCode ? 'Verification code: <strong class="mono">' + esc(signoffCode) + '</strong>. ' : '') + 'The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p>' +
-            '<p class="hint">The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
+            '<p class="hint">' + (signoffCode ? esc(T('export.verifyCodePrefix')) + ' <strong class="mono">' + esc(signoffCode) + '</strong>. ' : '') + esc(T('export.digestHint')) + '</p>' +
+            '<p class="hint">' + esc(T('export.digestNote')) + '</p>' +
           '</div>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
-        '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
+        '<p class="hint">' + esc(T('export.backupHint')) + '</p>' +
         '</section>' +
       '</div>' +
       '<section class="storage-card" aria-labelledby="storage-title">' +
         '<div class="storage-head">' +
-          '<div><p class="eyebrow">ON THIS DEVICE</p><h3 id="storage-title">Browser storage</h3></div>' +
-          '<span class="storage-amount">' + RO.fmtBytes(usage.bytes) + ' of about 5 MB</span>' +
+          '<div><p class="eyebrow">' + esc(T('export.storageEyebrow')) + '</p><h3 id="storage-title">' + esc(T('export.storageTitle')) + '</h3></div>' +
+          '<span class="storage-amount">' + esc(Tf('export.storageAmount', { used: RO.fmtBytes(usage.bytes) })) + '</span>' +
         '</div>' +
-        '<div class="storage-track" role="progressbar" aria-label="Browser storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(usage.percent) + '"><span data-tone="' + usageTone + '" style="width:' + Math.max(2, usage.percent) + '%"></span></div>' +
+        '<div class="storage-track" role="progressbar" aria-label="' + esc(T('export.storageAria')) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(usage.percent) + '"><span data-tone="' + usageTone + '" style="width:' + Math.max(2, usage.percent) + '%"></span></div>' +
         '<p class="storage-note">' + esc(usageNote) + '</p>' +
       '</section>'
     );

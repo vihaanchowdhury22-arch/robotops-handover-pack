@@ -1379,3 +1379,20 @@ input[type="number"][aria-invalid="true"] { border-color: var(--bad); background
   border: 2px double var(--ok); border-radius: 3px; letter-spacing: 0.14em; padding: 3px 7px;
 }
 
+
+/* Non-English ready rows: long translated labels and links wrap instead of overflowing. */
+html:not([lang="en"]) .ready-row { flex-wrap: wrap; }
+html:not([lang="en"]) .ready-copy { flex: 1 1 150px; overflow-wrap: anywhere; }
+html:not([lang="en"]) .ready-link { white-space: normal; flex: 0 1 auto; max-width: 100%; text-align: left; }
+
+/* Non-English long button labels wrap on narrow screens. */
+@media (max-width: 480px) {
+  html:not([lang="en"]) .export-card .btn,
+  html:not([lang="en"]) .signoff-submit .btn,
+  html:not([lang="en"]) .signed-actions .btn {
+    white-space: normal; height: auto; line-height: 1.25; text-align: center;
+    padding-top: 8px; padding-bottom: 8px;
+  }
+  html:not([lang="en"]) .export-card { min-width: 0; }
+  html:not([lang="en"]) .backup-actions .btn { flex: 1 1 100%; }
+}

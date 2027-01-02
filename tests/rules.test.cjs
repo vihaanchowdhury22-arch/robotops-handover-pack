@@ -182,7 +182,12 @@ check('5. Visible name is Caranthir, old names are gone, and no RobotIQ in app t
 
 check('6. Tab section numbers run 01-10 with no repeats', function () {
   const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
-  const labels = [...app.matchAll(/panelHead\('([^']+)'/g)].map((m) => m[1].split(' / ')[0]);
+  const enSrc = fs.readFileSync(path.join(ROOT, 'js', 'i18n', 'en.js'), 'utf8');
+  const keys = [...app.matchAll(/panelHead\(T\('([^']+)'\)/g)].map((m) => m[1]);
+  const labels = keys.map(function (key) {
+    const m = enSrc.match(new RegExp("'" + key.replace(/\./g, '\\.') + "': '([^']+)'"));
+    return m ? m[1].split(' / ')[0] : '?';
+  });
   const unique = [...new Set(labels)];
   ok(JSON.stringify(labels) === JSON.stringify(['01', '02', '03', '04', '05', '06', '07', '08', '09', '09', '10']), 'Tab numbers: ' + labels.join(','));
   ok(unique.length === 10 && unique.join(',') === '01,02,03,04,05,06,07,08,09,10', 'Unique numbers: ' + unique.join(','));
