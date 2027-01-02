@@ -318,7 +318,7 @@
     ui.route = route;
     document.body.classList.toggle('home-mode', route.view === 'projects');
     if (route.view === 'projects') {
-      document.title = 'Caranthir Handover Report';
+      document.title = 'Caranthir | Robotics Commissioning & Acceptance Testing Software';
       appEl.innerHTML = renderProjectsView();
       initReveal();
     } else {
@@ -333,6 +333,9 @@
       appEl.innerHTML = renderWorkspace(project, route.tab);
     }
     afterRender();
+    if (window.CaranthirGrowth && typeof window.CaranthirGrowth.routeChanged === 'function') {
+      try { window.CaranthirGrowth.routeChanged(route); } catch (error) { /* analytics must never break rendering */ }
+    }
     window.scrollTo(0, scrollY || 0);
   }
 
@@ -411,10 +414,175 @@
 
   /* ================= Rendering: projects ================= */
 
+  function projectUpdatedMs(project) {
+    const date = RO.parseDate(project.updatedAt || project.createdAt);
+    return date ? date.getTime() : 0;
+  }
+
+  function measuredOutcome(project, stats) {
+    if (stats.signed && project.signoff && project.signoff.resultAtSignoff) {
+      const signedResult = String(project.signoff.resultAtSignoff);
+      if (signedResult === 'pass') return { text: 'PASS', tone: 'ok' };
+      if (signedResult === 'fail') return { text: 'FAIL', tone: 'bad' };
+      if (signedResult === 'incomplete') return { text: 'NOT READY', tone: 'warn' };
+      return { text: signedResult.toUpperCase(), tone: '' };
+    }
+    let results = null;
+    try { results = S.computeResults(project); } catch (error) { results = null; }
+    if (!results) return { text: '—', tone: '' };
+    if (results.overall === 'pass') return { text: results.successCaution ? 'PASS · caution' : 'PASS', tone: results.successCaution ? 'warn' : 'ok' };
+    if (results.overall === 'fail') return { text: 'FAIL', tone: 'bad' };
+    if (results.overall === 'incomplete') return { text: results.runCount ? 'NOT READY' : 'No runs', tone: results.runCount ? 'warn' : '' };
+    return { text: '—', tone: '' };
+  }
+
+  function nextStepFor(latest) {
+    if (!latest) {
+      return { icon: 'folder', title: 'Create your first site record', body: 'Add a customer, site and robot, or load the signed demo project to see the full handover flow.', action: 'new-project', label: 'New site project' };
+    }
+    const project = latest.project;
+    const stats = latest.stats;
+    const id = project.id;
+    if (stats.signoffState === 'stale') {
+      return { icon: 'pen', title: 'Sign the record again', body: 'The record changed after sign-off, so the earlier signature is out of date and PDF export is locked.', href: '#/p/' + id + '/signoff', label: 'Open sign-off' };
+    }
+    if (stats.signed) {
+      return { icon: 'download', title: 'Export the handover report', body: 'The record is signed and frozen. Export the PDF, a JSON backup, a signed digest or CSV.', href: '#/p/' + id + '/export', label: 'Open export' };
+    }
+    if (stats.unanswered > 0) {
+      const next = firstUncheckedItem(project);
+      return {
+        icon: 'clipboard', title: 'Continue the field checks',
+        body: next ? 'Next unchecked check: ' + next.code + ' — ' + next.title : stats.unanswered + ' checks still have no result.',
+        href: '#/p/' + id + '/checklist', label: 'Open checklist'
+      };
+    }
+    if (stats.openCritical > 0) {
+      return {
+        icon: 'alert', title: 'Resolve open critical issues',
+        body: stats.openCritical + ' critical issue' + (stats.openCritical === 1 ? ' is' : 's are') + ' open. Critical issues must be resolved before customer sign-off.',
+        href: '#/p/' + id + '/issues', label: 'Open issues'
+      };
+    }
+    if (stats.signoffState === 'none') {
+      const ready = measuredOutcome(project, stats);
+      return { icon: 'pen', title: 'Record the customer sign-off', body: 'All checks are answered. Measured results: ' + ready.text + '. Review the record and capture the customer signature.', href: '#/p/' + id + '/signoff', label: 'Open sign-off' };
+    }
+    return { icon: 'file', title: 'Review the record', body: 'Open the project to review checks, tests, issues and sign-off.', href: '#/p/' + id + '/checklist', label: 'Open project' };
+  }
+
+  function kpiCard(label, value, sub, iconName, bad) {
+    return (
+      '<div class="dkpi">' +
+        '<div class="dkpi-top"><span>' + esc(label) + '</span><span class="dkpi-ico">' + icon(iconName, 17) + '</span></div>' +
+        '<strong class="dkpi-num">' + esc(String(value)) + '</strong>' +
+        '<span class="dkpi-sub' + (bad ? ' is-bad' : '') + '">' + esc(sub) + '</span>' +
+      '</div>'
+    );
+  }
+
+  function renderDashSide(count) {
+    return (
+      '<aside class="dash-side" aria-label="Workspace">' +
+        '<a class="dash-brand" href="#top" data-scroll="top" aria-label="Caranthir">' +
+          '<span class="dash-brand-mark" aria-hidden="true"><svg viewBox="0 0 158 143" width="30" height="27" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg></span>' +
+          '<span><span class="dash-brand-name">CARANTHIR</span><span class="dash-brand-sub">Handover assurance</span></span>' +
+        '</a>' +
+        '<p class="dash-side-label">Workspace</p>' +
+        '<div class="dash-ws"><span class="dash-ws-ico">' + icon('globe', 15) + '</span><span><strong>Local workspace</strong><small>On this device</small></span></div>' +
+        '<nav class="dash-nav" aria-label="Workspace sections">' +
+          '<a class="is-active" href="#dash-top" data-scroll="dash-top">' + icon('grid', 17) + 'Dashboard</a>' +
+          '<a href="#all-projects" data-scroll="all-projects">' + icon('folder', 17) + 'Projects' + (count ? '<span class="dash-count">' + count + '</span>' : '') + '</a>' +
+          '<button type="button" data-action="new-project">' + icon('plus', 17) + 'New project</button>' +
+          '<button type="button" data-action="load-demo">' + icon('play', 16) + 'Load demo</button>' +
+          '<button type="button" data-action="import-json">' + icon('upload', 16) + 'Import backup</button>' +
+          '<button type="button" data-action="export-all">' + icon('download', 16) + 'Back up all</button>' +
+        '</nav>' +
+        '<p class="dash-side-label">Platform</p>' +
+        '<nav class="dash-nav" aria-label="Platform sections">' +
+          '<a href="#sec-acceptance" data-scroll="sec-acceptance">' + icon('check-circle', 17) + 'Acceptance testing</a>' +
+          '<a href="#sec-performance" data-scroll="sec-performance">' + icon('pulse', 17) + 'Performance</a>' +
+          '<a href="#sec-issues" data-scroll="sec-issues">' + icon('alert', 17) + 'Issues &amp; history</a>' +
+          '<a href="#sec-evidence" data-scroll="sec-evidence">' + icon('shield', 17) + 'Evidence &amp; handover</a>' +
+          '<a href="#sec-contact" data-scroll="sec-contact">' + icon('mail', 17) + 'Request demo</a>' +
+        '</nav>' +
+        '<div class="dash-side-foot"><strong>Caranthir Handover Report v' + esc(RO.VERSION || '3.3.0') + '</strong>Runs offline in your browser.</div>' +
+      '</aside>'
+    );
+  }
+
+  function renderReadyRow(label, value, tone) {
+    return '<div class="dready-row"><span class="dready-k"><i class="dready-dot" data-tone="' + (tone || '') + '"></i>' + esc(label) + '</span><span class="dready-v">' + esc(value) + '</span></div>';
+  }
+
+  function renderReadiness(latest) {
+    if (!latest) {
+      return (
+        '<aside class="dcard" aria-label="Record readiness">' +
+          '<div class="dcard-head"><div><h3>Record readiness</h3><p>Latest project</p></div></div>' +
+          '<div class="dready-list">' + renderReadyRow('Field checks', '—', '') + renderReadyRow('Measured results', '—', '') + renderReadyRow('Open issues', '—', '') + renderReadyRow('Sign-off', '—', '') + '</div>' +
+          '<p class="dready-foot">Load a project to see its readiness.</p>' +
+        '</aside>'
+      );
+    }
+    const p = latest.project;
+    const s = latest.stats;
+    const measured = measuredOutcome(p, s);
+    const signLabel = s.signed ? 'Signed' : (s.signoffState === 'stale' ? 'Signature due' : 'Pending');
+    const signTone = s.signed ? 'ok' : (s.signoffState === 'stale' ? 'warn' : '');
+    const openTone = s.open === 0 ? 'ok' : (s.openCritical > 0 ? 'bad' : 'warn');
+    return (
+      '<aside class="dcard" aria-label="Record readiness">' +
+        '<div class="dcard-head"><div><h3>Record readiness</h3><p>Latest project</p></div><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(s.status.short) + '</span></div>' +
+        '<div class="dready-list">' +
+          renderReadyRow('Field checks', s.answered + ' / ' + s.total, s.answered === s.total ? 'ok' : '') +
+          renderReadyRow('Measured results', measured.text, measured.tone) +
+          renderReadyRow('Open issues', String(s.open), openTone) +
+          renderReadyRow('Sign-off', signLabel, signTone) +
+        '</div>' +
+        '<div class="dready-foot"><span>Latest: <strong>' + esc(p.customer) + '</strong></span><a class="dcard-link" href="#/p/' + esc(p.id) + '/checklist">Open ' + icon('arrow-right', 13) + '</a></div>' +
+      '</aside>'
+    );
+  }
+
+  function renderNextStep(latest) {
+    const step = nextStepFor(latest);
+    return (
+      '<section class="dcard" aria-label="Next step">' +
+        '<div class="dcard-head"><div><h3>Next step</h3><p>What to do next in this workspace</p></div></div>' +
+        '<div class="dnext-body"><span class="dnext-ico">' + icon(step.icon, 18) + '</span><div><strong>' + esc(step.title) + '</strong><p>' + esc(step.body) + '</p></div></div>' +
+        '<div class="dcard-actions">' + (step.href
+          ? '<a class="dash-btn" href="' + step.href + '">' + esc(step.label) + ' ' + icon('arrow-right', 15) + '</a>'
+          : '<button type="button" class="dash-btn" data-action="' + step.action + '">' + icon('plus', 15) + ' ' + esc(step.label) + '</button>') +
+        '</div>' +
+      '</section>'
+    );
+  }
+
+  function renderSignoffQueue(allItems, pending) {
+    const target = pending.slice().sort(function (a, b) { return projectUpdatedMs(b.project) - projectUpdatedMs(a.project); })[0] || null;
+    const count = pending.length;
+    const title = count ? count + ' ' + (count === 1 ? 'record is' : 'records are') + ' waiting for sign-off' : 'No records waiting for sign-off';
+    const body = count
+      ? 'Open a project to review its checks and measured results, then capture customer acceptance.'
+      : (allItems.length ? 'Every project on this device has a current signature.' : 'Load the signed demo project or start a new record to use the sign-off queue.');
+    return (
+      '<section class="dcard" aria-label="Sign-off queue">' +
+        '<div class="dcard-head"><div><h3>Sign-off queue</h3><p>Customer acceptance</p></div>' +
+          (target ? '<a class="dcard-link" href="#/p/' + esc(target.project.id) + '/signoff">Review sign-off ' + icon('arrow-right', 13) + '</a>' : '') +
+        '</div>' +
+        '<div class="dqueue-body"><span class="dqueue-ico">' + icon('pen', 18) + '</span><div><strong>' + esc(title) + '</strong><p>' + esc(body) + '</p></div></div>' +
+        (target ? '<div class="dcard-actions"><a class="dash-btn dash-btn-ghost" href="#/p/' + esc(target.project.id) + '/signoff">Open sign-off</a></div>' : '') +
+      '</section>'
+    );
+  }
+
   function renderProjectsView() {
     const allItems = S.state.projects.map(function (project) {
       return { project: project, stats: S.getStats(project) };
     });
+    const recent = allItems.slice().sort(function (a, b) { return projectUpdatedMs(b.project) - projectUpdatedMs(a.project); });
+    const latest = recent.length ? recent[0] : null;
     const query = String(ui.projectQuery || '').trim().toLowerCase();
     const items = query
       ? allItems.filter(function (entry) {
@@ -432,51 +600,460 @@
         const rb = rank[b.stats.status.key] !== undefined ? rank[b.stats.status.key] : 9;
         if (ra !== rb) return ra - rb;
       }
-      const ta = RO.parseDate(b.project.updatedAt || b.project.createdAt);
-      const tb = RO.parseDate(a.project.updatedAt || a.project.createdAt);
-      return (ta ? ta.getTime() : 0) - (tb ? tb.getTime() : 0);
+      return projectUpdatedMs(b.project) - projectUpdatedMs(a.project);
     });
     const cards = items.map(function (entry) { return renderProjectCard(entry.project, entry.stats); }).join('');
     const totals = allItems.reduce(function (acc, entry) {
-      acc.open += entry.stats.open;
-      acc.overdue += entry.stats.overdue;
-      acc.signed += entry.stats.signed ? 1 : 0;
+      const s = entry.stats;
+      acc.open += s.open;
+      acc.overdue += s.overdue;
+      acc.signed += s.signed ? 1 : 0;
+      acc.answered += s.answered;
+      acc.total += s.total;
+      acc.pass += s.pass;
+      acc.fail += s.fail;
       return acc;
-    }, { open: 0, overdue: 0, signed: 0 });
-    return (
-      '<section class="landing">' +
-        renderHome() +
-        '<div class="projects-wrap" id="projects">' +
-          '<div class="section-head">' +
-            '<div><p class="eyebrow">' + T('app.eyebrow') + '</p><h2 id="projects-title">' + T('app.title') + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
-            (allItems.length
-              ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' ' + T('app.new') + '</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.demo') + '</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' ' + T('app.backupall') + '</button></div>'
-              : '') +
-          '</div>' +
+    }, { open: 0, overdue: 0, signed: 0, answered: 0, total: 0, pass: 0, fail: 0 });
+    const pending = allItems.filter(function (entry) { return !entry.stats.signed; });
+    const recentRows = recent.slice(0, 4).map(function (entry) {
+      const p = entry.project;
+      const s = entry.stats;
+      return (
+        '<a class="drow" href="#/p/' + esc(p.id) + '/checklist" aria-label="Open project for ' + esc(p.customer) + '">' +
+          '<span class="drow-main"><strong>' + esc(p.customer) + '</strong><small>' + esc(p.site) + '</small></span>' +
+          '<span class="drow-cell dcol-site">' + esc(p.robotModel) + '</span>' +
+          '<span class="drow-cell dcol-eng">' + esc(p.engineer) + '</span>' +
+          '<span class="drow-cell"><span class="dchip" data-tone="' + esc(s.status.tone) + '">' + esc(s.status.short) + '</span></span>' +
+          '<span class="drow-cell"><span class="drow-open' + (s.open ? '' : ' is-clear') + '">' + (s.open ? s.open + ' open' : 'None open') + '</span></span>' +
+        '</a>'
+      );
+    }).join('');
+    const recentCard = (
+      '<section class="dcard" aria-label="Recent projects">' +
+        '<div class="dcard-head"><div><h3>Recent projects</h3><p>Latest site records on this device</p></div><button type="button" class="dcard-link" data-scroll="all-projects">View all ' + icon('arrow-right', 13) + '</button></div>' +
+        (recent.length
+          ? '<div class="dtable" role="table" aria-label="Recent projects">' +
+              '<div class="dtable-head" role="row"><span role="columnheader">Project</span><span class="dcol-site" role="columnheader">Robot</span><span class="dcol-eng" role="columnheader">Engineer</span><span role="columnheader">Status</span><span role="columnheader">Open</span></div>' +
+              recentRows +
+            '</div>'
+          : '<div class="dempty"><strong>No site projects yet</strong>Create a record or load the signed demo project to see it here.</div>') +
+      '</section>'
+    );
+    const kpis = (
+      '<div class="dash-kpis" aria-label="Workspace summary">' +
+        kpiCard('Projects', allItems.length, allItems.length ? 'Site records on this device' : 'No site records yet', 'folder') +
+        kpiCard('Checks passed', totals.pass, totals.total ? totals.answered + ' of ' + totals.total + ' checks answered' : 'No checks recorded yet', 'check-circle') +
+        kpiCard('Open issues', totals.open, totals.overdue ? totals.overdue + ' overdue' : (totals.open ? 'All within target date' : 'Nothing open'), 'alert', totals.overdue > 0) +
+        kpiCard('Signed records', totals.signed, allItems.length ? 'SHA-256 hash at sign-off' : 'No signed records yet', 'shield') +
+      '</div>'
+    );
+    const allProjects = (
+      '<section class="dash-projects" id="all-projects" aria-label="All site projects">' +
+        '<div class="section-head">' +
+          '<div><p class="eyebrow">' + T('app.eyebrow') + '</p><h2 id="projects-title">' + T('app.title') + (allItems.length ? ' <span class="count-badge">' + allItems.length + '</span>' : '') + '</h2></div>' +
           (allItems.length
-            ? '<div class="project-summary" aria-label="Portfolio summary">' +
-                '<div class="ps-item"><span class="ps-num">' + allItems.length + '</span><span class="ps-label">' + (allItems.length === 1 ? 'Project' : 'Projects') + '</span></div>' +
-                '<div class="ps-item"><span class="ps-num">' + totals.open + '</span><span class="ps-label">Open issues</span></div>' +
-                '<div class="ps-item' + (totals.overdue ? ' ps-bad' : '') + '"><span class="ps-num">' + totals.overdue + '</span><span class="ps-label">Overdue</span></div>' +
-                '<div class="ps-item"><span class="ps-num">' + totals.signed + '</span><span class="ps-label">Signed</span></div>' +
+            ? '<div class="section-actions"><button type="button" class="btn btn-outline" data-action="new-project">' + icon('plus', 17) + ' ' + T('app.new') + '</button><button type="button" class="btn btn-quiet" data-action="load-demo">' + icon('play', 15) + ' ' + T('app.demo') + '</button><button type="button" class="btn btn-quiet" data-action="export-all-json" title="Download one JSON file with every project on this device">' + icon('download', 15) + ' ' + T('app.backupall') + '</button></div>'
+            : '') +
+        '</div>' +
+        (allItems.length
+          ? '<div class="project-search-row">' +
+              '<div class="project-search">' +
+                '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
+                '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
+                (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
               '</div>' +
-              '<div class="project-search-row">' +
-                '<div class="project-search">' +
-                  '<span class="check-search-icon" aria-hidden="true">' + icon('search', 17) + '</span>' +
-                  '<input type="search" id="project-search" class="check-search-input" placeholder="Search projects by customer, site, robot or serial" aria-label="Search projects" autocomplete="off" maxlength="80" value="' + RO.esc(ui.projectQuery) + '">' +
-                  (query ? '<button type="button" class="check-search-clear" data-action="clear-project-search" aria-label="Clear search">' + icon('x', 15) + '</button>' : '') +
-                '</div>' +
-                '<label class="project-sort"><span class="sr-only">Sort projects</span><select id="project-sort" class="project-sort-select" aria-label="Sort projects">' +
-                  '<option value="recent"' + (ui.projectSort === 'recent' ? ' selected' : '') + '>Newest first</option>' +
-                  '<option value="name"' + (ui.projectSort === 'name' ? ' selected' : '') + '>By name</option>' +
-                  '<option value="status"' + (ui.projectSort === 'status' ? ' selected' : '') + '>By status</option>' +
-                '</select></label>' +
-              '</div>' +
-              (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No projects match</h3><p>Try a different word.</p><button type="button" class="btn btn-outline" data-action="clear-project-search">Clear search</button></div>')
-            : renderEmptyProjects()) +
+              '<label class="project-sort"><span class="sr-only">Sort projects</span><select id="project-sort" class="project-sort-select" aria-label="Sort projects">' +
+                '<option value="recent"' + (ui.projectSort === 'recent' ? ' selected' : '') + '>Newest first</option>' +
+                '<option value="name"' + (ui.projectSort === 'name' ? ' selected' : '') + '>By name</option>' +
+                '<option value="status"' + (ui.projectSort === 'status' ? ' selected' : '') + '>By status</option>' +
+              '</select></label>' +
+            '</div>' +
+            (items.length ? '<div class="project-grid">' + cards + '</div>' : '<div class="empty-panel"><div class="empty-icon">' + icon('search', 28) + '</div><h3>No projects match</h3><p>Try a different word.</p><button type="button" class="btn btn-outline" data-action="clear-project-search">Clear search</button></div>')
+          : renderEmptyProjects()) +
+      '</section>'
+    );
+    const dash = (
+      '<div class="projects-wrap dash" id="projects">' +
+        renderDashSide(allItems.length) +
+        '<div class="dash-main" id="dash-top">' +
+          '<header class="dash-top">' +
+            '<div class="dash-top-title"><strong>Dashboard</strong><span>Local workspace · on this device</span></div>' +
+            '<div class="dash-top-right">' +
+              '<button type="button" class="dash-icon-btn" data-action="new-project" aria-label="New site project" title="New site project">' + icon('plus', 18) + '</button>' +
+              '<span class="dash-user"><span class="dash-avatar" aria-hidden="true">C</span><span><strong>On this device</strong><small>Local workspace</small></span></span>' +
+            '</div>' +
+          '</header>' +
+          '<div class="dash-body">' +
+            '<div class="dash-heading"><div><h1>Handover overview</h1><p>Live records from this device: projects, field checks, measured tests, issues and customer sign-off.</p></div>' +
+              '<button type="button" class="dash-cta" data-action="new-project">' + icon('plus', 17) + ' New project</button></div>' +
+            kpis +
+            '<div class="dash-cols">' + recentCard + renderReadiness(latest) + '</div>' +
+            '<div class="dash-cols dash-cols-even">' + renderNextStep(latest) + renderSignoffQueue(allItems, pending) + '</div>' +
+            allProjects +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+    return (
+      '<section class="landing" id="top">' +
+        renderHomeTop() +
+        renderHomeSections(dash) +
+      '</section>'
+    );
+  }
+
+  function renderHomeTop() {
+    function fact(iconName, key) {
+      return '<li>' + icon(iconName, 16) + '<span>' + T(key) + '</span></li>';
+    }
+    const hero = (
+      '<section class="hero" aria-labelledby="hero-title">' +
+        '<div class="hero-bg" aria-hidden="true"></div>' +
+        '<div class="wrap hero-inner">' +
+          '<div class="hero-copy">' +
+            '<p class="hero-eyebrow reveal"><span class="pulse-dot" aria-hidden="true"></span>' + T('hero.eyebrow') + '</p>' +
+            '<h1 class="mkt-h1 hero-title reveal" id="hero-title">' + T('hero.title') + '</h1>' +
+            '<p class="hero-lede reveal">' + T('hero.lede') + '</p>' +
+            '<div class="hero-actions reveal">' +
+              '<button type="button" class="btn btn-primary btn-lg" data-scroll="sec-contact" data-track="cta_click" data-track-location="hero" data-track-kind="demo_request">' + T('hero.cta1') + icon('arrow-right', 17) + '</button>' +
+              '<button type="button" class="btn btn-hero-ghost btn-lg" data-scroll="sec-how" data-track="cta_click" data-track-location="hero" data-track-kind="explore">' + T('hero.cta2') + '</button>' +
+            '</div>' +
+            '<div class="hero-import-row reveal">' +
+              '<button type="button" class="link-btn" data-action="import-json">' + icon('upload', 16) + ' ' + T('hero.import') + '</button>' +
+              '<span class="hero-import-note">' + T('hero.importnote') + '</span>' +
+            '</div>' +
+            '<p class="hero-note reveal">' + icon('lock', 15) + '<span>' + T('hero.note') + '</span></p>' +
+          '</div>' +
+          '<div class="hero-visual reveal">' +
+            '<figure class="hero-frame">' +
+              '<div class="frame-bar"><span class="frame-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="frame-title">Caranthir · Handover overview</span><span class="frame-tag">Sample data</span></div>' +
+              '<img src="assets/img/screens/dashboard.jpg" width="1440" height="900" alt="' + esc(T('hero.shotalt')) + '">' +
+              '<figcaption>' + T('hero.caption') + '</figcaption>' +
+            '</figure>' +
+            '<ul class="hero-facts" aria-label="Product facts">' +
+              fact('wifi', 'hero.f1') + fact('shield', 'hero.f2') + fact('file', 'hero.f3') + fact('lock', 'hero.f4') +
+            '</ul>' +
+          '</div>' +
         '</div>' +
       '</section>'
     );
+    const problemPoints = [
+      ['01', 'problem.p1.t', 'problem.p1.b'],
+      ['02', 'problem.p2.t', 'problem.p2.b'],
+      ['03', 'problem.p3.t', 'problem.p3.b'],
+      ['04', 'problem.p4.t', 'problem.p4.b']
+    ];
+    const problem = (
+      '<section class="mkt-section mkt-problem" id="sec-problem">' +
+        '<div class="wrap">' +
+          '<div class="sec-head reveal">' +
+            '<p class="eyebrow">' + T('problem.eyebrow') + '</p>' +
+            '<h2>' + T('problem.title') + '</h2>' +
+            '<p class="sec-sub">' + T('problem.sub') + '</p>' +
+          '</div>' +
+          '<div class="prob-grid">' +
+            problemPoints.map(function (p) {
+              return '<article class="prob-card reveal"><span class="prob-num mono">' + p[0] + '</span><h3>' + T(p[1]) + '</h3><p>' + T(p[2]) + '</p></article>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+    const howSteps = [
+      ['01', 'how.s1.t', 'how.s1.b'],
+      ['02', 'how.s2.t', 'how.s2.b'],
+      ['03', 'how.s3.t', 'how.s3.b'],
+      ['04', 'how.s4.t', 'how.s4.b'],
+      ['05', 'how.s5.t', 'how.s5.b']
+    ];
+    const how = (
+      '<section class="mkt-section mkt-how" id="sec-how">' +
+        '<div class="wrap">' +
+          '<div class="sec-head reveal">' +
+            '<p class="eyebrow">' + T('how.eyebrow') + '</p>' +
+            '<h2>' + T('how.title') + '</h2>' +
+            '<p class="sec-sub">' + T('how.sub') + '</p>' +
+          '</div>' +
+          '<ol class="how-steps">' +
+            howSteps.map(function (s) {
+              return '<li class="how-step reveal"><span class="how-num mono">' + s[0] + '</span><div class="how-body"><h3>' + T(s[1]) + '</h3><p>' + T(s[2]) + '</p></div></li>';
+            }).join('') +
+          '</ol>' +
+          '<div class="how-cta reveal">' +
+            '<button type="button" class="btn btn-dark btn-lg" data-scroll="sec-demo" data-track="cta_click" data-track-location="how" data-track-kind="interactive_demo">' + icon('play', 16) + ' ' + T('how.cta1') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-lg" data-scroll="sec-contact" data-track="cta_click" data-track-location="how" data-track-kind="demo_request">' + T('how.cta2') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+    return hero + problem + how;
+  }
+
+  function featureSplit(cfg) {
+    const bullets = cfg.bullets.map(function (b) {
+      return '<li class="feat-item reveal"><span class="feat-ico" aria-hidden="true">' + icon(b.icon, 18) + '</span><div><h3>' + T(b.t) + '</h3><p>' + T(b.b) + '</p></div></li>';
+    }).join('');
+    return (
+      '<section class="mkt-section ' + cfg.cls + '" id="' + cfg.id + '">' +
+        '<div class="wrap split' + (cfg.flip ? ' split-flip' : '') + '">' +
+          '<div class="split-copy">' +
+            '<p class="eyebrow reveal">' + T(cfg.eyebrow) + '</p>' +
+            '<h2 class="reveal">' + T(cfg.title) + '</h2>' +
+            '<p class="sec-sub reveal">' + T(cfg.sub) + '</p>' +
+            '<ul class="feat-list">' + bullets + '</ul>' +
+            '<div class="split-cta reveal">' +
+              '<button type="button" class="btn btn-primary" data-scroll="sec-contact" data-track="cta_click" data-track-location="' + cfg.id + '" data-track-kind="demo_request">' + T('nav.try') + icon('arrow-right', 16) + '</button>' +
+              (cfg.kit ? '<a class="kit-link" href="pilot/Caranthir-Pilot-Kit-2027-01-04.pdf" target="_blank" rel="noopener" data-track="cta_click" data-track-location="' + cfg.id + '" data-track-kind="pilot_kit">' + icon('download', 16) + ' ' + T('ev.kit') + '</a>' : '') +
+            '</div>' +
+          '</div>' +
+          '<figure class="shot-card reveal">' +
+            '<div class="shot-bar"><span class="frame-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="shot-bar-title">Caranthir · ' + esc(cfg.bar) + '</span><span class="frame-tag">Sample data</span></div>' +
+            '<img src="' + cfg.img + '" width="1440" height="900" loading="lazy" alt="' + esc(T(cfg.alt)) + '">' +
+            '<figcaption>' + T(cfg.cap) + '</figcaption>' +
+          '</figure>' +
+        '</div>' +
+      '</section>'
+    );
+  }
+
+  function renderDemoForm() {
+    function err(id) {
+      return '<p class="field-err" id="err-' + id + '" data-err-for="' + id + '" role="alert" hidden></p>';
+    }
+    function label(forId, key, suffix) {
+      return '<label for="' + forId + '">' + T(key) + (suffix ? ' <span class="req-opt">' + T(suffix) + '</span>' : ' <span class="req-star" aria-hidden="true">*</span>') + '</label>';
+    }
+    function textField(id, name, key, type, autocomplete, maxlength, extra) {
+      return (
+        '<div class="field">' +
+          label(id, key, extra && extra.optional ? 'form.optional' : '') +
+          '<input id="' + id + '" name="' + name + '" type="' + type + '" autocomplete="' + autocomplete + '" maxlength="' + maxlength + '"' + (extra && extra.placeholder ? ' placeholder="' + esc(T(extra.placeholder)) + '"' : '') + (extra && extra.optional ? '' : ' required aria-required="true"') + ' aria-describedby="err-' + name + '">' +
+          err(name) +
+        '</div>'
+      );
+    }
+    const deployOptions = ['0', '1-5', '6-20', '21-100', '100+'].map(function (value) {
+      return '<option value="' + value + '">' + T('form.deploy.' + value) + '</option>';
+    }).join('');
+    const robotOptions = ['amr', 'agv', 'arm', 'asrs', 'mobile_manipulation', 'other'].map(function (value) {
+      return '<label class="chk"><input type="checkbox" name="robotTypes" value="' + value + '"><span class="chk-box" aria-hidden="true">' + icon('check', 13) + '</span><span class="chk-text">' + T('form.robot.' + value) + '</span></label>';
+    }).join('');
+    const form = (
+      '<form id="demo-request-form" class="req-form" novalidate>' +
+        '<div id="demo-form-alert" class="form-alert" role="alert" hidden></div>' +
+        '<div class="form-grid">' +
+          textField('f-name', 'name', 'form.name', 'text', 'name', 120, { placeholder: '' }) +
+          textField('f-email', 'email', 'form.email', 'email', 'email', 254, { placeholder: '' }) +
+          textField('f-company', 'company', 'form.company', 'text', 'organization', 160, { placeholder: '' }) +
+          textField('f-jobtitle', 'jobTitle', 'form.jobtitle', 'text', 'organization-title', 120, { placeholder: '' }) +
+          textField('f-website', 'website', 'form.website', 'text', 'url', 200, { optional: true, placeholder: 'form.website.ph' }) +
+          '<div class="field">' +
+            label('f-deployments', 'form.deployments', '') +
+            '<select id="f-deployments" name="deployments" required aria-required="true" aria-describedby="err-deployments">' +
+              '<option value="" selected disabled>' + T('form.deployments.ph') + '</option>' +
+              deployOptions +
+            '</select>' +
+            err('deployments') +
+          '</div>' +
+        '</div>' +
+        '<fieldset class="field field-checks" aria-describedby="err-robotTypes robots-hint">' +
+          '<legend>' + T('form.robots') + ' <span class="req-star" aria-hidden="true">*</span> <span class="req-hint" id="robots-hint">' + T('form.robots.hint') + '</span></legend>' +
+          '<div class="chk-grid">' + robotOptions + '</div>' +
+          err('robotTypes') +
+        '</fieldset>' +
+        '<div class="field">' +
+          label('f-challenge', 'form.challenge', '') +
+          '<textarea id="f-challenge" name="challenge" rows="4" maxlength="2000" required aria-required="true" aria-describedby="err-challenge" placeholder="' + esc(T('form.challenge.ph')) + '"></textarea>' +
+          err('challenge') +
+        '</div>' +
+        '<div class="field field-consent">' +
+          '<label class="chk chk-consent"><input type="checkbox" name="consent" id="f-consent" required aria-required="true" aria-describedby="err-consent"><span class="chk-box" aria-hidden="true">' + icon('check', 13) + '</span><span class="chk-text">' + T('form.consent') + '</span></label>' +
+          err('consent') +
+          '<p class="consent-privacy"><a href="privacy.html" target="_blank" rel="noopener">' + T('form.privacy') + icon('arrow-right', 13) + '</a></p>' +
+        '</div>' +
+        '<div class="hp-field" aria-hidden="true">' +
+          '<label for="f-fax">' + T('form.honeypot') + '</label>' +
+          '<input id="f-fax" type="text" name="companyFax" tabindex="-1" autocomplete="off">' +
+        '</div>' +
+        '<button type="submit" id="demo-submit" class="btn btn-primary btn-lg btn-block">' +
+          '<span class="btn-label">' + T('form.submit') + '</span>' +
+          '<span class="btn-spinner" aria-hidden="true"></span>' +
+          icon('arrow-right', 17) +
+        '</button>' +
+      '</form>' +
+      '<div id="demo-form-success" class="req-success" hidden>' +
+        '<span class="success-ico" aria-hidden="true">' + icon('check-circle', 34) + '</span>' +
+        '<h3 tabindex="-1" data-success-focus>' + T('form.success.title') + '</h3>' +
+        '<p>' + T('form.success.body1') + ' <strong data-success-email></strong> ' + T('form.success.body2') + '</p>' +
+        '<p class="success-ref"><span>' + T('form.success.ref') + '</span> <code data-success-ref></code></p>' +
+        '<button type="button" class="btn btn-outline" data-form-again>' + icon('refresh', 15) + ' ' + T('form.success.again') + '</button>' +
+      '</div>'
+    );
+    return form;
+  }
+
+  function renderHomeSections(dash) {
+    const demo = (
+      '<section class="mkt-section mkt-demo" id="sec-demo">' +
+        '<div class="wrap">' +
+          '<div class="sec-head sec-head-invert reveal">' +
+            '<p class="eyebrow">' + T('demo.eyebrow') + '</p>' +
+            '<h2>' + T('demo.title') + '</h2>' +
+            '<p class="sec-sub">' + T('demo.sub') + '</p>' +
+          '</div>' +
+          '<div class="demo-notes">' +
+            '<div class="demo-note reveal"><span class="demo-note-ico" aria-hidden="true">' + icon('info', 18) + '</span><div><strong>' + T('demo.sample.t') + '</strong><p>' + T('demo.sample.b') + '</p></div></div>' +
+            '<div class="demo-try reveal"><strong>' + T('demo.steps.t') + '</strong><ol class="demo-try-list">' +
+              '<li>' + T('demo.steps.1') + '</li><li>' + T('demo.steps.2') + '</li><li>' + T('demo.steps.3') + '</li><li>' + T('demo.steps.4') + '</li>' +
+            '</ol></div>' +
+          '</div>' +
+          '<div class="demo-stage reveal">' +
+            '<div class="demo-bar">' +
+              '<span class="demo-live"><i aria-hidden="true"></i>' + T('demo.bar.live') + '</span>' +
+              '<span class="demo-sample">' + T('demo.bar.sample') + '</span>' +
+            '</div>' +
+            dash +
+          '</div>' +
+          '<div class="demo-foot reveal">' +
+            '<div><strong>' + T('demo.side.t') + '</strong><p>' + T('demo.side.b') + '</p></div>' +
+            '<button type="button" class="btn btn-primary btn-lg" data-action="load-demo" data-track="cta_click" data-track-location="demo_foot" data-track-kind="interactive_demo">' + icon('play', 16) + ' ' + T('demo.cta') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const acceptance = featureSplit({
+      id: 'sec-acceptance', cls: 'mkt-acceptance', flip: false, bar: 'Field checks',
+      eyebrow: 'acc.eyebrow', title: 'acc.title', sub: 'acc.sub', img: 'assets/img/screens/checklist.jpg', alt: 'acc.alt', cap: 'acc.cap',
+      bullets: [
+        { icon: 'pulse', t: 'acc.b1.t', b: 'acc.b1.b' },
+        { icon: 'list', t: 'acc.b2.t', b: 'acc.b2.b' },
+        { icon: 'clock', t: 'acc.b3.t', b: 'acc.b3.b' },
+        { icon: 'shield', t: 'acc.b4.t', b: 'acc.b4.b' }
+      ]
+    });
+    const performance = featureSplit({
+      id: 'sec-performance', cls: 'mkt-performance', flip: true, bar: 'Measured results',
+      eyebrow: 'perf.eyebrow', title: 'perf.title', sub: 'perf.sub', img: 'assets/img/screens/results.jpg', alt: 'perf.alt', cap: 'perf.cap',
+      bullets: [
+        { icon: 'clock', t: 'perf.b1.t', b: 'perf.b1.b' },
+        { icon: 'check-circle', t: 'perf.b2.t', b: 'perf.b2.b' },
+        { icon: 'pulse', t: 'perf.b3.t', b: 'perf.b3.b' },
+        { icon: 'shield', t: 'perf.b4.t', b: 'perf.b4.b' }
+      ]
+    });
+    const issues = featureSplit({
+      id: 'sec-issues', cls: 'mkt-issues', flip: false, bar: 'Issues log',
+      eyebrow: 'iss.eyebrow', title: 'iss.title', sub: 'iss.sub', img: 'assets/img/screens/issues.jpg', alt: 'iss.alt', cap: 'iss.cap',
+      bullets: [
+        { icon: 'alert', t: 'iss.b1.t', b: 'iss.b1.b' },
+        { icon: 'pen', t: 'iss.b2.t', b: 'iss.b2.b' },
+        { icon: 'sliders', t: 'iss.b3.t', b: 'iss.b3.b' },
+        { icon: 'shield', t: 'iss.b4.t', b: 'iss.b4.b' }
+      ]
+    });
+    const evidence = featureSplit({
+      id: 'sec-evidence', cls: 'mkt-evidence', flip: true, bar: 'Customer acceptance', kit: true,
+      eyebrow: 'ev.eyebrow', title: 'ev.title', sub: 'ev.sub', img: 'assets/img/screens/signoff.jpg', alt: 'ev.alt', cap: 'ev.cap',
+      bullets: [
+        { icon: 'pen', t: 'ev.b1.t', b: 'ev.b1.b' },
+        { icon: 'lock', t: 'ev.b2.t', b: 'ev.b2.b' },
+        { icon: 'download', t: 'ev.b3.t', b: 'ev.b3.b' },
+        { icon: 'shield', t: 'ev.b4.t', b: 'ev.b4.b' }
+      ]
+    });
+
+    const audienceItems = [
+      ['sliders', 'aud.1.t', 'aud.1.b'],
+      ['robot', 'aud.2.t', 'aud.2.b'],
+      ['grid', 'aud.3.t', 'aud.3.b'],
+      ['pulse', 'aud.4.t', 'aud.4.b'],
+      ['clipboard', 'aud.5.t', 'aud.5.b']
+    ];
+    const audience = (
+      '<section class="mkt-section mkt-audience" id="sec-audience">' +
+        '<div class="wrap">' +
+          '<div class="sec-head reveal">' +
+            '<p class="eyebrow">' + T('aud.eyebrow') + '</p>' +
+            '<h2>' + T('aud.title') + '</h2>' +
+            '<p class="sec-sub">' + T('aud.sub') + '</p>' +
+          '</div>' +
+          '<div class="aud-grid">' +
+            audienceItems.map(function (a) {
+              return '<article class="aud-card reveal"><span class="aud-ico" aria-hidden="true">' + icon(a[0], 20) + '</span><h3>' + T(a[1]) + '</h3><p>' + T(a[2]) + '</p></article>';
+            }).join('') +
+          '</div>' +
+          '<div class="not-callout reveal"><span class="not-ico" aria-hidden="true">' + icon('shield', 18) + '</span><div><strong>' + T('aud.note.t') + '</strong><p>' + T('aud.note.b') + '</p></div></div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const nameSection = (
+      '<section class="mkt-section mkt-name" id="sec-name">' +
+        '<div class="wrap name-wrap">' +
+          '<div class="name-mark reveal" aria-hidden="true">' +
+            '<svg viewBox="0 0 158 143" width="150" height="136" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg>' +
+          '</div>' +
+          '<div class="name-copy">' +
+            '<p class="eyebrow reveal">' + T('name.eyebrow') + '</p>' +
+            '<h2 class="reveal">' + T('name.title') + '</h2>' +
+            '<p class="reveal">' + T('name.p1') + '</p>' +
+            '<p class="reveal">' + T('name.p2') + '</p>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const faq = (
+      '<section class="mkt-section mkt-faq" id="sec-faq">' +
+        '<div class="wrap wrap-narrow">' +
+          '<div class="sec-head sec-head-center reveal">' +
+            '<p class="eyebrow">' + T('faq.eyebrow') + '</p>' +
+            '<h2>' + T('faq.title') + '</h2>' +
+            '<p class="sec-sub">' + T('faq.sub') + '</p>' +
+          '</div>' +
+          '<div class="faq-list">' +
+            [1, 2, 3, 4, 5, 6].map(function (n) {
+              return '<details class="mkt-faq-item reveal"><summary><span class="faq-q">' + T('faq' + n + '.q') + '</span><span class="faq-ico" aria-hidden="true">' + icon('plus', 18) + '</span></summary><div class="mkt-faq-a"><p>' + T('faq' + n + '.a') + '</p></div></details>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const contact = (
+      '<section class="mkt-section mkt-contact" id="sec-contact">' +
+        '<div class="wrap req-grid">' +
+          '<div class="req-aside">' +
+            '<p class="eyebrow reveal">' + T('req.eyebrow') + '</p>' +
+            '<h2 class="reveal">' + T('req.title') + '</h2>' +
+            '<p class="sec-sub reveal">' + T('req.sub') + '</p>' +
+            '<div class="req-next reveal">' +
+              '<h3>' + T('req.next.t') + '</h3>' +
+              '<ol class="req-steps">' +
+                '<li><span class="req-step-n mono">1</span><span>' + T('req.next.1') + '</span></li>' +
+                '<li><span class="req-step-n mono">2</span><span>' + T('req.next.2') + '</span></li>' +
+                '<li><span class="req-step-n mono">3</span><span>' + T('req.next.3') + '</span></li>' +
+              '</ol>' +
+            '</div>' +
+            '<div class="req-kit reveal">' +
+              '<h3>' + T('req.kit.t') + '</h3>' +
+              '<p>' + T('req.kit.b') + '</p>' +
+              '<a class="kit-link" href="pilot/Caranthir-Pilot-Kit-2027-01-04.pdf" target="_blank" rel="noopener" data-track="cta_click" data-track-location="contact_aside" data-track-kind="pilot_kit">' + icon('download', 16) + ' ' + T('req.kit.link') + '</a>' +
+            '</div>' +
+            '<div class="req-email reveal">' +
+              '<h3>' + T('req.email.t') + '</h3>' +
+              '<p>' + T('req.email.b') + ' <a id="contact-email" href="mailto:vihaan.chowdhury22@gmail.com">vihaan.chowdhury22@gmail.com</a></p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="req-card reveal">' +
+            renderDemoForm() +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+
+    return demo + acceptance + performance + issues + evidence + audience + nameSection + faq + contact;
   }
 
   function renderEmptyProjects() {
@@ -491,129 +1068,6 @@
           '<button type="button" class="btn btn-quiet" data-action="import-json">' + icon('upload', 16) + ' ' + T('app.empty.import') + '</button>' +
         '</div>' +
         '<p class="empty-note">' + T('app.empty.note') + '</p>' +
-      '</div>'
-    );
-  }
-
-  /* ================= Rendering: public home page ================= */
-
-  function renderHome() {
-    return (
-      '<div class="mkt">' +
-        '<section class="mkt-hero" id="top">' +
-          '<div class="mkt-hero-inner">' +
-            '<div class="mkt-hero-copy">' +
-              '<p class="mkt-eyebrow">' + T('hero.eyebrow') + '</p>' +
-              '<h1 class="mkt-h1">' + T('hero.title') + '</h1>' +
-              '<p class="mkt-lede">' + T('hero.lede') + '</p>' +
-              '<div class="mkt-actions">' +
-                '<button type="button" class="mkt-btn mkt-btn-light" data-action="load-demo">' + T('hero.cta1') + '</button>' +
-                '<button type="button" class="mkt-btn mkt-btn-line" data-scroll="sec-product">' + T('hero.cta2') + '</button>' +
-              '</div>' +
-              '<div class="hero-import-row"><button type="button" class="link-btn" data-action="import-json">' + icon('upload', 15) + ' ' + T('hero.import') + '</button><span>' + T('hero.importnote') + '</span></div>' +
-              '<p class="mkt-note">' + T('hero.note') + '</p>' +
-            '</div>' +
-            renderShot() +
-          '</div>' +
-        '</section>' +
-
-        '<section class="mkt-section" id="sec-product">' +
-          '<div class="mkt-wrap">' +
-            '<p class="mkt-eyebrow reveal">' + T('prod.eyebrow') + '</p>' +
-            '<h2 class="mkt-h2 reveal">' + T('prod.title') + '</h2>' +
-            '<p class="mkt-sub reveal">' + T('prod.lede') + '</p>' +
-            '<div class="mkt-feats">' +
-              renderFeat('sec-checks', 'clipboard', '01', T('feat1.title'), T('feat1.body')) +
-              renderFeat('sec-diagnostics', 'pulse', '02', T('feat2.title'), T('feat2.body')) +
-              renderFeat('sec-report', 'file', '03', T('feat3.title'), T('feat3.body')) +
-            '</div>' +
-          '</div>' +
-        '</section>' +
-
-        '<section class="mkt-section" id="sec-why">' +
-          '<div class="mkt-wrap mkt-two">' +
-            '<figure class="mkt-photo reveal">' +
-              '<img src="assets/img/amr-warehouse.jpg" alt="' + esc(T('why.imgalt')) + '" width="1400" height="1050" loading="lazy">' +
-              '<figcaption>' + T('why.caption') + '</figcaption>' +
-            '</figure>' +
-            '<div class="mkt-copy reveal">' +
-              '<p class="mkt-eyebrow">' + T('why.eyebrow') + '</p>' +
-              '<h2 class="mkt-h2">' + T('why.title') + '</h2>' +
-              '<p>' + T('why.p1') + '</p>' +
-              '<p>' + T('why.p2') + '</p>' +
-              '<p>' + T('why.p3') + '</p>' +
-            '</div>' +
-          '</div>' +
-        '</section>' +
-
-        '<section class="mkt-section" id="sec-name">' +
-          '<div class="mkt-wrap mkt-name-grid">' +
-            '<div class="reveal">' +
-              '<p class="mkt-eyebrow">' + T('name.eyebrow') + '</p>' +
-              '<h2 class="mkt-h2">' + T('name.title') + '</h2>' +
-            '</div>' +
-            '<div class="mkt-copy reveal">' +
-              '<p>' + T('name.p1') + '</p>' +
-              '<p>' + T('name.p2') + '</p>' +
-            '</div>' +
-          '</div>' +
-        '</section>' +
-
-        '<section class="mkt-section" id="sec-contact">' +
-          '<div class="mkt-wrap">' +
-            '<div class="mkt-contact-card reveal">' +
-              '<p class="mkt-eyebrow">' + T('contact.eyebrow') + '</p>' +
-              '<h2 class="mkt-h2">' + T('contact.title') + '</h2>' +
-              '<p class="mkt-sub">' + T('contact.body') + '</p>' +
-              '<div class="mkt-contact-row">' +
-                '<a class="mkt-mail" id="contact-email" href="mailto:vihaan.chowdhury22@gmail.com">' + icon('mail', 18) + ' vihaan.chowdhury22@gmail.com</a>' +
-                '<button type="button" class="mkt-btn mkt-btn-light" data-action="load-demo">' + T('contact.cta') + '</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>' +
-        '</section>' +
-      '</div>'
-    );
-  }
-
-  function renderFeat(id, iconName, num, title, body) {
-    return (
-      '<article class="mkt-feat reveal" id="' + id + '">' +
-        '<span class="mkt-feat-icon">' + icon(iconName, 20) + '</span>' +
-        '<span class="mkt-feat-num">' + num + '</span>' +
-        '<h3>' + title + '</h3>' +
-        '<p>' + body + '</p>' +
-      '</article>'
-    );
-  }
-
-  function renderShot() {
-    const rows = [
-      ['pass', T('shot.row1'), '6/6'],
-      ['pass', T('shot.row2'), '6/6'],
-      ['pass', T('shot.row3'), '6/6'],
-      ['fail', T('shot.row4'), '4/5'],
-      ['pass', T('shot.row5'), '5/5']
-    ];
-    return (
-      '<div class="shot reveal" aria-hidden="true">' +
-        '<div class="shot-bar"><span class="shot-dots"><i></i><i></i><i></i></span><span class="shot-url mono">' + T('shot.url') + '</span></div>' +
-        '<div class="shot-body">' +
-          '<div class="shot-doc">' +
-            '<div class="shot-doc-head"><span class="shot-brand">' + sealMark(22) + ' CARANTHIR</span><span class="shot-stamp">' + T('shot.signed') + '</span></div>' +
-            '<p class="shot-site">' + T('shot.site') + '</p>' +
-            '<div class="shot-rows">' +
-              rows.map(function (row) {
-                return '<div class="shot-row"><span class="shot-tag ' + row[0] + '">' + (row[0] === 'pass' ? 'PASS' : 'FAIL') + '</span><span class="shot-name">' + row[1] + '</span><span class="shot-count mono">' + row[2] + '</span></div>';
-              }).join('') +
-            '</div>' +
-          '</div>' +
-          '<div class="shot-side">' +
-            '<div class="shot-stat"><span class="shot-k">' + T('shot.passed') + '</span><span class="shot-v mono">27/29</span></div>' +
-            '<div class="shot-stat"><span class="shot-k">' + T('shot.failed') + '</span><span class="shot-v mono shot-v-bad">1</span></div>' +
-            '<div class="shot-hash"><span class="shot-k">' + T('shot.hash') + '</span><span class="shot-hashval mono">9c41…7be2</span><span class="shot-hashnote">' + T('shot.hashnote') + '</span></div>' +
-          '</div>' +
-        '</div>' +
       '</div>'
     );
   }
@@ -4664,6 +5118,7 @@
     'verify-digest': function () { if (digestInput) { digestInput.value = ''; digestInput.click(); } },
     'copy-summary': function () { handleCopySummary(); },
     'export-all-json': function () { handleExportAll(); },
+    'export-all': function () { handleExportAll(); },
     'import-json': function () { importInput.value = ''; importInput.click(); }
   };
 

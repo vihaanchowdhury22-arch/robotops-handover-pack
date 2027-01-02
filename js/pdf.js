@@ -49,7 +49,7 @@
     loadPromise = new Promise(function (resolve, reject) {
       function fail() {
         loadPromise = null;
-        reject(new Error('The PDF library could not be loaded. Connect to the internet once and reload the page. After that, PDF export also works offline.'));
+        reject(new Error('The PDF library could not be loaded. Reload the page and try again.'));
       }
       function finish() {
         if (window.jspdf && window.jspdf.jsPDF) {
@@ -70,7 +70,7 @@
         return;
       }
       existing = document.createElement('script');
-      existing.src = RO.JSPDF_CDN;
+      existing.src = RO.JSPDF_URL || RO.JSPDF_CDN;
       existing.async = true;
       existing.dataset.jspdf = '1';
       existing.addEventListener('load', function () { existing.dataset.loaded = '1'; finish(); }, { once: true });

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1628">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Caranthir | Lead inbox</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Caranthir home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 158 143" width="30" height="27" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">CARANTHIR</span>
+        <span class="brand-sub">Lead inbox</span>
+      </span>
+    </a>
+    <div class="top-actions" id="top-actions" hidden>
+      <button type="button" class="btn" id="refresh-btn">Refresh</button>
+      <button type="button" class="btn" id="signout-btn">Sign out</button>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <section class="card gate" id="gate-view" aria-labelledby="gate-title">
+      <p class="eyebrow">Private access</p>
+      <h1 id="gate-title">Lead inbox</h1>
+      <p class="gate-lede">Enter the admin token to view demonstration requests and website analytics. The token is kept only for this browser tab.</p>
+      <form id="gate-form" novalidate>
+        <label for="gate-token">Admin access token</label>
+        <input id="gate-token" name="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="gate-hint gate-error">
+        <p class="hint" id="gate-hint">Find the token in the Vercel project <span class="mono">caranthir-handover-pack</span>: Settings &rarr; Environment Variables &rarr; <span class="mono">CARANTHIR_ADMIN_TOKEN</span>.</p>
+        <p class="form-error" id="gate-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary" id="gate-submit">Unlock</button>
+      </form>
+    </section>
+
+    <section id="app-view" aria-label="Caranthir internal inbox" hidden>
+      <div class="app-head">
+        <div class="tabs" role="tablist" aria-label="Inbox sections">
+          <button type="button" class="tab" id="tab-leads" role="tab" aria-selected="true" aria-controls="panel-leads" tabindex="0">Leads</button>
+          <button type="button" class="tab" id="tab-analytics" role="tab" aria-selected="false" aria-controls="panel-analytics" tabindex="-1">Analytics</button>
+        </div>
+      </div>
+
+      <section id="panel-leads" role="tabpanel" aria-labelledby="tab-leads" tabindex="0">
+        <h2 class="sr-only">Demonstration requests</h2>
+        <div id="lead-kpis" class="kpis" aria-label="Lead totals"></div>
+        <div class="toolbar">
+          <div id="lead-filters" class="chips" role="group" aria-label="Filter leads by status"></div>
+          <label class="search">
+            <span class="sr-only">Search leads by name, company, email or challenge</span>
+            <input id="lead-search" type="search" placeholder="Search name, company, email or challenge" autocomplete="off" maxlength="120">
+          </label>
+          <div class="toolbar-actions">
+            <button type="button" class="btn" id="csv-btn" disabled>Download CSV</button>
+            <button type="button" class="btn" id="json-btn" disabled>Download JSON</button>
+          </div>
+        </div>
+        <p class="state" id="leads-status" role="status" aria-live="polite"></p>
+        <div class="error-box" id="leads-error" role="alert" hidden></div>
+        <div class="leads" id="leads-list"></div>
+        <p class="empty" id="leads-empty" hidden>No demo requests yet.</p>
+      </section>
+
+      <section id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics" tabindex="0" hidden>
+        <h2 class="sr-only">Marketing analytics</h2>
+        <div class="toolbar">
+          <div id="range-picker" class="chips" role="group" aria-label="Analytics date range">
+            <button type="button" class="chip" data-days="7" aria-pressed="false">7 days</button>
+            <button type="button" class="chip" data-days="30" aria-pressed="true">30 days</button>
+            <button type="button" class="chip" data-days="90" aria-pressed="false">90 days</button>
+          </div>
+          <p class="meta-line" id="analytics-meta"></p>
+        </div>
+        <p class="state" id="analytics-status" role="status" aria-live="polite"></p>
+        <div class="error-box" id="analytics-error" role="alert" hidden></div>
+        <div id="analytics-content"></div>
+        <p class="empty" id="analytics-empty" hidden>No analytics data yet for this range.</p>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Caranthir internal tool &middot; data from /api/leads and /api/analytics &middot; not indexed
+  </footer>
+
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="js/admin.js"></script>
+</body>
+</html>

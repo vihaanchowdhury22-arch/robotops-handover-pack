@@ -43,6 +43,7 @@
 .rules-card summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; list-style: none; min-height: 44px; }
 .rules-card summary::-webkit-details-marker { display: none; }
 .rules-toggle { font-size: 12px; color: var(--muted); }
+.rules-card .hint { display: block; }
 .rules-card .hint,
 .rules-card .hint .mono,
 .rule-id,

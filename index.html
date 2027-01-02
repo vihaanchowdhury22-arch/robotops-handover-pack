@@ -3,30 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10151a">
-  <meta name="description" content="Caranthir runs the acceptance checks on a mobile robot install, records the evidence, and exports a signed handover report the customer can check. Runs in your browser and works offline.">
-  <title>Caranthir Handover Report</title>
+  <meta name="theme-color" content="#0b1628">
+  <title>Caranthir | Robotics Commissioning &amp; Acceptance Testing Software</title>
+  <meta name="description" content="Robotics commissioning software for acceptance testing, AMR deployment testing, field checks, issue tracking and signed handover documentation.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://caranthir-handover-pack.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Caranthir">
+  <meta property="og:title" content="Caranthir | Robotics Deployment. Tested. Documented. Signed Off.">
+  <meta property="og:description" content="Manage robotics commissioning, acceptance testing, deployment performance and customer handover in one platform.">
+  <meta property="og:url" content="https://caranthir-handover-pack.vercel.app/">
+  <meta property="og:image" content="https://caranthir-handover-pack.vercel.app/assets/img/og-cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Caranthir | Robotics Commissioning &amp; Acceptance Testing Software">
+  <meta name="twitter:description" content="Robotics deployment, tested, documented and signed off. Commissioning, acceptance testing and handover evidence in one platform.">
+  <meta name="twitter:image" content="https://caranthir-handover-pack.vercel.app/assets/img/og-cover.jpg">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" href="assets/fonts/ibm-plex-sans-latin-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/fonts/oswald-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="diagnostics.css">
   <link rel="stylesheet" href="marketing.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://caranthir-handover-pack.vercel.app/#organization",
+        "name": "Caranthir",
+        "url": "https://caranthir-handover-pack.vercel.app/",
+        "logo": "https://caranthir-handover-pack.vercel.app/assets/icon-512.png",
+        "email": "vihaan.chowdhury22@gmail.com",
+        "description": "Caranthir makes handover assurance software for robotics deployments: commissioning, acceptance testing, measured performance and signed handover evidence."
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://caranthir-handover-pack.vercel.app/#website",
+        "url": "https://caranthir-handover-pack.vercel.app/",
+        "name": "Caranthir",
+        "publisher": { "@id": "https://caranthir-handover-pack.vercel.app/#organization" },
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://caranthir-handover-pack.vercel.app/#software",
+        "name": "Caranthir Handover Report",
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Robotics commissioning and acceptance testing software",
+        "operatingSystem": "Any modern web browser (Chrome, Edge, Firefox, Safari)",
+        "browserRequirements": "Requires JavaScript and localStorage",
+        "description": "Robotics commissioning and acceptance testing software. Run field checks, record measured mission runs, track issues and configuration changes, capture customer sign-off, and export PDF, CSV and JSON handover evidence.",
+        "featureList": [
+          "Commissioning checklist with 40 field checks in 7 groups",
+          "Acceptance targets and measured mission runs",
+          "Cycle time, success rate and interventions per hour",
+          "Issue tracking linked to failed checks",
+          "Configuration change history and hash-chained audit trail",
+          "Customer sign-off with SHA-256 record hash",
+          "PDF handover report, CSV export and JSON backup",
+          "Offline-first browser application with local project storage"
+        ],
+        "publisher": { "@id": "https://caranthir-handover-pack.vercel.app/#organization" }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://caranthir-handover-pack.vercel.app/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is Caranthir a robot controller?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Caranthir is a software platform for documenting, managing and evaluating robotics deployments. It never sends commands to a robot or changes robot settings. The built-in simulator is the only place where a proposed fix can be applied." }
+          },
+          {
+            "@type": "Question",
+            "name": "Where is project data stored?",
+            "acceptedAnswer": { "@type": "Answer", "text": "In this browser on this device. Caranthir is offline-first and uploads no project data. Export a JSON backup to move or archive a record." }
+          },
+          {
+            "@type": "Question",
+            "name": "How does acceptance testing work?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Set targets for each project, record 40 field checks with notes and photos, then time mission runs. Results show PASS, FAIL or NOT READY for each target, with a small-sample caution when there are too few runs." }
+          },
+          {
+            "@type": "Question",
+            "name": "Can a FAIL result be signed off?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes, with an explicit confirmation checkbox. Critical open issues must be resolved first, and a PASS sign-off is blocked while the small-sample caution applies." }
+          },
+          {
+            "@type": "Question",
+            "name": "What does customer sign-off include?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Customer name, typed name, drawn signature, date, a note and the open issues the customer accepts. The record is frozen and hashed with SHA-256 at sign-off." }
+          },
+          {
+            "@type": "Question",
+            "name": "Which reports can I export?",
+            "acceptedAnswer": { "@type": "Answer", "text": "A multi-page PDF handover report, a checklist and issues CSV, JSON project backups and a signed digest file for verification." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="topbar" id="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="#/projects" aria-label="Caranthir Handover Report">
+      <a class="brand" href="#/projects" aria-label="Caranthir home">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="32" height="32" focusable="false"><g transform="translate(6 8.47) scale(0.3291)" fill="#eef0ea"><path d="M54 0h50L88 143H70Z"/><path d="M0 32h45v88L0 87Z"/><path d="M113 32h45v55l-45 33Z"/></g></svg>
+          <svg viewBox="0 0 158 143" width="31" height="28" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg>
         </span>
-        <span class="brand-name">CARANTHIR</span>
-        <span class="brand-divider" aria-hidden="true"></span>
-        <span class="brand-sub">Handover Report</span>
+        <span class="brand-text">
+          <span class="brand-name">CARANTHIR</span>
+          <span class="brand-sub" data-i18n="foot.tag">Sign off with evidence.</span>
+        </span>
       </a>
 
       <nav class="mkt-nav" id="mkt-nav" aria-label="Site">
@@ -36,9 +132,11 @@
             <svg class="dd-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </summary>
           <ul class="dd-panel">
-            <li><a href="#sec-checks" data-scroll="sec-checks" data-i18n="nav.product.checks">Field checks and tests</a></li>
-            <li><a href="#sec-diagnostics" data-scroll="sec-diagnostics" data-i18n="nav.product.diag">Diagnostics and simulator</a></li>
-            <li><a href="#sec-report" data-scroll="sec-report" data-i18n="nav.product.report">Handover report</a></li>
+            <li><a href="#sec-how" data-scroll="sec-how" data-i18n="nav.product.overview">Platform overview</a></li>
+            <li><a href="#sec-demo" data-scroll="sec-demo" data-i18n="nav.product.demo">Interactive demo</a></li>
+            <li><a href="#sec-acceptance" data-scroll="sec-acceptance" data-i18n="nav.product.acceptance">Acceptance testing</a></li>
+            <li><a href="#sec-performance" data-scroll="sec-performance" data-i18n="nav.product.performance">Performance tracking</a></li>
+            <li><a href="#sec-evidence" data-scroll="sec-evidence" data-i18n="nav.product.evidence">Evidence and handover</a></li>
           </ul>
         </details>
         <details class="nav-dd" data-dd>
@@ -47,8 +145,10 @@
             <svg class="dd-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </summary>
           <ul class="dd-panel">
-            <li><a href="#sec-why" data-scroll="sec-why" data-i18n="nav.company.why">Why we built Caranthir</a></li>
+            <li><a href="#sec-problem" data-scroll="sec-problem" data-i18n="nav.company.problem">Why Caranthir</a></li>
+            <li><a href="#sec-audience" data-scroll="sec-audience" data-i18n="nav.company.audience">Who it is for</a></li>
             <li><a href="#sec-name" data-scroll="sec-name" data-i18n="nav.company.name">The name</a></li>
+            <li><a href="#sec-faq" data-scroll="sec-faq" data-i18n="nav.company.faq">FAQ</a></li>
             <li><a href="#sec-contact" data-scroll="sec-contact" data-i18n="nav.company.contact">Contact us</a></li>
           </ul>
         </details>
@@ -66,7 +166,7 @@
               <option value="es">Español</option>
             </select>
           </label>
-          <button type="button" class="mkt-btn mkt-btn-light js-demo" data-i18n="nav.try">Try Live Demo</button>
+          <button type="button" class="mkt-btn mkt-btn-primary" data-scroll="sec-contact" data-track="cta_click" data-track-location="mobile_menu" data-track-kind="demo_request" data-i18n="nav.try">Request a Demonstration</button>
         </div>
       </nav>
 
@@ -88,7 +188,8 @@
             <option value="es">Español</option>
           </select>
         </label>
-        <button type="button" class="mkt-cta js-demo" data-i18n="nav.try">Try Live Demo</button>
+        <a class="mkt-toplink" href="#sec-how" data-scroll="sec-how" data-i18n="nav.explore">Explore the Platform</a>
+        <button type="button" class="mkt-cta" data-scroll="sec-contact" data-track="cta_click" data-track-location="header" data-track-kind="demo_request" data-i18n="nav.try">Request a Demonstration</button>
         <button type="button" class="mkt-burger" id="mkt-burger" aria-expanded="false" aria-controls="mkt-nav" aria-label="Menu" data-i18n-aria="nav.menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -103,8 +204,45 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Caranthir Handover Report</strong> · <span data-i18n="foot.tag">Sign off with evidence.</span></span>
-      <span class="foot-meta"><span data-i18n="foot.privacy">Runs fully in your browser. Data stays on this device.</span> · <a href="mailto:vihaan.chowdhury22@gmail.com">vihaan.chowdhury22@gmail.com</a> · <a href="CREDITS.md" data-i18n="foot.credit">Photo credits</a></span>
+      <div class="foot-brand">
+        <a class="foot-logo" href="#/projects" aria-label="Caranthir home">
+          <span class="foot-mark" aria-hidden="true">
+            <svg viewBox="0 0 158 143" width="32" height="29" focusable="false"><path fill="currentColor" d="M54 0h50L88 143H70Z"/><path fill="currentColor" d="M0 32h45v88L0 87Z"/><path fill="currentColor" d="M113 32h45v55l-45 33Z"/></svg>
+          </span>
+          <span class="foot-word">CARANTHIR</span>
+        </a>
+        <p class="foot-tagline" data-i18n="foot.tag">Sign off with evidence.</p>
+        <p class="foot-desc" data-i18n="foot.desc">Robotics commissioning, acceptance testing and handover evidence in one browser-based platform.</p>
+        <p class="foot-note" data-i18n="foot.note">Caranthir is not a robot controller or a robot operating system.</p>
+      </div>
+      <nav class="foot-col" aria-label="Product">
+        <h3 data-i18n="foot.product">Product</h3>
+        <a href="#sec-how" data-scroll="sec-how" data-i18n="nav.product.overview">Platform overview</a>
+        <a href="#sec-demo" data-scroll="sec-demo" data-i18n="nav.product.demo">Interactive demo</a>
+        <a href="#sec-acceptance" data-scroll="sec-acceptance" data-i18n="nav.product.acceptance">Acceptance testing</a>
+        <a href="#sec-performance" data-scroll="sec-performance" data-i18n="nav.product.performance">Performance tracking</a>
+        <a href="#sec-evidence" data-scroll="sec-evidence" data-i18n="nav.product.evidence">Evidence and handover</a>
+      </nav>
+      <nav class="foot-col" aria-label="Company">
+        <h3 data-i18n="foot.company">Company</h3>
+        <a href="#sec-problem" data-scroll="sec-problem" data-i18n="nav.company.problem">Why Caranthir</a>
+        <a href="#sec-audience" data-scroll="sec-audience" data-i18n="nav.company.audience">Who it is for</a>
+        <a href="#sec-name" data-scroll="sec-name" data-i18n="nav.company.name">The name</a>
+        <a href="#sec-faq" data-scroll="sec-faq" data-i18n="nav.company.faq">FAQ</a>
+        <a href="#sec-contact" data-scroll="sec-contact" data-i18n="nav.company.contact">Contact us</a>
+      </nav>
+      <div class="foot-col">
+        <h3 data-i18n="foot.getstarted">Get started</h3>
+        <button type="button" class="foot-link" data-scroll="sec-contact" data-track="cta_click" data-track-location="footer" data-track-kind="demo_request" data-i18n="foot.link.request">Request a Demonstration</button>
+        <button type="button" class="foot-link js-demo" data-i18n="foot.link.demo">Open the live demo</button>
+        <a href="mailto:vihaan.chowdhury22@gmail.com">vihaan.chowdhury22@gmail.com</a>
+        <a href="privacy.html" data-i18n="foot.privacy">Privacy notice</a>
+        <a href="CREDITS.md" data-i18n="foot.credits">Credits</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span data-i18n="foot.rights">© 2027 Caranthir. All rights reserved.</span>
+      <span>Caranthir Handover Report · robotics commissioning · acceptance testing · handover evidence</span>
     </div>
   </footer>
 
@@ -134,5 +272,6 @@
   <script defer src="js/pdf.js"></script>
   <script defer src="js/sim.js"></script>
   <script defer src="js/app.js"></script>
+  <script defer src="js/growth.js"></script>
 </body>
 </html>

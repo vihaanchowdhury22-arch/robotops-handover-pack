@@ -1,3 +1,6 @@
+# Local API data (leads and analytics written by server.cjs)
+.local-data/
+
 # Test output
 .local-tests/out/
 test-results/
@@ -26,3 +29,6 @@ Thumbs.db
 
 # Local working copy of the separate MatchIQ repo (not part of Caranthir)
 matchiq/
+
+# Local reference screenshots used while designing
+.local-tests/ref/

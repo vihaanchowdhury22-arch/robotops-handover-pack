@@ -99,7 +99,10 @@ function oldSignedRecord() {
   await step('Visible name is Caranthir, not RobotIQ, on screen and in the manifest', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' });
     includes(await page.locator('.brand').innerText(), 'CARANTHIR', 'Landing brand');
-    includes(await page.locator('.mkt-h1').innerText(), 'Test the install against what was promised.', 'Landing headline');
+    includes((await page.locator('.mkt-h1').innerText()).replace(/\s+/g, ' '), 'Robotics Deployment. Tested. Documented. Signed Off.', 'Landing headline');
+    includes((await page.locator('.hero-lede').innerText()).replace(/\s+/g, ' '), 'Manage commissioning, acceptance testing, deployment performance and customer handover in one platform.', 'Hero supporting line');
+    includes((await page.locator('.hero-actions').innerText()).replace(/\s+/g, ' '), 'Request a Demonstration', 'Hero primary CTA');
+    includes((await page.locator('.hero-actions').innerText()).replace(/\s+/g, ' '), 'Explore the Platform', 'Hero secondary CTA');
     ok(!(await page.locator('body').innerText()).includes('RobotOps'), 'Landing still says RobotOps');
 
     /* Top nav with dropdowns, page sections and contact email */
@@ -110,14 +113,21 @@ function oldSignedRecord() {
     const dd = nav.locator('details.nav-dd').first();
     ok((await dd.getAttribute('open')) !== null, 'Product dropdown opens');
     const ddText = (await dd.locator('.dd-panel').innerText()).replace(/\s+/g, ' ');
-    ok(ddText.includes('Field checks and tests') && ddText.includes('Handover report'), 'Product dropdown items: ' + ddText);
+    ok(ddText.includes('Platform overview') && ddText.includes('Interactive demo') && ddText.includes('Evidence and handover'), 'Product dropdown items: ' + ddText);
     await page.keyboard.press('Escape');
     ok((await dd.getAttribute('open')) === null, 'Escape closes the dropdown');
-    for (const id of ['sec-product', 'sec-checks', 'sec-diagnostics', 'sec-report', 'sec-why', 'sec-name', 'sec-contact']) {
+    for (const id of ['sec-problem', 'sec-how', 'sec-demo', 'sec-acceptance', 'sec-performance', 'sec-issues', 'sec-evidence', 'sec-audience', 'sec-name', 'sec-faq', 'sec-contact']) {
       ok((await page.locator('#' + id).count()) === 1, 'Home page is missing section #' + id);
     }
-    includes((await page.locator('#sec-why').innerText()).toLowerCase(), 'why we built caranthir', 'Why section');
+    includes((await page.locator('#sec-audience').innerText()).toLowerCase(), 'who it is for', 'Audience section');
     includes((await page.locator('#sec-name').innerText()).toLowerCase(), 'why the name', 'Name section');
+    for (const name of ['name', 'email', 'company', 'jobTitle', 'website', 'deployments', 'challenge', 'consent']) {
+      ok((await page.locator('#demo-request-form [name="' + name + '"]').count()) >= 1, 'Demo form is missing field ' + name);
+    }
+    ok((await page.locator('#demo-request-form input[name="robotTypes"]').count()) === 6, 'Demo form needs 6 robot type checkboxes');
+    includes(await page.locator('.req-card').innerText(), 'Privacy notice', 'Privacy notice link');
+    includes(await page.locator('#demo-request-form').innerText(), 'Main commissioning challenge', 'Challenge field label');
+    includes(await page.locator('#demo-request-form').innerText(), 'Number of robotics deployments', 'Deployments field label');
     includes(await page.locator('#contact-email').innerText(), 'vihaan.chowdhury22@gmail.com', 'Contact email');
     includes(await page.locator('.site-footer').innerText(), 'Sign off with evidence.', 'Footer tagline');
 
@@ -125,10 +135,10 @@ function oldSignedRecord() {
     for (const code of ['ja', 'ko', 'zh', 'de', 'es']) {
       await page.selectOption('#lang-select', code);
       const h1 = await page.locator('.mkt-h1').innerText();
-      ok(h1.length > 4 && h1 !== 'Test the install against what was promised.', code + ' headline did not change: ' + h1);
+      ok(h1.length > 4 && h1 !== 'Robotics Deployment. Tested. Documented. Signed Off.', code + ' headline did not change: ' + h1);
     }
     await page.selectOption('#lang-select', 'en');
-    includes(await page.locator('.mkt-h1').innerText(), 'Test the install against what was promised.', 'Back to English');
+    includes((await page.locator('.mkt-h1').innerText()).replace(/\s+/g, ' '), 'Robotics Deployment. Tested. Documented. Signed Off.', 'Back to English');
 
     await page.getByRole('button', { name: 'Load demo project' }).first().click();
     await page.waitForURL(/#\/p\/[^/]+\/checklist$/);
