@@ -484,6 +484,13 @@ button:disabled { cursor: not-allowed; }
   .tab .icon { display: inline-block; }
   .tab.is-active::after { left: 12px; right: 12px; }
 }
+/* Phones and small tablets: two rows of five tabs, so Sign-off and Export never scroll out of view. */
+@media (max-width: 919px) {
+  .tabs-inner { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 4px; overflow-x: visible; }
+  .tab { min-width: 0; min-height: 44px; padding: 0 2px; gap: 4px; font-size: clamp(0.6rem, 2.45vw, 0.78rem); }
+  .tab .icon { width: 14px; height: 14px; }
+  .tab.is-active::after { left: 5px; right: 5px; }
+}
 
 .panel { max-width: 1020px; margin: 0 auto; padding: 23px 16px 58px; }
 @media (min-width: 640px) { .panel { padding: 32px 24px 72px; } }
@@ -940,6 +947,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 @media (min-width: 620px) { .export-cta .btn { width: auto; min-width: 310px; } }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .backup-actions .btn { flex: 1 1 205px; }
+.digest-block { display: grid; gap: 8px; padding-top: 13px; border-top: 1px solid var(--line-soft); }
 .backup-status { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--ok-ink); font-size: 0.79rem; font-weight: 600; line-height: 1.45; }
 .backup-status.is-due { color: var(--muted); font-weight: 500; }
 .backup-status .icon { flex: none; margin-top: 1px; }

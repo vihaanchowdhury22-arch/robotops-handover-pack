@@ -288,7 +288,8 @@
       stopRunTimer();
       ui.runDraft = null;
     }
-    if (!(route.view === 'workspace' && route.tab === 'signoff' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'signoff')) {
+    if (ui.signoffDraft && document.getElementById('signoff-form')) captureSignoffDraft();
+    if (!(route.view === 'workspace' && previous.view === 'workspace' && previous.projectId === route.projectId)) {
       ui.signoffDraft = null;
     }
     if (!(route.view === 'workspace' && route.tab === 'checklist' && previous.view === 'workspace' && previous.projectId === route.projectId && previous.tab === 'checklist')) {
@@ -2542,7 +2543,7 @@
         '</div>' +
         '<div class="signed-proof">' +
           '<div class="proof-row"><p class="mini-label">RECORD ID</p><p class="record-id mono">' + esc(signoff.recordId || 'Not assigned') + '</p></div>' +
-          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p><p class="hint">First 16 characters of the record hash. It checks consistency with the hash, not who created or signed the record.</p></div>' +
+          '<div class="proof-row"><p class="mini-label">VERIFICATION CODE</p><p class="record-id mono">' + esc(S.verificationCode(signoff.sha256) || 'Not available') + '</p><p class="hint">The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p></div>' +
           '<div class="proof-row"><p class="mini-label">SHA-256 RECORD HASH</p><p class="record-hash mono">' + esc(signoff.sha256 || 'Not recorded. Sign again to create a hash.') + '</p></div>' +
         '</div>' +
         '<div class="accepted-box"><h4>Open issues accepted at sign-off</h4>' + acceptedHtml + '</div>' +
@@ -2556,16 +2557,44 @@
     );
   }
 
+  function captureSignoffDraft() {
+    const form = document.getElementById('signoff-form');
+    const draft = ui.signoffDraft;
+    if (!form || !draft) return;
+    const customer = form.querySelector('#signoff-customer');
+    const typed = form.querySelector('#signoff-typed');
+    const date = form.querySelector('#signoff-date');
+    const note = form.querySelector('#signoff-note');
+    const ack = form.querySelector('#signoff-result-ack');
+    if (customer) draft.customerName = customer.value;
+    if (typed) draft.typedName = typed.value;
+    if (date) draft.date = date.value;
+    if (note) draft.note = note.value;
+    if (ack) draft.acceptResults = !!ack.checked;
+    draft.acceptedIssueIds = Array.prototype.slice.call(form.querySelectorAll('.accept-check:checked')).map(function (input) { return input.dataset.issueId; });
+  }
+
   function renderSignoffForm(project, stats) {
     const old = project.signoff;
     const pid = esc(project.id);
     if (!ui.signoffDraft || ui.signoffDraft.projectId !== project.id) {
-      ui.signoffDraft = { projectId: project.id, signature: null, hasStroke: false };
+      ui.signoffDraft = {
+        projectId: project.id,
+        signature: null,
+        hasStroke: false,
+        customerName: old ? old.customerName : project.customer,
+        typedName: old ? old.typedName : '',
+        date: RO.todayISO(),
+        note: old ? old.note : '',
+        acceptedIssueIds: old ? (old.acceptedIssueIds || []).slice() : [],
+        acceptResults: false
+      };
     }
+    const draft = ui.signoffDraft;
     const blockers = S.signoffBlockers(project);
     const result = blockers.results;
     const stale = stats.signoffState === 'stale' && old;
-    const acceptedInit = new Set(old ? old.acceptedIssueIds || [] : []);
+    const acceptedInit = new Set(draft.acceptedIssueIds || []);
     const openSorted = blockers.openIssues.slice().sort(function (a, b) {
       const rank = { critical: 0, major: 1, minor: 2 };
       return (rank[a.severity] - rank[b.severity]) || (RO.parseDate(a.createdAt) - RO.parseDate(b.createdAt));
@@ -2597,14 +2626,14 @@
       }
     }
     if (blockers.cautionBlock) {
-      notices += '<div class="notice notice-bad confidence-caution" data-role="confidence-caution">' + icon('alert', 18) + '<div><strong>Not enough runs to confirm PASS.</strong> The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%, below the ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% target. Sign-off with PASS is blocked. <a href="#/p/' + pid + '/runs">Add more runs</a> until the lower bound reaches the target.</div></div>';
+      notices += '<div class="notice notice-bad confidence-caution" data-role="confidence-caution">' + icon('alert', 18) + '<div><strong>Not enough runs to confirm PASS.</strong> ' + (result.runCount === 1 ? 'Only 1 run is' : 'Only ' + result.runCount + ' runs are') + ' recorded. That is too few to prove a ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% success rate at 95% confidence. The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%. Sign-off with PASS is blocked. <a href="#/p/' + pid + '/runs">Add more runs</a> until the lower bound reaches the target.</div></div>';
     } else if (result.successCaution) {
       notices += '<div class="notice notice-info confidence-caution">' + icon('info', 18) + '<div><strong>Small-sample caution.</strong> The success rate passes on the point estimate (' + fmtSeconds(result.successRate, 1) + '%), but the 95% lower confidence bound is ' + fmtSeconds(result.successLower95, 1) + '%, below the ' + fmtSeconds(result.targets.minSuccessRate, 1) + '% target. Add more runs to confirm the target with 95% confidence.</div></div>';
     }
     let resultGate = '';
     if (result.overall !== 'pass') {
       const resultLabel = result.overall === 'fail' ? 'FAIL' : 'NOT READY';
-      resultGate = '<div class="accept-block result-ack-block"><div class="accept-head"><h4>Confirm the measured result</h4><p>Signing a project whose measured result is ' + resultLabel + ' records that outcome in the signed record.</p></div><label class="accept-row"><input type="checkbox" id="signoff-result-ack" class="result-ack" name="acceptResults"><span class="accept-copy"><span class="accept-title">I confirm that the measured acceptance result is ' + resultLabel + ' and that the customer signs with this result recorded.</span></span></label></div>';
+      resultGate = '<div class="accept-block result-ack-block"><div class="accept-head"><h4>Confirm the measured result</h4><p>Signing a project whose measured result is ' + resultLabel + ' records that outcome in the signed record.</p></div><label class="accept-row"><input type="checkbox" id="signoff-result-ack" class="result-ack" name="acceptResults"' + (draft.acceptResults ? ' checked' : '') + '><span class="accept-copy"><span class="accept-title">I confirm that the measured acceptance result is ' + resultLabel + ' and that the customer signs with this result recorded.</span></span></label></div>';
     }
     if (blockers.settingsMissing > 0) {
       notices += '<div class="notice notice-info">' + icon('info', 18) + '<div>' + RO.fmtCount(blockers.settingsMissing, 'key setting is', 'key settings are') + ' still blank. Blank values will show as not recorded in the report. <a href="#/p/' + pid + '/settings">Update settings</a></div></div>';
@@ -2633,9 +2662,9 @@
         '<div class="signoff-card">' +
           '<h3>' + heading + '</h3>' +
           '<div class="form-grid2">' +
-            '<div class="field"><label for="signoff-customer">Customer name <span class="req">*</span></label><input id="signoff-customer" name="customerName" type="text" maxlength="160" autocomplete="organization" value="' + esc(old ? old.customerName : project.customer) + '"></div>' +
-            '<div class="field"><label for="signoff-typed">Name of person signing (typed) <span class="req">*</span></label><input id="signoff-typed" name="typedName" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Daniel Whitmore" value="' + esc(old ? old.typedName : '') + '"></div>' +
-            '<div class="field"><label for="signoff-date">Sign-off date <span class="req">*</span></label><input id="signoff-date" name="date" type="date" value="' + RO.todayISO() + '"></div>' +
+            '<div class="field"><label for="signoff-customer">Customer name <span class="req">*</span></label><input id="signoff-customer" name="customerName" type="text" maxlength="160" autocomplete="organization" value="' + esc(draft.customerName || '') + '"></div>' +
+            '<div class="field"><label for="signoff-typed">Name of person signing (typed) <span class="req">*</span></label><input id="signoff-typed" name="typedName" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Daniel Whitmore" value="' + esc(draft.typedName || '') + '"></div>' +
+            '<div class="field"><label for="signoff-date">Sign-off date <span class="req">*</span></label><input id="signoff-date" name="date" type="date" value="' + esc(draft.date || RO.todayISO()) + '"></div>' +
           '</div>' +
           '<div class="accept-block">' +
             '<div class="accept-head"><h4>Open issues to accept</h4><p>Tick each open issue the customer accepts at handover. Resolve any issue the customer does not accept, then sign.</p></div>' +
@@ -2645,7 +2674,7 @@
             '<div class="signature-head"><div><h4>Customer signature <span class="req">*</span></h4><p>Sign with a finger, stylus or mouse.</p></div><button type="button" class="btn btn-quiet btn-sm" data-action="clear-signature">' + icon('refresh', 15) + ' Clear</button></div>' +
             '<div class="signature-pad"><canvas id="signature-canvas" aria-label="Customer signature pad"></canvas><span class="signature-hint">Sign here</span><span class="signature-baseline"></span></div>' +
           '</div>' +
-          '<div class="field"><label for="signoff-note">Note (optional)</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(old ? old.note : '') + '</textarea></div>' +
+          '<div class="field"><label for="signoff-note">Note (optional)</label><textarea id="signoff-note" name="note" rows="3" maxlength="1000" placeholder="e.g. Accepted with the open items listed. Follow-up visit booked.">' + esc(draft.note || '') + '</textarea></div>' +
           '<div id="signoff-error" class="form-error" role="alert" hidden></div>' +
           '<div class="signoff-submit">' +
             '<button type="submit" class="btn btn-primary btn-lg"' + (blockers.cautionBlock ? ' disabled' : '') + '>' + icon('pen', 18) + (stale ? ' Re-sign and update acceptance' : ' Record sign-off') + '</button>' +
@@ -2675,6 +2704,16 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#1b2430';
+
+    if (draft.signature) {
+      const pad = canvas.closest('.signature-pad');
+      if (pad) pad.classList.add('has-ink');
+      const savedImage = new Image();
+      savedImage.onload = function () {
+        try { ctx.drawImage(savedImage, 0, 0, rect.width, rect.height); } catch (error) { /* not fatal */ }
+      };
+      savedImage.src = draft.signature;
+    }
 
     let drawing = false;
     let moved = false;
@@ -2888,12 +2927,15 @@
             '<button type="button" class="btn btn-outline" data-action="import-json">' + icon('upload', 18) + ' Import JSON backup</button>' +
             '<button type="button" class="btn btn-outline" data-action="verify-file">' + icon('shield', 18) + ' Verify backup file</button>' +
           '</div>' +
-          '<div class="backup-actions digest-actions">' +
-            '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' Download signed digest</button>' +
-            '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' Verify signed digest</button>' +
+          '<div class="digest-block">' +
+            '<p class="mini-label">SIGNED DIGEST</p>' +
+            '<div class="backup-actions digest-actions">' +
+              '<button type="button" class="btn btn-outline" data-action="export-digest"' + (signed ? '' : ' disabled') + '>' + icon('file', 18) + ' Download signed digest</button>' +
+              '<button type="button" class="btn btn-outline" data-action="verify-digest">' + icon('shield', 18) + ' Verify signed digest</button>' +
+            '</div>' +
+            '<p class="hint">' + (signoffCode ? 'Verification code: <strong class="mono">' + esc(signoffCode) + '</strong>. ' : '') + 'The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p>' +
+            '<p class="hint">The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
           '</div>' +
-          '<p class="hint">' + (signoffCode ? 'Verification code: <strong class="mono">' + esc(signoffCode) + '</strong>. ' : '') + 'The verification code is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.</p>' +
-          '<p class="hint">The signed digest is a small JSON file with the record ID, SHA-256 hash and verification code. Keep it outside the app with the PDF. It is not a backup.</p>' +
           '<p class="backup-status' + (!project.lastBackupAt || backupDue ? ' is-due' : '') + '">' + icon(backupDue || !project.lastBackupAt ? 'info' : 'check-circle', 15) + '<span>' + esc(backupText) + '</span></p>' +
         '<p class="hint">The JSON file is the real backup. Clearing browser data removes projects from this browser.</p>' +
         '</section>' +
@@ -2979,7 +3021,7 @@
     const blob = new Blob([JSON.stringify(digest, null, 2)], { type: 'application/json' });
     const filename = 'Caranthir-digest-' + RO.slugify(project.customer) + '-' + RO.slugify(project.serial) + '-' + digest.recordId + '.json';
     downloadBlob(blob, filename);
-    toast('Signed digest downloaded. Verification code ' + digest.verificationCode + ' matches the record hash; it does not prove who created the record.', 'success', 5200);
+    toast('Signed digest downloaded. Verification code ' + digest.verificationCode + ' is the first 16 characters of the record hash. It checks consistency with the record hash, not who created or signed the record.', 'success', 5200);
   }
 
   async function handleVerifyDigest(file) {
@@ -2997,7 +3039,7 @@
       project = S.state.projects.find(function (p) { return p.signoff && p.signoff.recordId === parsed.recordId; }) || S.state.projects.find(function (p) { return p.id === parsed.projectId; }) || null;
     }
     const r = S.verifyDigest(project, parsed);
-    const itemState = r.state === 'valid' ? 'valid' : ((r.state === 'changed' || r.state === 'altered') ? 'changed' : 'none');
+    const itemState = r.state === 'valid' ? 'valid' : ((r.state === 'changed' || r.state === 'altered' || r.state === 'badcode') ? 'changed' : 'none');
     const local = project && project.signoff ? '<p class="verify-line"><span class="mini-label">PROJECT ON THIS DEVICE</span><span>' + esc(project.customer) + ' (' + esc(project.serial) + ')</span></p>' : '';
     openModal(
       '<div class="modal-head">' +
@@ -3005,12 +3047,13 @@
         '<button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">' + icon('x', 20) + '</button>' +
       '</div>' +
       '<div class="modal-body">' +
-        '<p class="modal-intro">The digest is checked against its own verification code and against the signed project on this device. A matching verification code checks consistency with the record hash; it does not prove who created or signed the record. Import the project JSON backup first if the record is not on this device.</p>' +
+        '<p class="modal-intro">The digest is checked against its own verification code and against the signed project on this device. A matching verification code checks consistency with the record hash, not who created or signed the record. Import the project JSON backup first if the record is not on this device.</p>' +
         '<ul class="verify-list"><li class="verify-item" data-state="' + itemState + '" data-digest-state="' + r.state + '">' +
           '<div class="verify-head"><strong>' + esc(r.label) + '</strong><span class="verify-state">' + esc(r.label) + '</span></div>' +
           '<p class="verify-detail">' + esc(r.message) + '</p>' +
           (r.recordId ? '<p class="verify-line"><span class="mini-label">RECORD ID</span><span class="mono">' + esc(r.recordId) + '</span></p>' : '') +
-          (r.verificationCode ? '<p class="verify-line"><span class="mini-label">VERIFICATION CODE</span><span class="mono">' + esc(r.verificationCode) + '</span></p>' : '') +
+          (r.state === 'badcode' ? '<p class="verify-line"><span class="mini-label">CODE IN FILE</span><span class="mono">' + esc(r.fileVerificationCode || 'Not found') + '</span></p>' : '') +
+          (r.verificationCode ? '<p class="verify-line"><span class="mini-label">' + (r.state === 'badcode' ? 'CODE FROM HASH' : 'VERIFICATION CODE') + '</span><span class="mono">' + esc(r.verificationCode) + '</span></p>' : '') +
           (r.stored ? '<p class="verify-line"><span class="mini-label">HASH IN DIGEST</span><span class="mono verify-hash">' + esc(r.stored) + '</span></p>' : '') +
           (r.computed ? '<p class="verify-line"><span class="mini-label">HASH ON THIS DEVICE</span><span class="mono verify-hash">' + esc(r.computed) + '</span></p>' : '') +
           local +
@@ -4678,6 +4721,10 @@
   });
 
   appEl.addEventListener('change', function (event) {
+    if (event.target && event.target.closest && event.target.closest('#signoff-form')) {
+      captureSignoffDraft();
+      return;
+    }
     const sortSelect = event.target && event.target.closest ? event.target.closest('#project-sort') : null;
     if (sortSelect) {
       ui.projectSort = sortSelect.value;
@@ -4693,6 +4740,10 @@
   });
 
   appEl.addEventListener('input', function (event) {
+    if (event.target && event.target.closest && event.target.closest('#signoff-form')) {
+      captureSignoffDraft();
+      return;
+    }
     const simMission = event.target.closest ? event.target.closest('#sim-mission') : null;
     if (simMission) {
       if (ui.sim) ui.sim.missionInput = simMission.value;

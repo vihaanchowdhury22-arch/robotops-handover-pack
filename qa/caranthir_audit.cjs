@@ -332,11 +332,16 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   ok(code === p.signoff.sha256.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), 'code must come from the first 16 hex digits of the hash');
   let v = S.verifyDigest(p, JSON.parse(JSON.stringify(digest)));
   ok(v.state === 'valid' && v.label === 'DIGEST MATCH', 'matching digest should verify, got ' + JSON.stringify(v));
+  ok(/first 16 characters of the record hash[.] It checks consistency with the record hash, not who created or signed the record[.]/.test(v.message), 'matching digest message must use the standard consistency wording');
   ok(S.verifyDigest(null, digest).state === 'missing', 'digest with no local project should be reported as missing');
   const other = newProject('Other Customer');
   ok(S.verifyDigest(other, digest).state === 'missing', 'an unsigned local project is not a signed match');
-  ok(S.verifyDigest(p, Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' })).state === 'invalid', 'changed verification code must be refused');
-  ok(S.verifyDigest(p, Object.assign({}, digest, { sha256: 'f'.repeat(64) })).state === 'invalid', 'changed hash without a matching code must be refused');
+  const badCode = S.verifyDigest(p, Object.assign({}, digest, { verificationCode: '0000-0000-0000-0000' }));
+  ok(badCode.state === 'badcode' && badCode.label === 'CODE DOES NOT MATCH', 'changed verification code must be reported as a code mismatch, got ' + JSON.stringify(badCode));
+  ok(badCode.fileVerificationCode === '0000-0000-0000-0000' && badCode.verificationCode === code, 'code mismatch must show the code in the file beside the code from the hash');
+  const badHash = S.verifyDigest(p, Object.assign({}, digest, { sha256: 'f'.repeat(64) }));
+  ok(badHash.state === 'badcode' && badHash.verificationCode === 'FFFF-FFFF-FFFF-FFFF', 'changed hash without a matching code must be reported as a code mismatch');
+  ok(S.verifyDigest(p, Object.assign({}, digest, { format: 'other' })).state === 'invalid', 'a file that is not a signed digest must be reported as invalid');
   ok(S.verifyDigest(p, Object.assign({}, digest, { customer: 'Tampered Customer' })).state === 'altered', 'changed customer in the digest must be refused');
   ok(S.verifyDigest(p, Object.assign({}, digest, { signer: 'Mallory' })).state === 'altered', 'changed signer in the digest must be refused');
   ok(S.verifyDigest(p, Object.assign({}, digest, { resultAtSignoff: 'fail' })).state === 'altered', 'changed sign-off result in the digest must be refused');
@@ -350,7 +355,7 @@ check('Signed digest: verification code, digest checks and tamper detection', fu
   v = S.verifyDigest(p, digest);
   ok(v.state === 'changed' && v.label === 'CHANGED', 'edited project must be reported as changed, got ' + JSON.stringify(v));
   ok(S.verifyDigest(p, S.exportPayload(p)).state === 'invalid', 'a backup file is not a signed digest');
-  return 'code ' + code + '; valid, missing, invalid, altered, different and changed all detected';
+  return 'code ' + code + '; valid, missing, invalid, badcode, altered, different and changed all detected';
 });
 
 check('Legacy signed records without result fields keep the same hash after normalization', function () {
