@@ -6,14 +6,14 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = process.env.LEADS_TEST_PORT || '3100';
 const BASE = 'http://127.0.0.1:' + PORT;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'caranthir-leads-test-'));
-const TOKEN_FILE = '/tmp/caranthir-admin-token';
-const ADMIN = fs.existsSync(TOKEN_FILE) ? fs.readFileSync(TOKEN_FILE, 'utf8').trim() : '';
+const ADMIN = process.env.CARANTHIR_TEST_ADMIN_TOKEN || crypto.randomBytes(32).toString('hex');
 
 const results = [];
 let child = null;
@@ -76,7 +76,6 @@ async function waitForHealth() {
 }
 
 (async () => {
-  ok(ADMIN.length > 8, 'Admin token file is missing at ' + TOKEN_FILE);
   child = spawn(process.execPath, ['server.cjs'], {
     cwd: ROOT,
     env: Object.assign({}, process.env, { PORT, CARANTHIR_DATA_DIR: DATA_DIR, CARANTHIR_ADMIN_TOKEN: ADMIN, VERCEL: '', BLOB_READ_WRITE_TOKEN: '' }),
