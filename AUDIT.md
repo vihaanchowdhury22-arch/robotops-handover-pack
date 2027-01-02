@@ -5,8 +5,8 @@ Historical baseline audit. Sections 1–6 describe the earlier snapshot before t
 ## Current status (2 January 2027)
 
 - The public canonical site is https://caranthir.vercel.app/. The former `caranthir-handover-pack.vercel.app` alias redirects through Vercel's share/SSO layer and is not the preferred canonical URL.
-- The Vercel production project `caranthir-handover-pack` is Git-connected to `main`; the current deployment is READY. The Railway production service `caranthir` is also connected to `main` and is live at `https://caranthir.up.railway.app/`.
-- Lead capture, analytics, the private admin inbox, SEO metadata, sitemap, robots file, security headers and private Blob storage are implemented; the historical gaps below have since been addressed.
+- The Vercel production project `caranthir-handover-pack` is Git-connected to `main`; the current deployment is READY and the public alias is `https://caranthir.vercel.app/`. The secondary Railway service `caranthir` is live at `https://caranthir.up.railway.app/`, but its API currently uses file storage, has no persistent volume and has no admin token configured; it must not be used for reliable lead capture or admin operations.
+- Lead capture, analytics, the private admin inbox, SEO metadata, sitemap, robots file, security headers and private Blob storage are implemented on Vercel; the historical gaps below have since been addressed. Email notifications are not configured, so new leads appear in `/admin` but do not trigger email.
 - Automated GitHub Actions quality checks now run on pushes and pull requests. The latest successful run passed 11 rule checks, 18 acceptance audits, 8 browser fixes, 72 end-to-end checks, 10 lead API checks and 13 growth/browser checks. The dependency audit reported zero vulnerabilities.
 - The product still stores commissioning projects locally in each browser. The user must export JSON backups to move records between devices; no multi-user cloud workspace or role-based access system is currently implemented.
 
